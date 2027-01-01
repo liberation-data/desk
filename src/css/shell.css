@@ -527,14 +527,19 @@
 
 /*
  * The shadow is a small blurred picture, sliced in nine and tinted with the shadow token, not a
- * box-shadow on a layer the size of a desktop. It grows in as the tile goes back.
+ * box-shadow on a layer the size of a desktop. It grows in as the tile goes back. The picture is a PNG,
+ * Chrome's drawing at 80px of a 160px SVG, an 80px square with 14px corners 6px below the middle, blurred
+ * by 14, so its 30px slices draw at 60: as an SVG blur it was redrawn at the tile's size each time, about
+ * a second's work on a software renderer (desk#573). Its own layer, as the zoom changes its opacity every
+ * frame: the compositor fades it, and the tile is drawn once.
  */
 .desk-overview-shadow {
   position: absolute;
   inset: -40px;
   background: var(--desk-overview-shadow);
-  -webkit-mask-box-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='b' x='-1' y='-1' width='3' height='3'%3E%3CfeGaussianBlur stdDeviation='14'/%3E%3C/filter%3E%3Crect x='40' y='46' width='80' height='80' rx='14' filter='url(%23b)'/%3E%3C/svg%3E") 60 fill / 60px;
+  -webkit-mask-box-image: url("data:image/png;base64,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") 30 fill / 60px;
   opacity: var(--desk-overview-depth, 0);
+  will-change: opacity;
   pointer-events: none;
 }
 

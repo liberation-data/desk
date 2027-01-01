@@ -63,6 +63,31 @@ export function open(selector: string): string[] {
   return [selector]
 }
 
+/**
+ * Splits a rule's body at its semicolons, leaving those in a quoted string or inside brackets, as a data: URL's
+ * `;base64` in `url("…")` or in an unquoted `url(…)`.
+ */
+function splitDecls(text: string): string[] {
+  const decls: string[] = []
+  let quote = ''
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') i++
+    else if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(') depth++
+    else if (ch === ')') depth--
+    else if (ch === ';' && depth === 0) {
+      decls.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  return [...decls, text.slice(start)]
+}
+
 /** The rules of each part, in order: enough of CSS for these stylesheets, which nest only in at-rules. */
 export function parse(from: readonly { part: string; css: string }[]): Rule[] {
   const rules: Rule[] = []
@@ -77,7 +102,7 @@ export function parse(from: readonly { part: string; css: string }[]): Rule[] {
         const prelude = stack.pop() ?? ''
         if (!prelude.startsWith('@')) {
           const decls = new Map<string, string>()
-          for (const decl of text.split(';')) {
+          for (const decl of splitDecls(text)) {
             const colon = decl.indexOf(':')
             if (colon > 0) decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim().replace(/\s+/g, ' '))
           }
