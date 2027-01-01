@@ -75,7 +75,7 @@ Object.assign(window, { values, sent: [] as string[] })
 function Chat() {
   const [value, setValue] = useState(`Ask ${writeReference({ sign: '@', kind: 'agent', name: 'Planner', key: 'planner' })} about it `)
   values.chat = value
-  const references = useReferences({ value, onChange: setValue, lookup, addresses })
+  const references = useReferences({ value, onChange: setValue, lookup, addresses, scope: 'page' })
   return (
     <Composer
       fieldRef={references.ref}
@@ -93,8 +93,12 @@ function Chat() {
 function Brief() {
   const [value, setValue] = useState('')
   values.brief = value
-  const references = useReferences({ value, onChange: setValue, lookup, addresses })
-  return <textarea aria-label="Brief" className="desk-input" maxLength={2000} style={{ height: 96, width: 340 }} ref={references.ref} value={references.text} onChange={references.onText} />
+  const references = useReferences({ value, onChange: setValue, lookup, addresses, scope: 'page' })
+  return (
+    <div className="desk-reference-field">
+      <textarea aria-label="Brief" className="desk-input" maxLength={2000} style={{ height: 96, width: 340 }} ref={references.ref} value={references.text} onChange={references.onText} />
+    </div>
+  )
 }
 
 const query = new URLSearchParams(location.search)
@@ -105,7 +109,7 @@ createRoot(document.getElementById('root')!).render(
     <DeskProvider desk={createDesk()}>
       <main style={{ display: 'flex', flexDirection: 'column', gap: 16, height: '100vh', background: 'var(--desk-surface)', color: 'var(--desk-ink)' }}>
         <div style={{ padding: 16 }}><Brief /></div>
-        <div id="plain" style={{ padding: 16, position: 'relative' }} />
+        <div id="plain" style={{ padding: 16 }} />
         <div style={{ marginTop: 'auto' }}><Chat /></div>
       </main>
     </DeskProvider>
@@ -116,16 +120,22 @@ const plain = document.createElement('input')
 plain.setAttribute('aria-label', 'Ask')
 plain.className = 'desk-input'
 plain.style.width = '200px'
+/** A box of its own for `field`, as each needs. */
+const boxed = (field: HTMLElement) => {
+  const box = Object.assign(document.createElement('div'), { className: 'desk-reference-field' })
+  box.append(field)
+  return box
+}
 const mount = () => {
   const place = document.getElementById('plain')
   if (!place) return void requestAnimationFrame(mount)
-  place.append(plain)
-  window.plain = attachReferences(plain, '', () => ({ lookup, addresses, onChange: value => (values.plain = value) }))
+  place.append(boxed(plain))
+  window.plain = attachReferences(plain, '', () => ({ scope: 'page', lookup, addresses, onChange: value => (values.plain = value) }))
 }
 mount()
 window.another = place => {
   const field = document.createElement('input')
-  place.append(field)
-  return attachReferences(field, '', () => ({ lookup, addresses, onChange: value => (values.another = value) }))
+  place.append(boxed(field))
+  return attachReferences(field, '', () => ({ scope: 'other', lookup, addresses, onChange: value => (values.another = value) }))
 }
 window.attach = (field, addresses) => attachReferences(field, '', () => ({ lookup, addresses, onChange: () => {} }))

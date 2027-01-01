@@ -515,6 +515,9 @@ describe('Sheet', () => {
     const onDismiss = vi.fn()
     render(<Harness onDismiss={onDismiss} />)
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    // An input method's own, which Safari says by its keyCode alone, puts away only what it was composing.
+    for (const own of [{ isComposing: true }, { keyCode: 229 }]) fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape', ...own })
+    expect(onDismiss).not.toHaveBeenCalled()
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
     expect(onDismiss).toHaveBeenCalledOnce()
   })

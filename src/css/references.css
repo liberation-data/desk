@@ -21,8 +21,12 @@
   white-space: pre;
 }
 
-/* A composer is the place its marks are in, whatever it is in scrolls. */
-.desk-composer:has(> .desk-reference-marks) { position: relative; }
+/* The box a field stands in with its marks and nothing else, so whatever moves it moves them. A composer has its own. */
+.desk-reference-field {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
 
 .desk-reference-mark {
   border-radius: 4px;

@@ -191,6 +191,14 @@
   border-top: 1px solid var(--desk-rule);
 }
 
+/* The box the field stands in, for what is laid over its text (references.css). */
+.desk-composer-text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .desk-composer-field {
   flex: 1;
   min-width: 0;

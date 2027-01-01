@@ -3397,26 +3397,29 @@ shows the same: put a reference in backticks and its mark goes. Two rules keep i
   The value is yours, so its links are kept as they are: text somebody else wrote goes in by `plainText`.
 
 It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
-`value` and `onChange`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
+`value` and `onChange`, and put it in a box of its own, `<div className="desk-reference-field">`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
 say what it is now, and Alt+Enter with the caret in it. In a page without React, `attachReferences(field, value, () => ({
 lookup, onChange }))` from `@liberation-data/desk/references` does the same, and returns `set`, `start` and `detach`: that
 entry loads no package at all. An input has to be of type `text`, `search` or `tel`.
 
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
-and leaves the words as words. Copying, cutting and dragging carry a `#` reference to another of these fields in the
-same page, and its name anywhere else: a key never goes on the clipboard, where any page could read it and another app or
-window would take it for its own. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
+and leaves the words as words. Copying, cutting and dragging carry the names, as words. They carry the `#` references
+themselves to another of these fields in the same page only where both were given the same `scope`: whose keys they are, the id of an
+account or a workspace, say. Without one a copy is its words, since a key may name something else in the other field. A key never
+goes on the clipboard, where any page could read it. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
 another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
 choice doesn't fit.
 
-The marks are drawn over the field and follow it wherever it goes and whatever its type becomes. While something is marked
-they are placed again in the next frame after anything changes around the field, out to its positioned ancestor, and frame by
-frame while that is on its way. What nothing tells of (another style sheet, a class further out, something that grows in a shadow root beside it, a script's
-own animation) is seen within a second, in the window the person is in. A page left alone draws nothing. The field has to share a positioned ancestor
-with nothing between them that scrolls: a `Composer` is one itself, and for another field a wrapper of its own with
-`position: relative` always works. In a shadow root the stylesheets have to be there too, and in the page, where the list is.
+The marks are laid in the box the field stands in, so whatever moves the field moves them, and nothing else on the page is
+watched: a field with references costs a busy page nothing. They are laid again as the field's own text, size or padding
+changes, and as it scrolls. So that box has to be the field's alone and its positioned ancestor: a `Composer` has one,
+`desk-reference-field` makes one, as wide as its place, and any element with `position: relative` is one. For a field in a
+component's slot it is the component's host. Move, place or zoom the box, not the field
+in it. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
+and so is a field put in another box without letting go of it.
+In a shadow root the stylesheets have to be there too, and in the page, where the list is.
 The field is one of the same document, not a frame's.
 
 ## Sounds
@@ -3464,7 +3467,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 107.7 (hard cap 150), css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6
+npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 107.7 (hard cap 150), css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome

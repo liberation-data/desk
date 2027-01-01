@@ -12,6 +12,9 @@ import type { Draft, Edited, PlacedReference, Reference, ReferenceSign, Sought, 
  * The field stays the page's own, a native <textarea> or <input>, so its keys, its undo, an input method, spelling and a
  * screen reader work as in any other. What is added is drawn beside it: marks laid over its text, in the same type, and
  * the list, in the body, placed under the sign being typed after. No React: `useReferences` is this, held by a component.
+ *
+ * The field stands in a box of its own, which its marks are laid in too. So whatever moves the one moves the other, and
+ * nothing of the page around them is watched: only the field's own size, scrolling and text.
  */
 
 /** A text area, or an input of plain text: `text`, `search` or `tel`. */
@@ -42,6 +45,12 @@ export interface ReferenceOptions {
   readonly addresses?: readonly Reference[] | undefined
   /** The value after each change: the text, with each reference written out. */
   readonly onChange: (value: string) => void
+  /**
+   * Whose keys these are: an account's or a workspace's id, say. What is copied, cut or dragged from one field to another
+   * keeps its `#` references where both have the same one. Without it only the words go, as a key may name something else
+   * in the other.
+   */
+  readonly scope?: string | undefined
   /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`. */
   readonly onInspect?: ((reference: Reference, mark: Element) => void) | undefined
 }
@@ -64,10 +73,6 @@ const MOST_KEPT = 2_000_000
 const SLOW = 400
 /** How long until it says that none is coming, and Return is the field's again. An answer after that is still shown. */
 const TOO_SLOW = 6000
-/** How often a field is looked at that nothing said had moved, for whether its marks still lie over its words. */
-const IDLE = 1000
-/** How many frames in a row find it where it was before it is no longer followed. */
-const SETTLED = 15
 /** What deletes to one side of the caret, no further than the word there. */
 const BACK = ['deleteContentBackward', 'deleteWordBackward']
 const FORWARD = ['deleteContentForward', 'deleteWordForward']
@@ -81,10 +86,10 @@ const TYPE = [
 
 /**
  * What a copy is known by where it is pasted, beside its words. Any page or app can read a clipboard, and a key means
- * something only where it is from, so what the copy names stays in this page.
+ * something only where it is from, so what the copy names stays in this page, and in its `scope`.
  */
 const CARRIED = 'application/x-desk-references'
-let carrying = { as: '', value: '' }
+let carrying: { readonly as: string; readonly value: string; readonly scope: string } | undefined
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -94,26 +99,6 @@ const make = (name: string, className: string) => {
   const element = document.createElement(name)
   element.className = className
   return element
-}
-
-/**
- * How far the field stands from the place its marks are laid in. Where it is zoomed, the browser measures from whatever
- * around it isn't zoomed alike, which holds no marks unless it is a place itself: then on from there. One taken out of the
- * page's flow says itself where it is, in the same place as its marks.
- */
-function offset(field: HTMLElement, type: CSSStyleDeclaration): readonly [number, number] {
-  const zoom = field.currentCSSZoom ?? 1
-  let [x, y] = [field.offsetLeft, field.offsetTop]
-  if (zoom === 1) return [x, y]
-  if (/^(fixed|absolute)$/.test(type.position)) return [parseFloat(type.left) + parseFloat(type.marginLeft), parseFloat(type.top) + parseFloat(type.marginTop)]
-  for (let one = field.offsetParent; one instanceof HTMLElement && one !== one.ownerDocument.body; one = one.offsetParent) {
-    const { position, transform } = getComputedStyle(one)
-    if (position !== 'static' || transform !== 'none') break
-    const by = (one.currentCSSZoom ?? 1) / zoom
-    x += (one.offsetLeft + one.clientLeft) * by
-    y += (one.offsetTop + one.clientTop) * by
-  }
-  return [x, y]
 }
 
 /** A dialog over all of the page. None where a browser can't say, as a page of tests (jsdom's) may not. */
@@ -172,13 +157,24 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   const names = make('span', 'desk-reference-said')
   names.id = `${id}-names`
   names.hidden = true
-  field.after(marks, said, names)
-  const own = new Map(['role', 'autocomplete', 'aria-autocomplete', 'aria-controls', 'aria-activedescendant', 'aria-expanded', 'aria-haspopup', 'aria-keyshortcuts'].map(name => [name, field.getAttribute(name)]))
-  /** An attribute of the field's while it has references: what the page gave it once there is nothing to say. */
+  /** In the field's box, and in its slot where a shadow root lays it out. An app may put it in another later. */
+  const stand = () => {
+    if (marks.parentNode !== field.parentNode) field.after(marks, said, names)
+    for (const one of [marks, said, names]) if (one.slot !== field.slot) one.slot = field.slot
+  }
+  stand()
+  /** What the page gave each attribute written here, and what was written. */
+  const own = new Map<string, string | null>()
+  const wrote = new Map<string, string | null>()
+  /** An attribute of the field's while it has references, or what the page gives it, which it may change at any time. */
   const name = (attribute: string, to?: string) => {
-    const said = to ?? own.get(attribute)
-    if (typeof said === 'string') field.setAttribute(attribute, said)
-    else field.removeAttribute(attribute)
+    const has = field.getAttribute(attribute)
+    if (!wrote.has(attribute) || has !== wrote.get(attribute)) own.set(attribute, has)
+    const said = to ?? own.get(attribute) ?? null
+    wrote.set(attribute, said)
+    if (said === has) return
+    if (said === null) field.removeAttribute(attribute)
+    else field.setAttribute(attribute, said)
   }
   /** What the field is described by: the page's own, which it may change at any time, and the names `linked` in it. */
   const describe = (linked: boolean) => {
@@ -191,13 +187,13 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   name('aria-autocomplete', 'list')
   name('autocomplete', 'off')
   // A text area has no such role to take: what its list holds is said instead.
-  const combobox = oneLine && !own.get('role')
+  const combobox = oneLine && !field.getAttribute('role')
   if (combobox) {
     name('role', 'combobox')
     name('aria-haspopup', 'listbox')
     name('aria-expanded', 'false')
   }
-  if (options().onInspect) name('aria-keyshortcuts', [own.get('aria-keyshortcuts'), 'Alt+Enter'].filter(Boolean).join(' '))
+  if (options().onInspect) name('aria-keyshortcuts', [field.getAttribute('aria-keyshortcuts'), 'Alt+Enter'].filter(Boolean).join(' '))
   /** In a shadow root the document knows only its host as active. */
   const active = () => (field.getRootNode() as Document | ShadowRoot).activeElement === field
   // A field nobody has been in has its caret at the start, and a button's sign belongs after the words.
@@ -290,10 +286,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (put(next)) goOn(inputType)
   }
 
-  /** What a paste or a drop brings from a field like this one, its references written out. */
+  /** What a paste or a drop brings from a field of the same scope, its references written out. */
   let brought = ''
 
-  /** Copies, cuts or drags the references too, for a field like this one; any other place gets their names. A cut takes each it touches whole. */
+  /** Copies, cuts or drags the references too, for a field of the same scope; any other place gets their names. A cut takes each it touches whole. */
   function onCarry(event: ClipboardEvent | DragEvent) {
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
     const cut = event.type === 'cut' && writable()
@@ -301,8 +297,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const part = partOf(draft, all)
     if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
     data.setData('text/plain', part.text)
-    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part) }
-    data.setData(CARRIED, carrying.as)
+    const { scope } = options()
+    carrying = scope === undefined ? undefined : { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope }
+    if (carrying) data.setData(CARRIED, carrying.as)
     if (event.type === 'dragstart') return
     event.preventDefault()
     if (!cut) return
@@ -312,7 +309,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function onBring(event: ClipboardEvent | DragEvent) {
     const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
-    brought = as && as === carrying.as ? carrying.value : ''
+    brought = carrying && as === carrying.as && carrying.scope === options().scope ? carrying.value : ''
     // The browser types it as soon as this is heard.
     setTimeout(() => (brought = ''))
   }
@@ -477,6 +474,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   const marked = new Map<Element, PlacedReference>()
 
   function drawMarks(all = false) {
+    stand()
     const sought = seekingIn(state)
     // The field's text reads the same with a name in it or the words alone, so which are names is its description.
     const linked = draft.references.length ? `Linked: ${draft.references.map(({ sign, name }) => sign + name).join(', ')}` : ''
@@ -484,7 +482,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     describe(!!linked)
     marks.replaceChildren()
     marked.clear()
-    if (!draft.references.length && !sought && !all) return watch()
+    if (!draft.references.length && !sought && !all) return
     let from = 0
     // The sign being typed after is marked too, unseen: the list is placed beside it.
     const places: { at: number; end: number; reference?: PlacedReference }[] = draft.references.map(reference => ({ at: reference.at, end: reference.end, reference }))
@@ -503,45 +501,22 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   /** Where the marks were last placed, and in what type. */
   let placed = ''
-  /** How many looks in a row have found it where it was: no more are needed, until something is on its way. */
-  let still = Infinity
-  let stood = ''
   let frame: number | undefined
-  let whole = false
-  let later: ReturnType<typeof setTimeout> | undefined
+  /** It was said that the field has no box of its own. */
+  let alone = false
   /** Placed again with the marks, where the list is open. */
   let placeList: (() => void) | undefined
-  // Both only ask for a look in the next frame: what is placed while sizes are being told can change one of them again, and
-  // the page hears of that as an error.
-  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => soon())
-  const changes = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(records => {
-    if (!records.some(({ target }) => ![marks, said, names, panel].some(own => own.contains(target)))) return
-    describe(!!draft.references.length)
-    // What something is made to be can change the field's type, be it beside it, and so can a style sheet here. The words
-    // of a busy page only move it.
-    soon(records.some(({ type, target, addedNodes, removedNodes }) => type === 'attributes' || [target, target.parentNode, ...addedNodes, ...removedNodes].some(one => /^(style|link)$/i.test(one?.nodeName ?? ''))))
-  })
-  /** What is watched for a change that may move the field, while anything in it is marked. */
-  let around: readonly Node[] = []
 
-  function watch() {
-    const now = marks.firstChild && !gone ? [...new Set([field.offsetParent ?? document.body, field.parentNode, shadowOf(field)])].filter(one => !!one) : []
-    if (now.length === around.length && now.every((one, i) => one === around[i])) return
-    changes?.disconnect()
-    for (const one of around) if (one instanceof Element) sizes?.unobserve(one)
-    around = now
-    for (const one of around) {
-      changes?.observe(one, { attributes: true, characterData: true, childList: true, subtree: true })
-      if (one instanceof Element) sizes?.observe(one)
-    }
-  }
-
-  /** Lays the marks over the field's text, and goes on doing so. */
+  /** Lays the marks over the field's text, in its type. */
   function fit() {
-    // Put in another place, or in one at last: its marks go with it.
-    if (marks.parentNode !== field.parentNode) field.after(marks, said, names)
-    watch()
+    stand()
     if (!marks.firstChild) return
+    // Asked of the marks: a table cell is the field's own offset parent, positioned or not. The page's body is anybody's.
+    const box = alone ? null : marks.offsetParent
+    if (box && (box !== field.parentElement || (box === document.body && getComputedStyle(box).position === 'static'))) {
+      alone = true
+      console.error('desk: a field with references needs a box of its own around it, with `position: relative`, or its marks are left behind as it moves', field)
+    }
     const type = getComputedStyle(field)
     let [left, top, width, height] = [field.clientLeft, field.clientTop, field.clientWidth, field.clientHeight]
     if (oneLine) {
@@ -560,67 +535,34 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     }
     const style: Record<string, string> = Object.fromEntries(TYPE.map(name => [name, type[name]]))
     // Inside the field's border, and short of its scroll bar.
-    const [x, y] = offset(field, type)
-    Object.assign(style, { left: `${x + left}px`, top: `${y + top}px`, width: `${width}px`, height: `${height}px` })
+    Object.assign(style, { left: `${field.offsetLeft + left}px`, top: `${field.offsetTop + top}px`, width: `${width}px`, height: `${height}px` })
     if (oneLine) Object.assign(style, { padding: '0', lineHeight: `${height}px`, whiteSpace: 'pre' })
-    style.position = type.position === 'fixed' ? 'fixed' : 'absolute'
     const now = Object.values(style).join()
-    still++
-    stood = standing()
     if (now !== placed) {
       placed = now
-      if (still < Infinity) still = 0
       Object.assign(marks.style, style)
-      for (const one of [marks, said, names]) one.slot = field.slot
       placeList?.()
     }
     marks.scrollTop = field.scrollTop
     marks.scrollLeft = field.scrollLeft
-    follow()
   }
 
   /**
-   * Looks again whether the field moved or its type changed. What changes around it says so (`watch`), and what goes by steps
-   * says that it begins: it is followed frame by frame until the field has stood still for a while. What says nothing (a
-   * style sheet, a look of the system's) is seen now and then, where the person is in this window: not while nothing is
-   * marked, nor while the field isn't shown (its size says when it is).
+   * Fits them again in the next frame, once however much changes before it. Not at once: what is placed while sizes are
+   * being told can change one of them again, and the page hears of that as an error.
    */
-  function follow() {
-    clearTimeout(later)
-    if (gone || !field.getClientRects().length) return
-    // One that goes in steps stands still between them.
-    if (still >= SETTLED && still < Infinity) still = going() ? 0 : Infinity
-    if (still < SETTLED) soon()
-    else if (document.hasFocus()) later = setTimeout(fit, IDLE)
-  }
-
-  /** Whether the field, or something it is in, is moving to an end that is yet to come. */
-  function going() {
-    for (let one: Node | null = field; one; one = one.parentNode ?? (one as Partial<ShadowRoot>).host ?? null)
-      // A document and a shadow root would tell of everything in them.
-      if (one instanceof Element && one.getAnimations?.().some(({ playState, effect }) => playState === 'running' && Number(effect?.getComputedTiming().endTime) < Infinity)) return true
-    return false
-  }
-
-  /** Something around it is on its way somewhere. */
-  function onWay() {
-    if (!marks.firstChild) return
-    still = 0
-    soon()
-  }
-
-  const standing = () => [field.offsetLeft, field.offsetTop, field.offsetWidth, field.offsetHeight].join()
-
-  /** Looks in the next frame, once however much changes before it: at where it is alone, if nothing in it can have changed. */
-  function soon(all = true) {
-    whole ||= all || (field.currentCSSZoom ?? 1) !== 1
+  function soon() {
     frame ??= requestAnimationFrame(() => {
-      const fitted = !whole && standing() === stood
       frame = undefined
-      whole = false
-      if (!gone && !fitted) fit()
+      if (!gone) fit()
     })
   }
+  // Its padding can change either box and leave the other as it was.
+  const sizes = typeof ResizeObserver === 'undefined' ? [] : (['content-box', 'border-box'] as const).map(box => {
+    const observer = new ResizeObserver(soon)
+    observer.observe(field, { box })
+    return observer
+  })
 
   /* ── The list ── */
 
@@ -907,12 +849,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   on(field, 'selectionchange', onCaret)
   on(panel, 'pointerdown', event => event.preventDefault())
   on(panel, 'mousedown', event => event.preventDefault())
+  // What can set its text otherwise and leave it its size: a style for a window this wide, and one that came while nobody was in it.
   on(window, 'resize', fit)
-  on(window, 'focus', fit)
-  // A picture over the field, say, which has its height only now.
-  on(window, 'load', () => soon(), true)
-  for (const type of ['transitionrun', 'transitionstart', 'animationstart']) on(field.ownerDocument, type, onWay, true)
-  sizes?.observe(field)
+  on(field, 'focus', () => {
+    describe(!!draft.references.length)
+    fit()
+  })
 
   show({ draft, caret: field.value === draft.text ? (field.selectionEnd ?? 0) : draft.text.length })
   keep()
@@ -952,14 +894,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       // Taken away by its own lookup as the list was closing, the list is still there.
       closeList?.()
       listening.forEach(stop => stop())
-      sizes?.disconnect()
-      changes?.disconnect()
-      clearTimeout(later)
+      for (const one of sizes) one.disconnect()
       describe(false)
       marks.remove()
       said.remove()
       names.remove()
-      for (const attribute of own.keys()) name(attribute)
+      for (const attribute of [...wrote.keys()]) name(attribute)
     },
   }
 }

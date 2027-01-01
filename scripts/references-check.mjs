@@ -6,9 +6,9 @@
  *     drawn alone looks as the field's own does. The caret is in view after a choice;
  *   - the list opens by the sign, inside the window, above a field at its foot, and stays on its side as it changes;
  *   - a choice taken goes in at the caret, sends nothing, and one Undo takes it back whole, one Redo puts it in again;
- *   - the marks stay over their words as the field moves: with the window, with what is before it, at once or by steps, with a
- *     pane that scrolls. A field left alone asks for no frame;
- *   - a copy names its references in this page and puts no key on the clipboard. Part of a name dragged out loses nothing;
+ *   - the marks go with the field, with no frame between, whatever moves it, and with its own size and type. What the page
+ *     does beside it costs nothing;
+ *   - a copy names its references in this page, in a field of the same scope, and puts no key on the clipboard. Part of a name dragged out loses nothing;
  *   - in a modal dialog that is moved by a transform and cuts off what is in it, the list is by its field, whole;
  *   - in a shadow root a button's sign, the list, its place beside the field and what a screen reader is told of it, and the
  *     marks as what is around the host moves;
@@ -305,234 +305,126 @@ await settle()
 check('a button’s sign leaves one line at its caret', (await along()) >= typed, [typed, await along()])
 await press('Escape')
 
-// The field moves and nothing else says so: its own place keeps its size.
+// Whatever moves the field moves its marks: they are in the box it stands in. So they are where its words are at once, with
+// no frame between, whoever is in it, and however it goes.
 await clear('Ask')
 await type('@reviewer ')
-const moved = change => page.$eval('[aria-label="Ask"]', async (field, change) => {
-  const place = document.getElementById('plain')
-  place.style.height = '200px'
-  await new Promise(done => setTimeout(done, 100))
-  if (change === 'added') place.prepend(Object.assign(document.createElement('p'), { id: 'banner', textContent: 'Not saved' }))
-  if (change === 'taller') document.getElementById('banner').style.height = '60px'
-  if (change === 'gone') document.getElementById('banner').remove()
-  await new Promise(done => setTimeout(done, 100))
-  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
-  return Math.abs(middle(field.nextElementSibling.querySelector('.desk-reference-mark')) - middle(field))
-}, change)
-for (const change of ['added', 'taller', 'gone']) {
-  const off = await moved(change)
-  check(`the mark goes with a field that what is before it moves (${change})`, off <= 1, off)
-}
-
-// Nor does any of this change a size: what moves the field, or sets its text otherwise, one by one, in the field and out of it.
-const followed = await page.evaluate(async () => {
+const moved = await page.evaluate(async () => {
   const place = document.getElementById('plain')
   const field = place.querySelector('input')
-  const wait = () => new Promise(done => setTimeout(done, 280))
+  const box = field.parentElement
   const marks = field.nextElementSibling
-  const at = () => [marks.getBoundingClientRect().left - field.getBoundingClientRect().left, marks.getBoundingClientRect().top - field.getBoundingClientRect().top, getComputedStyle(marks).fontSize === getComputedStyle(field).fontSize ? 0 : 99]
-  field.before(Object.assign(document.createElement('b'), { textContent: 'To ' }))
-  const beside = field.previousSibling
-  place.style.height = '200px'
-  field.style.height = '30px'
-  await wait()
-  const first = at()
-  const off = {}
-  const look = async (what, change, back) => {
+  const wait = ms => new Promise(done => setTimeout(done, ms))
+  const at = () => { const [a, b] = [field.getBoundingClientRect(), marks.getBoundingClientRect()]; return [b.left - a.left, b.top - a.top] }
+  const from = at()
+  const off = () => Math.max(...at().map((one, i) => Math.abs(one - from[i])))
+  const where = () => field.getBoundingClientRect().left + field.getBoundingClientRect().top
+  const banner = Object.assign(document.createElement('p'), { textContent: 'Not saved' })
+  const words = Object.assign(document.createElement('b'), { textContent: 'To whom it may concern ' })
+  const all = {}
+  const look = (what, change) => {
+    const was = where()
     change()
-    await wait()
-    off[what] = Math.max(...at().map((one, i) => Math.abs(one - first[i])))
-    back()
-    await wait()
+    all[what] = [Math.abs(where() - was), off()]
   }
   for (const focused of [true, false]) {
     if (focused) field.focus()
     else field.blur()
     const as = what => `${what}${focused ? '' : ', nobody in it'}`
-    await look(as('words in a line with it'), () => (beside.textContent = 'To whom it may concern '), () => (beside.textContent = 'To '))
-    await look(as('a margin'), () => (beside.style.marginRight = '40px'), () => (beside.style.marginRight = ''))
-    await look(as('its own place'), () => Object.assign(field.style, { position: 'relative', top: '20px' }), () => Object.assign(field.style, { position: '', top: '' }))
-    await look(as('a border'), () => (place.style.borderTop = '30px solid'), () => (place.style.borderTop = ''))
-    await look(as('the text size'), () => (field.style.fontSize = '20px'), () => (field.style.fontSize = ''))
+    look(as('a banner before it'), () => place.prepend(banner))
+    look(as('one that grows'), () => (banner.style.height = '60px'))
+    look(as('one that goes'), () => banner.remove())
+    banner.style.height = ''
+    place.style.display = 'flex'
+    look(as('words in a line with it'), () => place.prepend(words))
+    words.remove()
+    place.style.display = ''
+    look(as('a border round its place'), () => (place.style.borderTop = '30px solid'))
+    look(as('that border going'), () => (place.style.borderTop = ''))
+    look(as('its box’s own place'), () => Object.assign(box.style, { top: '20px' }))
+    Object.assign(box.style, { top: '' })
   }
-  beside.remove()
-  return off
+  banner.style.cssText = 'height: 0; margin: 0; overflow: hidden; transition: height .4s linear'
+  place.prepend(banner)
+  await wait(50)
+  banner.style.height = '80px'
+  for (const ms of [80, 80, 80]) {
+    const was = where()
+    await wait(ms)
+    all[`a banner on its way, ${Object.keys(all).length}`] = [where() - was, off()]
+  }
+  banner.remove()
+  return all
 })
-for (const [what, off] of Object.entries(followed)) check(`the mark goes with a field moved by ${what}`, off <= 1, off)
+for (const [what, [went, off]] of Object.entries(moved)) check(`the mark goes with a field moved by ${what}`, went > 2 && off <= 0.1, [went, off])
 
-// And for as long as nothing moves, nothing is asked: no frame, and its type no more than about once a second.
+// So nothing around it is watched: whatever the page does beside it, it asks for no frame and its type is not read again.
 const idle = await page.evaluate(async () => {
-  const field = document.querySelector('#plain input')
+  const place = document.getElementById('plain')
+  const field = place.querySelector('input')
+  const bar = Object.assign(document.createElement('div'), { style: 'height: 4px; width: 9px; transition: width .2s' })
+  const line = document.createElement('p')
+  place.prepend(bar, line)
+  const own = { requestAnimationFrame, getComputedStyle }
   const all = {}
   for (const focused of [true, false]) {
     if (focused) field.focus()
     else field.blur()
-    await new Promise(done => setTimeout(done, 300))
-    const own = { requestAnimationFrame, getComputedStyle }
+    await new Promise(done => setTimeout(done, 200))
     const count = { frames: 0, looks: 0 }
     window.requestAnimationFrame = to => (count.frames++, own.requestAnimationFrame.call(window, to))
     window.getComputedStyle = (...of) => (count.looks++, own.getComputedStyle.call(window, ...of))
-    await new Promise(done => setTimeout(done, 1500))
+    for (let i = 0; i < 8; i++) {
+      bar.style.width = `${(i % 2) * 90}px`
+      line.textContent = `Word ${i}`
+      line.className = `word-${i}`
+      await new Promise(done => setTimeout(done, 150))
+    }
     Object.assign(window, own)
     all[focused ? 'in it' : 'nobody in it'] = count
   }
+  bar.remove()
+  line.remove()
   return all
 })
-check('a field left as it is asks for no frame', Object.values(idle).every(({ frames }) => frames === 0), idle)
-check('and is looked at now and then', Object.values(idle).every(({ looks }) => looks <= 6), idle)
+check('a page busy beside a field costs it nothing', Object.values(idle).every(({ frames, looks }) => frames === 0 && looks === 0), idle)
 
-// What moves it by steps is followed on the way, whoever is in it.
-const onItsWay = await page.evaluate(async () => {
+// What its marks are laid out by is the field's own: its size, and its padding, which a class beside its box can change. A
+// type that leaves it its size is seen as somebody comes to it.
+await clear('Brief')
+await type('Ask @reviewer about it')
+const styled = await page.evaluate(async () => {
   const place = document.getElementById('plain')
-  const field = place.querySelector('input')
-  place.style.height = '200px'
-  const row = Object.assign(document.createElement('div'), { style: 'height: 0; transition: height .4s linear' })
-  place.prepend(row)
-  await new Promise(done => setTimeout(done, 100))
-  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
-  const off = () => Math.abs(middle(field.nextElementSibling.querySelector('.desk-reference-mark')) - middle(field))
-  const from = field.getBoundingClientRect().top
-  const all = []
-  row.style.height = '80px'
-  for (let i = 0; i < 4; i++) {
-    await new Promise(done => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 70))
-    all.push(off())
+  const fields = [place.querySelector('input'), document.querySelector('[aria-label="Brief"]')]
+  const wait = () => new Promise(done => setTimeout(done, 80))
+  const sheet = Object.assign(document.createElement('style'), { textContent: `
+    .padded :is(input, textarea) { padding: 12px 20px !important } .larger :is(input, textarea) { font-size: 21px !important }
+    .grown :is(input, textarea) { box-sizing: content-box; height: 70px !important }` })
+  document.head.append(sheet)
+  const all = {}
+  for (const field of fields) {
+    const marks = field.nextElementSibling
+    for (const sizing of ['border-box', 'content-box'])
+      for (const name of ['padded', 'grown', 'larger']) {
+        document.activeElement.blur()
+        Object.assign(field.style, { boxSizing: sizing, height: '50px' })
+        await wait()
+        field.parentElement.parentElement.classList.add(name)
+        await wait()
+        if (name === 'larger') field.focus()
+        const [f, m] = [getComputedStyle(field), getComputedStyle(marks)]
+        const inside = one => one.clientHeight - parseFloat(getComputedStyle(one).paddingTop) - parseFloat(getComputedStyle(one).paddingBottom)
+        all[`${field.localName} ${sizing} ${name}`] = [f.fontSize === m.fontSize, field.localName === 'input' || f.padding === m.padding, Math.abs(inside(field) - inside(marks))]
+        field.parentElement.parentElement.classList.remove(name)
+        await wait()
+      }
+    Object.assign(field.style, { boxSizing: '', height: field.localName === 'input' ? '' : '96px' })
   }
-  const went = field.getBoundingClientRect().top - from
-  await new Promise(done => setTimeout(done, 400))
-  all.push(off())
-  row.remove()
-  return [went, ...all]
-})
-check('the mark goes along with a field on its way', onItsWay[0] > 10 && onItsWay.slice(1).every(one => one <= 4) && onItsWay.at(-1) <= 1, onItsWay)
-
-// What goes on and on elsewhere isn't followed for long, as it moves nothing here.
-const aside = await page.evaluate(async () => {
-  const place = document.getElementById('plain')
-  const bar = Object.assign(document.createElement('div'), { style: 'position: absolute; width: 9px; height: 9px' })
-  place.append(bar)
-  bar.animate([{ opacity: 0 }, { opacity: 1 }], 20_000)
-  await new Promise(done => setTimeout(done, 600))
-  const own = requestAnimationFrame
-  let frames = 0
-  window.requestAnimationFrame = to => (frames++, own.call(window, to))
-  await new Promise(done => setTimeout(done, 600))
-  const drawn = frames
-  // The same of one a style sheet starts, which says that it begins.
-  const fading = Object.assign(document.createElement('style'), { textContent: '@keyframes fading { to { opacity: .5 } } .fading { animation: fading 600s }' })
-  document.head.append(fading)
-  bar.className = 'fading'
-  await new Promise(done => setTimeout(done, 600))
-  frames = 0
-  await new Promise(done => setTimeout(done, 600))
-  window.requestAnimationFrame = own
-  fading.remove()
-  bar.remove()
-  return Math.max(drawn, frames)
-})
-check('nor is it followed for what moves elsewhere', aside <= 20, aside)
-
-// A page that writes all the time beside it, in the same place, costs it a look at where it is and no more.
-const busy = await page.evaluate(async () => {
-  const field = document.querySelector('#plain input')
-  const line = field.parentElement.appendChild(document.createElement('p'))
-  await new Promise(done => setTimeout(done, 300))
-  const own = getComputedStyle
-  let looks = 0
-  window.getComputedStyle = (...of) => (looks++, own.call(window, ...of))
-  for (let i = 0; i < 30; i++) {
-    line.textContent = `Word ${i}`
-    await new Promise(requestAnimationFrame)
-  }
-  window.getComputedStyle = own
-  line.remove()
-  return looks
-})
-check('nor is its type asked for as a page writes beside it', busy <= 4, busy)
-
-// A look that only a style sheet knows of, which goes by steps: what moves says that it begins.
-await page.evaluate(() => {
-  const place = document.getElementById('plain')
-  place.style.height = '200px'
-  place.prepend(Object.assign(document.createElement('p'), { id: 'hovered', textContent: 'Over it' }))
-  document.head.append(Object.assign(document.createElement('style'), { id: 'hovering', textContent: '#hovered { height: 20px; margin: 0 0 4px; transition: margin .4s linear } #hovered:hover { margin-bottom: 60px }' }))
-})
-await page.mouse.move(2, 2)
-await new Promise(done => setTimeout(done, 300))
-await page.hover('#hovered')
-const hovered = await page.$eval('#plain input', async field => {
-  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
-  const all = []
-  for (let i = 0; i < 6; i++) {
-    await new Promise(done => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 70))
-    all.push(Math.abs(middle(field.nextElementSibling.querySelector('.desk-reference-mark')) - middle(field)))
-  }
-  const went = field.getBoundingClientRect().top - document.getElementById('hovered').getBoundingClientRect().bottom
-  document.getElementById('hovered').remove()
-  document.getElementById('hovering').remove()
-  return [went, ...all]
-})
-check('the mark goes along where only a look is changed', hovered[0] > 40 && hovered.slice(1).every(one => one <= 4) && hovered.at(-1) <= 1, hovered)
-
-// What changes its type and leaves its box as it was, by a class beside it or the words of a style sheet; and what goes in
-// steps, standing still for longer than it is looked at. None of it waits for the look of now and then.
-const quiet = await page.evaluate(async () => {
-  const place = document.getElementById('plain')
-  const field = place.querySelector('input')
-  const marks = field.nextElementSibling
-  const frame = () => new Promise(done => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 60))
-  // For longer than it is followed after a change, and short of the next look.
-  const still = () => new Promise(done => setTimeout(done, 450))
-  const beside = Object.assign(document.createElement('p'), { textContent: 'Beside it' })
-  const sheet = Object.assign(document.createElement('style'), { textContent: '.larger ~ input { font-size: 21px }' })
-  place.style.height = '200px'
-  Object.assign(field.style, { width: '200px', height: '30px' })
-  place.prepend(sheet, beside)
-  await frame()
-  const same = () => getComputedStyle(marks).fontSize === getComputedStyle(field).fontSize && getComputedStyle(field).fontSize
-  const all = { before: same() }
-  await still()
-  beside.className = 'larger'
-  await frame()
-  all.class = same()
-  await still()
-  sheet.firstChild.data = '.larger ~ input { font-size: 19px }'
-  await frame()
-  all.sheet = same()
   sheet.remove()
-  beside.remove()
-  await frame()
-  all.after = same()
-  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
-  const from = field.getBoundingClientRect().top
-  const moving = place.appendChild(Object.assign(document.createElement('style'), { textContent: '@keyframes in-steps { to { margin-top: 60px } } #plain input { animation: in-steps 1.2s steps(2, end) forwards }' }))
-  const steps = []
-  for (const at of [650, 620]) {
-    await new Promise(done => setTimeout(done, at))
-    await frame()
-    steps.push([field.getBoundingClientRect().top - from, Math.abs(middle(marks.querySelector('.desk-reference-mark')) - middle(field))])
-  }
-  moving.remove()
-  Object.assign(field.style, { width: '', height: '' })
-  return { all, steps }
-})
-check('the marks take a type that leaves the field its size', quiet.all.class === '21px' && quiet.all.sheet === '19px' && quiet.all.before && quiet.all.before === quiet.all.after, quiet.all)
-check('and go with a field that moves in steps', quiet.steps.every(([went, off], i) => went >= 25 * (i + 1) && off <= 1), quiet.steps)
-
-const elsewhere = await page.evaluate(async () => {
-  const wait = () => new Promise(done => setTimeout(done, 280))
-  const place = document.getElementById('plain')
-  const field = place.querySelector('input')
-  const other = place.parentElement.appendChild(Object.assign(document.createElement('div'), { style: 'position: relative; padding: 9px' }))
-  other.append(field)
   await wait()
-  const went = field.nextElementSibling?.className
-  place.append(field)
-  await wait()
-  other.remove()
-  return [went, field.nextElementSibling?.className, document.querySelectorAll('.desk-reference-marks').length]
+  return all
 })
-check('the marks go with a field put elsewhere', elsewhere.slice(0, 2).every(one => one === 'desk-reference-marks'), elsewhere)
+for (const [what, [type, padding, height]] of Object.entries(styled)) check(`the marks take the field’s own style (${what})`, type && padding && height <= 1, [type, padding, height])
 
 // Wrapped otherwise, or each paragraph in its own direction.
 await page.$eval('[aria-label="Brief"]', one => (one.style.whiteSpace = 'pre'))
@@ -547,14 +439,14 @@ await type('Ask @reviewer now')
 check('and over paragraphs of two directions', (await misdrawn('Brief')) < 0.02, await misdrawn('Brief'))
 await page.$eval('[aria-label="Brief"]', one => one.removeAttribute('dir'))
 
-// A field drawn larger or smaller than the page, in a place that is too.
+// A field drawn larger or smaller than the page, in a box that is too.
 const zoomed = await page.evaluate(async () => {
   const wait = () => new Promise(done => setTimeout(done, 280))
   const off = {}
   for (const field of [document.querySelector('[aria-label="Brief"]'), document.querySelector('#plain input')]) {
     const parent = field.parentElement
     for (const [own, outer, position = ''] of [['1.5', ''], ['0.8', ''], ['', '1.3'], ['1.5', '1.3'], ['1.5', '', 'fixed'], ['', '1.3', 'absolute']]) {
-      Object.assign(field.style, { position, ...(position && { left: '30px', bottom: '40px' }) })
+      Object.assign(parent.style, { position, ...(position && { left: '30px', bottom: '40px' }) })
       field.style.zoom = own
       parent.style.zoom = outer
       await wait()
@@ -566,8 +458,8 @@ const zoomed = await page.evaluate(async () => {
       const inset = field.localName === 'input' ? Math.abs(b.left - a.left - border - pad) : Math.max(Math.abs(b.left - a.left - border), Math.abs(b.top - a.top - border))
       off[`${field.localName} ${position} ${own || 1} in ${outer || 1}`] = Math.max(inset, Math.abs(size(marks) - size(field)), b.left < a.left - 1 || b.right > a.right + 1 || b.top < a.top - 1 || b.bottom > a.bottom + 1 ? 99 : 0)
     }
-    Object.assign(field.style, { zoom: '', position: '', left: '', bottom: '' })
-    parent.style.zoom = ''
+    field.style.zoom = ''
+    Object.assign(parent.style, { zoom: '', position: '', left: '', bottom: '' })
   }
   await wait()
   return off
@@ -699,7 +591,6 @@ await page.evaluate(() => {
   const dialog = document.body.appendChild(document.createElement('dialog'))
   dialog.style.cssText = 'height: 300px; width: 400px'
   const place = dialog.appendChild(document.createElement('div'))
-  place.style.position = 'relative'
   dialog.showModal()
   window.inDialog = window.another(place)
   place.querySelector('input').focus()
@@ -722,8 +613,7 @@ for (const how of ['showModal', 'show']) {
     const dialog = document.body.appendChild(document.createElement('dialog'))
     dialog.style.cssText = 'top: 50%; left: 50%; margin: 0; transform: translate(-50%, -50%); height: 90px; width: 300px; overflow: hidden; z-index: 1'
     const place = dialog.appendChild(document.createElement('div'))
-    place.style.position = 'relative'
-    dialog[how]()
+      dialog[how]()
     window.inDialog = window.another(place)
     const field = place.querySelector('input')
     field.focus()
@@ -779,7 +669,7 @@ check('and lists what it may name', (await options()).join() === 'Reviewer', awa
 const told = await page.evaluate(() => [window.shadowField.ariaActiveDescendantElement?.textContent, window.shadowField.ariaControlsElements?.[0]?.getAttribute('role')])
 check('and says which is highlighted, out of the shadow root', /^Reviewer/.test(told[0] ?? '') && told[1] === 'listbox', told)
 const follows = await page.evaluate(async () => {
-  const pane = window.shadowField.parentElement
+  const pane = window.shadowField.parentElement.parentElement
   const gap = () => document.querySelector('.desk-reference-panel').getBoundingClientRect().top - window.shadowField.getBoundingClientRect().bottom
   const before = gap()
   pane.scrollTop = 20
@@ -793,7 +683,7 @@ const hosted = await page.evaluate(async () => {
   const field = window.shadowField
   window.inShadow.set('[@Reviewer](ref:agent/reviewer) ')
   const host = field.getRootNode().host
-  field.parentElement.style.cssText = ''
+  field.parentElement.parentElement.style.cssText = ''
   const wait = () => new Promise(done => setTimeout(done, 280))
   await wait()
   const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
@@ -812,12 +702,77 @@ check('and the mark goes with a field whose host is moved', hosted.every(off => 
 await page.evaluate(() => {
   const host = document.body.appendChild(document.createElement('div'))
   const root = host.attachShadow({ mode: 'closed' })
+  for (const style of document.querySelectorAll('style')) root.append(style.cloneNode(true))
   window.another(root)
   root.querySelector('input').focus()
 })
 await type('@rev')
 await press('Enter')
 check('and in a closed one Return takes the choice', (await value('another')) === '[@Reviewer](ref:agent/reviewer) ', await value('another'))
+
+// Put in another box without letting go of it, and in a named slot of somebody's component.
+const places = await page.evaluate(async () => {
+  const wait = () => new Promise(done => setTimeout(done, 80))
+  const field = document.querySelector('#plain input')
+  const home = field.parentElement
+  window.plain.set('[@Reviewer](ref:agent/reviewer) ')
+  const off = () => {
+    const [mark, f] = [field.parentElement.querySelector('.desk-reference-mark')?.getBoundingClientRect(), field.getBoundingClientRect()]
+    return mark?.width ? Math.hypot(mark.left - f.left - 8, (mark.top + mark.bottom - f.top - f.bottom) / 2) : 999
+  }
+  const all = { at: off() }
+  const box = Object.assign(document.createElement('div'), { className: 'desk-reference-field', style: 'margin: 30px 0 0 120px' })
+  document.querySelector('#plain').append(box)
+  box.append(field)
+  field.focus()
+  await wait()
+  all.moved = Math.abs(off() - all.at)
+  all.with = box.querySelectorAll('[role="status"], .desk-reference-said').length
+  const host = Object.assign(document.createElement('div'), { style: 'position: relative' })
+  host.attachShadow({ mode: 'open' }).innerHTML = '<p>Ask</p><div style="padding: 20px"><slot name="field"></slot></div>'
+  document.querySelector('#plain').append(host)
+  field.slot = 'field'
+  host.append(field)
+  field.focus()
+  await wait()
+  all.slotted = Math.abs(off() - all.at)
+  field.slot = ''
+  home.append(field)
+  field.focus()
+  await wait()
+  for (const one of [box, host]) one.remove()
+  return all
+})
+check('the marks go with a field put in another box', places.moved <= 1 && places.with === 2, places)
+check('and in a named slot of one', places.slotted <= 1, places)
+
+// A field that shares its box, or whose box would leave its marks behind, is told so. One with its own isn't.
+const boxless = await page.evaluate(() => {
+  const said = []
+  const { error } = console
+  console.error = (...all) => said.push(String(all[0]))
+  const ask = (html, where) => {
+    const place = document.body.appendChild(document.createElement('div'))
+    place.innerHTML = html
+    // Straight in the page's body, where `where` names nothing.
+    const field = Object.assign(document.createElement('input'), {})
+    ;(where ? place.querySelector(where) : document.body).append(field)
+    const from = said.length
+    const one = window.attach(field, [])
+    one.set('[@Reviewer](ref:agent/reviewer) ')
+    one.detach()
+    field.remove()
+    place.remove()
+    return said.length - from
+  }
+  const all = {
+    static: ask('<p></p>', 'p'), body: ask(''), cell: ask('<table><tr><td></td></tr></table>', 'td'),
+    own: ask('<div class="desk-reference-field"></div>', 'div'), placed: ask('<table><tr><td style="position: relative"></td></tr></table>', 'td'),
+  }
+  console.error = error
+  return all
+})
+check('a field with no box of its own is said to have none, once', boxless.static === 1 && boxless.body === 1 && boxless.cell === 1 && boxless.own === 0 && boxless.placed === 0, boxless)
 
 const errors = await page.evaluate(() => window.errors ?? [])
 check('the page hears of no error', errors.length === 0, [...new Set(errors)])

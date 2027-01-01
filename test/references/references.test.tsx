@@ -756,18 +756,21 @@ describe('looking', () => {
 })
 
 describe('what the page does with its own field', () => {
-  const withReference = (addresses?: () => readonly Reference[]) => {
+  const withReference = (addresses?: () => readonly Reference[], scope: () => string | undefined = () => 'here') => {
     const input = document.body.appendChild(document.createElement('textarea'))
     const onChange = vi.fn()
-    const references = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange, addresses: addresses?.() }))
+    const references = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange, addresses: addresses?.(), scope: scope() }))
     input.focus()
     return { input, onChange, references, end: () => (references.detach(), input.remove()) }
   }
 
-  it('keeps what it says describes the field later on, and only adds the names', async () => {
+  it('keeps what it says describes the field later on, and only adds the names', () => {
     const { input, references, end } = withReference()
     input.setAttribute('aria-describedby', 'email-error')
-    await waitFor(() => expect(input.getAttribute('aria-describedby')).toMatch(/^email-error desk-references-\S+$/))
+    // As somebody comes to the field, before it is said, and as they write.
+    fireEvent.focus(input)
+    expect(input.getAttribute('aria-describedby')).toMatch(/^email-error desk-references-\S+$/)
+    input.setAttribute('aria-describedby', 'email-error')
     fireEvent.input(input, { target: { value: 'See #Fix the bug now' } })
     expect(input.getAttribute('aria-describedby')).toMatch(/^email-error desk-references-\S+$/)
     references.set('')
@@ -806,6 +809,52 @@ describe('what the page does with its own field', () => {
     input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))
     expect(onChange.mock.lastCall![0].match(/\(ref:task\/k-1\)/g)).toHaveLength(2)
     end()
+  })
+
+  it.each([
+    ['one account’s', 'account-a', 'account-b', 1],
+    ['a page’s that says nothing of whose its keys are', undefined, undefined, 1],
+    ['its own', 'account-a', 'account-a', 2],
+  ])('takes a key from a field of %s only where the two have the same scope', (_, from, to, keys) => {
+    let scope = from
+    const { input, onChange, end } = withReference(undefined, () => scope)
+    const clipboardData = clipboard()
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.copy(input, { clipboardData })
+    expect(clipboardData.held.get('text/plain')).toBe('See #Fix the bug ')
+    scope = to
+    input.setSelectionRange(input.value.length, input.value.length)
+    fireEvent.paste(input, { clipboardData })
+    if (input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(input, { target: { value: `${input.value}See #Fix the bug ` }, inputType: 'insertFromPaste' })
+    expect(input.value).toBe('See #Fix the bug See #Fix the bug ')
+    expect(onChange.mock.lastCall![0].match(/\(ref:task\/k-1\)/g)).toHaveLength(keys)
+    end()
+  })
+
+  it('drags a name within a field that says nothing of whose its keys are as its words', () => {
+    const { input, onChange, end } = withReference(undefined, () => undefined)
+    const dataTransfer = clipboard()
+    input.setSelectionRange(4, 16)
+    fireEvent(input, Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer }))
+    fireEvent.input(input, { target: { value: 'See  ' }, inputType: 'deleteByDrag' })
+    input.setSelectionRange(5, 5)
+    fireEvent(input, Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+    if (input.dispatchEvent(before('insertFromDrop', '#Fix the bug'))) fireEvent.input(input, { target: { value: 'See  #Fix the bug' }, inputType: 'insertFromDrop' })
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual(['See  #Fix the bug', 'See  #Fix the bug'])
+    end()
+  })
+
+  it('leaves each attribute the page has given it since as the page left it', () => {
+    const input = document.body.appendChild(document.createElement('input'))
+    input.setAttribute('aria-keyshortcuts', 'Control+J')
+    const references = attachReferences(input, '', () => ({ lookup: known, onChange: () => {}, onInspect: () => {} }))
+    expect(input.getAttribute('aria-keyshortcuts')).toBe('Control+J Alt+Enter')
+    const since = { 'aria-keyshortcuts': 'Control+K', autocomplete: 'on', role: 'searchbox', 'aria-haspopup': 'dialog' }
+    for (const [name, to] of Object.entries(since)) input.setAttribute(name, to)
+    references.detach()
+    expect(Object.fromEntries(Object.keys(since).map(name => [name, input.getAttribute(name)]))).toEqual(since)
+    expect([input.hasAttribute('aria-expanded'), input.hasAttribute('aria-autocomplete')]).toEqual([false, false])
+    input.remove()
   })
 
   it('takes a copy from another page as its words', () => {

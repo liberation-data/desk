@@ -246,17 +246,20 @@ export function Composer({
 
   return (
     <div className="desk-composer" data-disabled={disabled || undefined}>
-      <textarea
-        ref={attach}
-        className="desk-composer-field"
-        aria-label={label}
-        rows={1}
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={event => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
+      {/* A box of the field's own, for what is laid over its text (references.css). */}
+      <div className="desk-composer-text">
+        <textarea
+          ref={attach}
+          className="desk-composer-field"
+          aria-label={label}
+          rows={1}
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          onChange={event => onChange(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </div>
       {accessory}
       {busy && onStop ? (
         <Button aria-label="Stop" onClick={onStop}>
