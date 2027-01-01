@@ -447,6 +447,8 @@ describe('a forced palette', () => {
       // The recessed ground under a source list and behind cards (desk#391): its rows and cards are drawn.
       '.desk-sidebar', '.desk-pane-body[data-recessed]', '.desk-recessed',
       '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark',
+      // A large title over a recessed pane stands on the recess, as the list does (desk#609): its words are drawn.
+      '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pane-header > .desk-pane-title[data-large]',
       // The bands a bare window leaves under a phone's notch and home bar (#608), in its surface, dimmed under a sheet.
       '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]))',
       '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]))',

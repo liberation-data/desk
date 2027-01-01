@@ -287,6 +287,9 @@ sets that side's token to `0px` on the stage too and pads its own content by the
 `padding-bottom: env(safe-area-inset-bottom, 0px)` (the token inside the stage is `0px` now). Then the window reaches
 that edge, and so do the sheets, popovers and lists placed in it: keeping them clear there is the app's to do.
 
+The text stays the desk's size on touch. A phone app that wants a phone's sizes asks for them with
+`data-type-ramp="touch"` and titles its screens with `PaneHeader` `large` ([Inside a window: a pane](#inside-a-window-a-pane)).
+
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
 ## Dock
@@ -472,6 +475,19 @@ reading pane's messages; the header stays on the band. `Section` is a
 titled group inside it. Text that is not body text picks a step of the scale by class — `desk-text-small`,
 `desk-text-caption`, `desk-text-muted` — and the sizes themselves are tokens (`--desk-text-body`,
 `--desk-text-title`, …), so a window that has to differ does it by token, on purpose.
+
+A phone app asks for a phone's sizes with one attribute, `data-type-ramp="touch"`, on `<html>` or on any element it
+should size: body 17 instead of 14, up to a large title of 34 instead of 30 (caption 13, small 15, body 17, lead 20,
+title 22, display 28, hero 34), each still times the person's text size. Nothing turns it on by itself, not the
+fullscreen layout nor a touch screen, so an app that doesn't ask looks as it did. A phone's screen titles itself with
+a large title, in the content rather than on a band: `PaneHeader` `large` draws it at `--desk-text-hero`, bold, with
+`beside` and `actions` on its line.
+
+```tsx
+document.documentElement.dataset.typeRamp = 'touch'   // or <html data-type-ramp="touch"> in the page
+
+<Pane header={<PaneHeader large title="Inbox" actions={<Button>Edit</Button>} />}>…</Pane>
+```
 
 A list that can be refreshed takes `pull`: pulling it down past its top, on a trackpad or a touch screen, refreshes it.
 
@@ -1377,7 +1393,10 @@ Nothing else in the app changes:
   `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
   (the default reads the root: an app that sets them on its own desk element publishes
   `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
-  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. A token that
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. Nor does it carry the type ramp's steps (`--desk-text-body`, …), only the text size
+  (`--desk-text-scale`): each app works out its steps from that and the ramp it asks for (`data-type-ramp`), and
+  `applyTheme` wears none a host on an older Desk still sends. So a named theme's own steps, if it sets any, stay on
+  the primary: the apps it hosts don't get them. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
@@ -2966,7 +2985,9 @@ the cascade, and the last theme's are taken off first. Its tokens are checked as
 theme: Desk's own names (`--desk-*`), plain values (`url()`, `image-set()` and anything that could load or
 escape are refused), at most 400. A token that fails is dropped, never set, and named in the result of
 `applyNamedTheme` and in a console warning; `--desk-wallpaper` and `--desk-text-scale` are the person's
-choices, so a theme can't set them. A theme with no `scheme` gets one from the luminance of its
+choices, so a theme can't set them. A theme may set the type ramp's steps (`--desk-text-body`, …), but only for
+the page that wears it: a host doesn't pass them on, so each app it hosts works out its own from the text size and
+its ramp. A theme with no `scheme` gets one from the luminance of its
 `--desk-ground` (a hex, `rgb()` or `hsl()` colour, or a `var()` to another of its tokens); a ground that
 can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
 as the scheme row's does. A load that fails (it rejects, throws, or gives back no `tokens` object), or a

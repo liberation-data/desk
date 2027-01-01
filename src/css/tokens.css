@@ -187,6 +187,28 @@
   --desk-overview-shadow: rgb(0 0 0 / 0.28);
 }
 
+/*
+ * The touch type ramp (desk#609, HIG.md §2): a phone's sizes, for an app that asks with `data-type-ramp="touch"` on the
+ * root or on any element, whose text it then sizes. Nothing turns it on by itself, the fullscreen layout and a coarse
+ * pointer included, so a tablet or a phone shows what it did unless the app asks. Each step keeps its part: body 17 as
+ * Apple's iOS Body and a little over Material 3's Body Large (16); hero, the large title, 34 as iOS's Large Title and
+ * a little over Material's Headline Large (32); title 22 and display 28 where iOS's Title 2 and Title 1 and
+ * Material's Title Large and Headline Medium meet; lead 20 as iOS's Title 3; small 15 as iOS's Subheadline; caption 13,
+ * one over the desk's, as iOS's Footnote. Still times the person's text size. A row or control that holds text at a
+ * fixed height is multiplied by the text size alone, and these steps were kept small enough that each still holds its
+ * line at 150% (test/react/touchType.test.tsx). After `:root`'s, at no specificity either, so an app's own rule for a
+ * step still wins.
+ */
+:where([data-type-ramp="touch"]) {
+  --desk-text-caption: calc(13px * var(--desk-text-scale));
+  --desk-text-small: calc(15px * var(--desk-text-scale));
+  --desk-text-body: calc(17px * var(--desk-text-scale));
+  --desk-text-lead: calc(20px * var(--desk-text-scale));
+  --desk-text-title: calc(22px * var(--desk-text-scale));
+  --desk-text-display: calc(28px * var(--desk-text-scale));
+  --desk-text-hero: calc(34px * var(--desk-text-scale));
+}
+
 @media (prefers-color-scheme: dark) {
   :where(:root:not([data-theme="light"])) {
     --desk-ground: #07090f;
