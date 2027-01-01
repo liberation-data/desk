@@ -1,0 +1,153 @@
+import { useCallback, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+
+/*
+ * WHO, AT A GLANCE (desk#614): a person's circle or an agent's rounded square, with their initials, the app's own mark,
+ * or a picture. A picture of someone, never a control: put it in a Button or a row for something to press.
+ *
+ * NAMED BY THE NAME. It is an image named by `name`, and what is drawn in it (the initials, the app's mark, the picture)
+ * is hidden from the reader, which would only spell the letters out. Where the name is written beside it (a row, a
+ * suggestion), `decorative` hides it altogether, so the name isn't read twice.
+ *
+ * THE FILL. A tone asked for (neutral, the accent, ok, bad), or else one of eight hues chosen by a stable hash of the
+ * seed (the name unless given), so two people called Alex with different ids differ. Each holds its initials at 4.5:1,
+ * light and dark. An app's own colours (`background`, `foreground`) come first: their contrast is the app's to keep.
+ * State ("needs you", "working") is never the avatar's tone alone: colour alone says nothing (HIG.md §2).
+ *
+ * THE PICTURE. The initials show until it loads, and for good if it fails, so there is never a broken image; a new
+ * `src` starts again.
+ */
+
+export type AvatarKind = 'person' | 'agent'
+export type AvatarTone = 'neutral' | 'accent' | 'ok' | 'bad'
+export type AvatarSize = 'small' | 'regular' | 'large'
+
+export interface AvatarProps {
+  /** Who: the avatar's accessible name, and where its initials come from ("Alex Rivera" gives "AR"). */
+  readonly name: string
+  /** A person is a circle, an agent a rounded square. Default `person`. */
+  readonly kind?: AvatarKind
+  /** A picture's URL (a data: URL too). The initials show until it loads, and if it fails. */
+  readonly src?: string
+  /** The fill, by meaning. Unset, one of eight hues chosen by `seed`. */
+  readonly tone?: AvatarTone
+  /** What chooses the hue when no tone is given: the person's id, so two of one name differ. Default `name`. */
+  readonly seed?: string
+  /** The app's own fill, any CSS colour, over the tone and the hue. The initials' contrast on it is then the app's. */
+  readonly background?: string
+  /** The app's own colour for the initials or its mark, any CSS colour. */
+  readonly foreground?: string
+  /** 24, 32 or 44 px at the default text size, times the text size. Default `regular`; `small` fits TokenField's suggestions. */
+  readonly size?: AvatarSize
+  /** The name is written beside it (a row, a suggestion): hidden from assistive technology. */
+  readonly decorative?: boolean
+  /** The app's own mark or letters, in place of the initials: drawn in the shape at the initials' size, never read. */
+  readonly children?: ReactNode
+  readonly className?: string
+}
+
+/** How many hues the seed chooses from: `--desk-avatar-1` … `--desk-avatar-8`. */
+const HUES = 8
+
+const EMAIL = /^([^\s@]*)@[^\s@]+$/
+/** A letter and the marks that combine with it: one letter as it is drawn. */
+const WORD = /\p{L}[\p{L}\p{M}]*/gu
+const LETTER = /^\p{L}\p{M}*/u
+/** Scripts whose names are not spelled in initials: one character stands for the name. */
+const ONE_CHARACTER = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/** Upper case, unless that makes one letter two (ß to SS), which would read as two initials. */
+function upper(letter: string): string {
+  const up = letter.toLocaleUpperCase()
+  return [...up].length === [...letter].length ? up : letter
+}
+
+/**
+ * A name's initials: the first letter of each of its first two words, split on anything that isn't a letter, upper-cased.
+ * One word gives one letter; an address is read by its part before the @ ("alex.rivera@example.org" gives "AR"); a
+ * Chinese, Japanese or Korean name gives its first character. Never empty: "?" where no letter is left.
+ */
+export function avatarInitials(name: string): string {
+  const trimmed = name.trim()
+  const text = EMAIL.exec(trimmed)?.[1] ?? trimmed
+  const words = text.match(WORD) ?? []
+  if (words.length === 0) return '?'
+  const first = LETTER.exec(words[0]!)![0]
+  if (ONE_CHARACTER.test(first)) return first
+  const second = words[1] === undefined ? '' : LETTER.exec(words[1])![0]
+  return upper(first) + (second && !ONE_CHARACTER.test(second) ? upper(second) : '')
+}
+
+/** One of the eight hues, 1 to 8, from a 32-bit FNV-1a hash of the seed: the same seed, the same hue, anywhere. */
+export function avatarHue(seed: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return ((hash >>> 0) % HUES) + 1
+}
+
+type Loading = { readonly src: string; readonly state: 'loading' | 'loaded' | 'failed' }
+
+/** A person's circle or an agent's rounded square: their initials, the app's own mark, or a picture. */
+export function Avatar({
+  name,
+  kind = 'person',
+  src,
+  tone,
+  seed,
+  background,
+  foreground,
+  size = 'regular',
+  decorative = false,
+  children,
+  className,
+}: AvatarProps) {
+  const [picture, setPicture] = useState<Loading | null>(null)
+  // A new src starts again: what was known was about the old one.
+  const state = src !== undefined && picture?.src === src ? picture.state : 'loading'
+  const settle = useCallback((of: string, next: Loading['state']) => setPicture({ src: of, state: next }), [])
+  // A picture that loaded before React watched it (hydrated from the server's page, or from the cache) fires no load.
+  const watch = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (img && src !== undefined && img.complete && img.naturalWidth > 0) settle(src, 'loaded')
+    },
+    [src, settle],
+  )
+
+  const colours: Record<string, string> = {}
+  if (background !== undefined) colours['--desk-avatar-background'] = background
+  if (foreground !== undefined) colours['--desk-avatar-foreground'] = foreground
+
+  return (
+    <span
+      className={['desk-avatar', className].filter(Boolean).join(' ')}
+      data-kind={kind}
+      data-size={size}
+      data-tone={tone}
+      data-hue={tone === undefined ? avatarHue(seed ?? name) : undefined}
+      style={Object.keys(colours).length ? (colours as CSSProperties) : undefined}
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+    >
+      <span className="desk-avatar-initials" aria-hidden="true" dir="auto">
+        {children ?? avatarInitials(name)}
+      </span>
+      {src !== undefined && state !== 'failed' && (
+        <img
+          key={src}
+          ref={watch}
+          className="desk-avatar-picture"
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          data-loaded={state === 'loaded' || undefined}
+          onLoad={() => settle(src, 'loaded')}
+          onError={() => settle(src, 'failed')}
+        />
+      )}
+    </span>
+  )
+}

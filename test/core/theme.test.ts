@@ -127,6 +127,8 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
       '--desk-shell-inset-top', '--desk-shell-inset-right', '--desk-shell-inset-bottom', '--desk-shell-inset-left', '--desk-wizard-height',
       // How far a pulled list is drawn down, and how near the pull is to counting (usePull).
       '--desk-pull', '--desk-pull-near',
+      // An Avatar's own colours, set on it from its background and foreground (desk#614): one avatar's, not a palette's.
+      '--desk-avatar-background', '--desk-avatar-foreground',
     ]
     expect([...undeclared].sort()).toEqual([...THEME_INPUTS, ...knobs].sort())
     const readme = readFileSync('README.md', 'utf8')

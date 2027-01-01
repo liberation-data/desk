@@ -2526,9 +2526,9 @@ describe('TokenField: what a suggestion shows', () => {
     const find = (selector: string, media?: string) => rules.filter(rule => rule.opened.includes(selector) && (media ? inMedia(rule, media) : rule.at.length === 0))
     const decl = (selector: string, name: string, media?: string) => find(selector, media).map(rule => rule.decls.get(name)).find(Boolean)
 
-    it('sizes the picture and its gap on the spacing scale', () => {
-      expect(decl('.desk-token-suggestion-icon', 'width')).toBe('var(--desk-space-5)')
-      expect(decl('.desk-token-suggestion-icon', 'height')).toBe('var(--desk-space-5)')
+    it('sizes the picture and its gap on the spacing scale, the picture times the text size as its words are (desk#614)', () => {
+      expect(decl('.desk-token-suggestion-icon', 'width')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
+      expect(decl('.desk-token-suggestion-icon', 'height')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
       expect(decl('.desk-token-suggestion:has(> .desk-token-suggestion-icon)', 'gap')).toBe('var(--desk-space-2)')
     })
 

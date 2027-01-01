@@ -2199,6 +2199,115 @@
 }
 
 /*
+ * WHO, AT A GLANCE (`Avatar`, desk#614): a person's circle or an agent's rounded square, holding initials, an app's own
+ * mark or a picture. Content, not chrome, so no look changes it: a person's mark reads the same in every look. Its size
+ * is 24, 32 or 44px at the default text size and times the text size, as a control that holds text is (HIG.md §2), and
+ * its initials are from the type scale at about 0.4 of it, so they are never cropped at 150% or on the touch ramp.
+ *
+ * Its fill and ink are the app's own (--desk-avatar-background, --desk-avatar-foreground, set on it by the component)
+ * over the tone's or the hue's (--desk-avatar-fill, --desk-avatar-ink), so one rule paints them all and a forced palette
+ * drops them all. Each tone and hue holds its ink at 4.5:1, light and dark (test/react/avatar.test.tsx).
+ */
+.desk-avatar {
+  --desk-avatar-size: calc(32px * var(--desk-text-scale));
+  --desk-avatar-fill: color-mix(in srgb, var(--desk-ink) 14%, var(--desk-surface));
+  --desk-avatar-ink: var(--desk-ink);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: var(--desk-avatar-size);
+  block-size: var(--desk-avatar-size);
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--desk-avatar-background, var(--desk-avatar-fill));
+  color: var(--desk-avatar-foreground, var(--desk-avatar-ink));
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-small);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.desk-avatar[hidden] { display: none; }
+
+.desk-avatar[data-size="small"] {
+  --desk-avatar-size: calc(24px * var(--desk-text-scale));
+  font-size: var(--desk-text-caption);
+}
+
+.desk-avatar[data-size="large"] {
+  --desk-avatar-size: calc(44px * var(--desk-text-scale));
+  font-size: var(--desk-text-title);
+}
+
+/* An agent's square, its corners a share of its size, so the three sizes are one shape. */
+.desk-avatar[data-kind="agent"] { border-radius: 22%; }
+
+.desk-avatar[data-tone="neutral"] {
+  --desk-avatar-fill: color-mix(in srgb, var(--desk-ink) 14%, var(--desk-surface));
+  --desk-avatar-ink: var(--desk-ink);
+}
+
+/* The accent under white, as the default button: worked out on the avatar itself (tokens.css), so an accent set round it is the one it takes. */
+.desk-avatar[data-tone="accent"] {
+  --desk-avatar-fill: var(--desk-accent-filled);
+  --desk-avatar-ink: var(--desk-on-accent);
+}
+
+.desk-avatar[data-tone="ok"] {
+  --desk-avatar-fill: var(--desk-ok-fill);
+  --desk-avatar-ink: var(--desk-on-ok-fill);
+}
+
+.desk-avatar[data-tone="bad"] {
+  --desk-avatar-fill: var(--desk-bad-fill);
+  --desk-avatar-ink: var(--desk-on-bad-fill);
+}
+
+.desk-avatar[data-hue="1"] { --desk-avatar-fill: var(--desk-avatar-1); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="2"] { --desk-avatar-fill: var(--desk-avatar-2); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="3"] { --desk-avatar-fill: var(--desk-avatar-3); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="4"] { --desk-avatar-fill: var(--desk-avatar-4); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="5"] { --desk-avatar-fill: var(--desk-avatar-5); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="6"] { --desk-avatar-fill: var(--desk-avatar-6); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="7"] { --desk-avatar-fill: var(--desk-avatar-7); --desk-avatar-ink: var(--desk-on-avatar); }
+.desk-avatar[data-hue="8"] { --desk-avatar-fill: var(--desk-avatar-8); --desk-avatar-ink: var(--desk-on-avatar); }
+
+/* The initials, or the app's own letters or mark, in the middle; an SVG mark fills the shape, as a picture does. */
+.desk-avatar-initials {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.desk-avatar-initials > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Over the initials, and seen only once loaded: until then, and if it fails, the initials are what shows. */
+.desk-avatar-picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.desk-avatar-picture[data-loaded] { opacity: 1; }
+
+/* The fill goes; a line keeps the shape, a circle or a square, round the initials in the palette's ink. */
+@media (forced-colors: active) {
+  .desk-avatar { outline: 1px solid CanvasText; outline-offset: -1px; }
+}
+
+/*
  * A LAMP (`Led`). Beside the controls for the spinner's reason: an app importing the parts it draws
  * cannot end up with a lamp and no rule to light it. Lit, it is the bright colour with a highlight,
  * ringed in a darker shade of itself on a light ground and glowing on a dark one.
@@ -2625,7 +2734,8 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
 }
 
-/* An app's picture for a suggestion (an avatar), beside both its lines; what it passes is kept inside the slot. */
+/* An app's picture for a suggestion (an avatar), beside both its lines; what it passes is kept inside the slot. 24px at
+   the default text size and times it, as the row's words are, so a small `Avatar` (desk#614) fits it whole at 150%. */
 .desk-token-suggestion:has(> .desk-token-suggestion-icon) {
   align-items: center;
   gap: var(--desk-space-2);
@@ -2635,8 +2745,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: var(--desk-space-5);
-  height: var(--desk-space-5);
+  width: calc(var(--desk-space-5) * var(--desk-text-scale));
+  height: calc(var(--desk-space-5) * var(--desk-text-scale));
   overflow: hidden;
 }
 

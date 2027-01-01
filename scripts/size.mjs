@@ -187,6 +187,9 @@
  *   wrapping (108.5 and 21.2 measured; each + 1).
  *   With main merged in later that day (List #616 and the day's other merges), `react` fits under List's 112.7
  *   (112.2 measured) and `css` went to 23.8 (22.8 measured, + 1).
+ * `react` went from 114.2 to 115.4 on 2027-01-02 with Avatar (#614): a person's circle or an agent's square, its
+ *   initials (avatarInitials), the seed's hue, a picture shown once loaded and dropped if it fails (114.4 measured, + 1).
+ *   `css` needed no raise: its sizes, tones, hues and the palette's tokens fit under 24.5 (24.4 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -219,7 +222,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 114.2, css: 24.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 115.4, css: 24.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

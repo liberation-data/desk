@@ -351,8 +351,9 @@ describe('Avatar’s stylesheet', () => {
 
   it('draws a TokenField suggestion’s small avatar whole in its slot, which grows with the text as the avatar does', () => {
     const slot = RULES.filter(rule => rule.selectors.includes('.desk-token-suggestion-icon') && !rule.at.length).at(-1)!
-    expect(slot.decls.get('inline-size') ?? slot.decls.get('width')).toBe('calc(24px * var(--desk-text-scale))')
-    expect(slot.decls.get('block-size') ?? slot.decls.get('height')).toBe('calc(24px * var(--desk-text-scale))')
+    // 24px at the default text size, as the small avatar is.
+    expect(slot.decls.get('width')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
+    expect(slot.decls.get('height')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
     render(<Avatar name="Sam Lee" size="small" decorative />)
     expect(winner(RULES, document.querySelector('.desk-avatar')!, 'font-size')?.decls.get('font-size')).toBe('var(--desk-text-caption)')
   })

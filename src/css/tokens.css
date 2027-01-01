@@ -104,6 +104,22 @@
      --desk-bad is a light red for text and edges, too light under white. */
   --desk-bad-fill: #c6483f;
   --desk-on-bad-fill: #ffffff;
+  /* A good state's fill (an ok `Avatar`, desk#614), and its words: deep enough to carry white at 4.5:1 (5.3:1), the same in
+     both schemes, as the bad fill is. --desk-ok is a text colour, too light under white (3.4:1). */
+  --desk-ok-fill: #1f7a4f;
+  --desk-on-ok-fill: #ffffff;
+  /* An avatar's hues (`Avatar`, desk#614), chosen by a hash of its seed where no tone is asked for, so two people of one
+     name differ. Deep enough to carry --desk-on-avatar at 4.5:1 or more (4.9 to 7.9:1), the same in both schemes. No red
+     or green, which read as bad and ok. A theme may set its own, each with its ink at 4.5:1. */
+  --desk-avatar-1: #c2410c;
+  --desk-avatar-2: #a16207;
+  --desk-avatar-3: #0f766e;
+  --desk-avatar-4: #0369a1;
+  --desk-avatar-5: #4338ca;
+  --desk-avatar-6: #7e22ce;
+  --desk-avatar-7: #be185d;
+  --desk-avatar-8: #475569;
+  --desk-on-avatar: #ffffff;
   /* Lamps (`Led`). Bright on both grounds: a lamp tuned dark enough to read as text looks switched
      off. On a light ground it takes a rim, since its glow has nothing to glow against. */
   --desk-led-green: #22c55e;
@@ -395,7 +411,7 @@
  * its colour: dark lifts it too little to see. Dark's chroma hold (.24, above Desk's own .228) keeps a vivid blue lifted to the floor from being
  * clipped back under 3:1.
  */
-:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, .desk-avatar, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
   --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
   --desk-focus-ring: color-mix(in oklab, var(--desk-accent), white var(--desk-link-white));
   --desk-link: var(--desk-word-ink, var(--desk-link-ink, var(--desk-focus-ring)));
@@ -403,7 +419,7 @@
 }
 
 @supports (color: oklch(from white min(l, 0.5) c h)) {
-  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, .desk-avatar, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
     --desk-focus-ring: color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white));
     --desk-accent-mark: oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h);
