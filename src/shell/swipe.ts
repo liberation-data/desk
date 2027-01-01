@@ -64,6 +64,11 @@ export interface SwipeControllerOptions {
   readonly current: () => number
   /** The desktop area's width, in px. */
   readonly width: () => number
+  /**
+   * True where the host's page reads right to left (the shell page's computed `direction`): the next workspace is on the
+   * left, as the switcher's row runs (desk#606). Read as a swipe or slide starts from rest.
+   */
+  readonly rightToLeft?: () => boolean
   readonly reducedMotion?: () => boolean
   /** Frames: a page's (`pageClock`), or a timer's in a main process (the default). */
   readonly clock?: FrameClock
@@ -97,6 +102,15 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
   let start = 0
   let tracking = false
   let running: Animation | null = null
+  /*
+   * Right to left, the row runs the other way and the fingers still move the desktops. A swipe's delta is the same on
+   * screen in either direction: positive moves the desktops left, as the fingers went (left to right's first case). Left
+   * to right, moving them left brings in the one on the right, the next; right to left, the one on the right is the
+   * previous, and moving them right brings in the next from the left. So the progress toward the next workspace is the
+   * delta turned round (`side` -1), velocity too; and slideOffsets, told the same, puts the next on the left. Both
+   * turns together leave the desktops where the fingers put them: `leaving` is `-delta` either way.
+   */
+  let side: 1 | -1 = 1
 
   const draw = (fade?: number) => {
     // A rubber band past the first or last workspace has nothing beside it: `from` moves alone.
@@ -104,7 +118,7 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
     const to = other ?? (next >= 0 && next < options.count() ? next : anchor)
     const way = to > anchor || (to === anchor && p >= 0) ? 1 : -1
     const progress = Math.abs(p)
-    const offsets = slideOffsets(progress, way, options.width())
+    const offsets = slideOffsets(progress, way, options.width(), side === -1)
     // Fading in, the arriving desktop is at its own place already.
     options.frame({ from: anchor, to, progress, offsets: fade === undefined ? offsets : { ...offsets, arriving: 0 }, ...(fade === undefined ? {} : { fade }) })
   }
@@ -112,7 +126,8 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
   /** Stops a settle where it is, so whatever comes next starts from there. */
   const catchIt = () => {
     if (running) running.stop(), (running = null)
-    if (anchor < 0) anchor = options.current()
+    // From rest, the direction is read afresh; a slide caught mid-way keeps the one it started with.
+    if (anchor < 0) (anchor = options.current()), (side = options.rightToLeft?.() ? -1 : 1)
   }
 
   const settle = (target: number, velocity: number, to: number | null) => {
@@ -166,13 +181,13 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
       if (!tracking) return
       const width = options.width()
       const towardOther = other !== null && Math.sign(other - anchor)
-      p = swipeProgress(start, g.delta, width, anchor > 0, anchor < count - 1)
+      p = swipeProgress(start, side * g.delta, width, anchor > 0, anchor < count - 1)
       // Back past where it started: whatever was beside it before is not the one beside it now.
       if (towardOther !== false && Math.sign(p) !== towardOther) other = null
       if (g.phase === 'move') return draw()
       tracking = false
       if (g.phase === 'cancel') return settle(0, 0, other)
-      const v = (g.velocity ?? 0) / Math.max(1, width)
+      const v = (side * (g.velocity ?? 0)) / Math.max(1, width)
       const goal = swipeDecision(p, v, anchor > 0, anchor < count - 1)
       settle(goal, v, goal === 0 ? other : other !== null && Math.sign(other - anchor) === goal ? other : null)
     },

@@ -27,15 +27,17 @@ export interface SlideMotion {
     timeoutMs?: number
   }) => { readonly done: Promise<string> }
   readonly spring: (durationMs?: number) => (elapsedMs: number) => number
-  readonly slideOffsets: (progress: number, direction: 1 | -1, width: number) => { leaving: number; arriving: number }
+  readonly slideOffsets: (progress: number, direction: 1 | -1, width: number, rightToLeft?: boolean) => { leaving: number; arriving: number }
   readonly slidePlan: (reducedMotion: boolean) => { kind: 'slide' | 'fade'; durationMs: number }
 }
 
 export interface SlideOptions<Picture> {
   readonly from: SlideView<Picture>
   readonly to: SlideView<Picture>
-  /** 1: the incoming workspace comes from the right (the next one); -1: from the left. */
+  /** 1: the incoming workspace is the next one, and comes from the right; -1: the previous, from the left. */
   readonly direction: 1 | -1
+  /** The host reads right to left: the row runs the other way, so the next comes from the left (desk#606). */
+  readonly rightToLeft?: boolean
   /** The desktop area's size: the container's. */
   readonly width: number
   readonly height: number
@@ -81,7 +83,8 @@ export async function slide<Picture>(options: SlideOptions<Picture>): Promise<Sl
     finish()
     return { how: 'jumped' }
   }
-  place(to, direction * width)
+  const rightToLeft = options.rightToLeft ?? false
+  place(to, (rightToLeft ? -direction : direction) * width)
   to.setVisible(true)
   const picture = await prewarm(() => to.capture(), options.wait)
   await motion.animate({
@@ -89,7 +92,7 @@ export async function slide<Picture>(options: SlideOptions<Picture>): Promise<Sl
     curve: motion.spring(plan.durationMs),
     timeoutMs: SLIDE_TIMEOUT_MS,
     step: (progress) => {
-      const at = motion.slideOffsets(progress, direction, width)
+      const at = motion.slideOffsets(progress, direction, width, rightToLeft)
       // Both in one task, so they land in the same frame.
       place(from, at.leaving)
       place(to, at.arriving)

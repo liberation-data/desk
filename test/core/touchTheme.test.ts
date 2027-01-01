@@ -14,6 +14,8 @@ afterEach(() => {
   root().removeAttribute('data-type-ramp')
   root().style.removeProperty('--desk-text-scale')
   root().style.removeProperty('--desk-text-body')
+  root().style.removeProperty('--desk-control-height')
+  root().style.removeProperty('--desk-control-height-small')
   made.forEach(element => element.remove())
   made = []
 })
@@ -54,6 +56,20 @@ describe('the type ramp and a theme passed on (#609)', () => {
     applyTheme(passed)
     expect(root().style.getPropertyValue('--desk-duration-feedback')).toBe('90ms')
     root().style.removeProperty('--desk-duration-feedback')
+  })
+
+  it('a host passes on its easing, so a hosted app moves on the same curve as the shell (#637)', () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/tokens.css', 'utf8')
+    document.head.append(style)
+    made = [style]
+    root().style.setProperty('--desk-ease', 'cubic-bezier(.2, 0, 0, 1)')
+    const passed = appliedTheme()
+    root().style.removeProperty('--desk-ease')
+    expect(passed.tokens['--desk-ease']).toBe('cubic-bezier(.2, 0, 0, 1)')
+    applyTheme(passed)
+    expect(root().style.getPropertyValue('--desk-ease')).toBe('cubic-bezier(.2, 0, 0, 1)')
+    root().style.removeProperty('--desk-ease')
   })
 })
 
@@ -111,5 +127,35 @@ describe('a named theme’s steps under a host’s theme (#609)', () => {
     applyTheme({ mode: 'light', look: 'mac', tokens: {} })
     expect(root().style.getPropertyValue('--desk-accent')).toBe('')
     expect(root().style.getPropertyValue('--desk-text-body')).toBe('20px')
+  })
+})
+
+/*
+ * The control heights follow the ramp as the steps do (#629): 44 and 34 times the text size under the touch ramp, else
+ * 28 and 22. Passed on, a host's would sit in a hosted app's root style, over the touch ramp asked for on its <html>; so
+ * a host passes none, and a hosted app wears none an older host still sends.
+ */
+describe('the control heights and a theme passed on (#629)', () => {
+  const HEIGHTS = ['--desk-control-height', '--desk-control-height-small']
+
+  it('a host passes on neither control height', () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/tokens.css', 'utf8')
+    document.head.append(style)
+    made = [style]
+    const passed = appliedTheme()
+    expect(passed.tokens['--desk-control-radius']).toBeDefined()
+    expect(HEIGHTS.filter(name => name in passed.tokens)).toEqual([])
+  })
+
+  it('a hosted app wears neither height an older host still sends, nor counts it among the tokens it wore', () => {
+    root().setAttribute('data-type-ramp', 'touch')
+    applyTheme({ mode: 'light', look: 'mac', tokens: { '--desk-text-scale': '1.5', '--desk-control-height': '28px', '--desk-control-height-small': '22px', '--desk-accent': '#3478f6' } })
+    expect(root().style.getPropertyValue('--desk-text-scale')).toBe('1.5')
+    expect(root().style.getPropertyValue('--desk-accent')).toBe('#3478f6')
+    for (const name of HEIGHTS) {
+      expect(root().style.getPropertyValue(name)).toBe('')
+      expect(appliedTokens()).not.toContain(name)
+    }
   })
 })

@@ -2393,10 +2393,11 @@
     gap: var(--desk-space-3);
   }
 
+  /* 44, or the small height where the touch ramp makes that more (51 at 150%, desk#629). */
   .desk-token,
   .desk-token-input,
   .desk-token-edit {
-    min-height: 44px;
+    min-height: max(44px, var(--desk-control-height-small));
   }
 
   /* A suggestion a finger tall, its picture's included. */

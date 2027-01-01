@@ -118,6 +118,7 @@
     "check:menubar": "node scripts/menubar-check.mjs",
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",
     "check:editor": "node scripts/editor-check.mjs",
+    "check:split-fold": "node scripts/split-fold-check.mjs",
     "check:thread": "node scripts/thread-check.mjs",
     "check:references": "node scripts/references-check.mjs",
     "check:frame-sheet": "node scripts/frame-sheet-check.mjs",

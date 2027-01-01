@@ -7,7 +7,7 @@ import '../../../src/css/overlays.css'
 import '../../../src/css/looks.css'
 import '../../../src/css/apps.css'
 import { createDesk } from '../../../src/core/index.js'
-import { AppFrame, Button, Desktop, DeskShell, Sheet, useBus, withAppBridge } from '../../../src/react/index.js'
+import { AppFrame, Button, Desktop, DeskShell, Popover, Sheet, useBus, withAppBridge } from '../../../src/react/index.js'
 
 /*
  * A TEST PAGE FOR AN APPFRAME UNDER A SHEET (desk#527), for scripts/frame-sheet-check.mjs: one window holding a host
@@ -15,7 +15,8 @@ import { AppFrame, Button, Desktop, DeskShell, Sheet, useBus, withAppBridge } fr
  * after `ms` as a timer would, wherever the focus is then; `window.closeSheet()` closes it. `window.steal()` has the app's
  * own script focus its field, told through the bus, so no press in the frame starts it. `openSheet(ms, 'desk')` opens a
  * desk-level sheet in its place, drawn outside every window. The app keeps what it hears
- * (keys, and clicks) on its `window.keys`, for the check to read.
+ * (keys, and clicks) on its `window.keys`, for the check to read. `openSheet(0, 'bottom')` opens a bottom sheet over the
+ * window instead (desk#612), with a popover of its own; each time it is dismissed `window.dismissed` counts one.
  */
 const APP = withAppBridge(`<!doctype html><html><head></head><body>
 <input id="field" aria-label="App field">
@@ -26,12 +27,14 @@ desk.on('test.steal', () => document.getElementById('field').focus());</script>
 </body></html>`)
 
 const desk = createDesk()
-type Level = 'window' | 'desk'
+type Level = 'window' | 'desk' | 'bottom'
 const page = window as unknown as {
   openSheet: (ms?: number, level?: Level) => void
   closeSheet: () => void
   steal: () => void
+  dismissed: number
 }
+page.dismissed = 0
 
 /** The sheet, with a field and two buttons: the window's, or the desk's when drawn outside every window. */
 function TestSheet({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
@@ -42,7 +45,7 @@ function TestSheet({ open, onClose }: { readonly open: boolean; readonly onClose
   )
 }
 
-function Card({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
+function Card({ open, bottom, onClose }: { readonly open: boolean; readonly bottom: boolean; readonly onClose: () => void }) {
   const bus = useBus()
   // The app's own script taking the focus, with no press of its own: told to, through the bus.
   useEffect(() => void (page.steal = () => bus.publish('test.steal', null)), [bus])
@@ -51,7 +54,19 @@ function Card({ open, onClose }: { readonly open: boolean; readonly onClose: () 
       <input aria-label="Host field" />
       <AppFrame title="Card app" srcDoc={APP} listens={['test.steal']} />
       <TestSheet open={open} onClose={onClose} />
+      <BottomSheet open={bottom} onClose={onClose} />
     </div>
+  )
+}
+
+/** A bottom sheet, the touch confirm: a sentence to select and a popover of its own. */
+function BottomSheet({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
+  const [copies, setCopies] = useState(false)
+  return (
+    <Sheet open={open} placement="bottom" onDismiss={() => (page.dismissed++, onClose())} title="Send the invoice?"
+      description="Alex gets it by email at once, with a copy to the office."
+      actions={<><Popover open={copies} onOpenChange={setCopies} label="Copies" trigger={props => <button type="button" {...props}>Copies</button>}><p>Two</p></Popover>
+        <Button onClick={onClose}>Cancel</Button><Button intent="default" onClick={onClose}>Send</Button></>} />
   )
 }
 
@@ -66,7 +81,7 @@ function Page() {
   return (
     <DeskShell desk={desk} host={null}>
       <div style={{ position: 'fixed', inset: 0, display: 'grid' }}>
-        <Desktop title={() => 'Card'} renderWindow={() => <Card open={open === 'window'} onClose={close} />} />
+        <Desktop title={() => 'Card'} renderWindow={() => <Card open={open === 'window'} bottom={open === 'bottom'} onClose={close} />} />
       </div>
       <TestSheet open={open === 'desk'} onClose={close} />
     </DeskShell>

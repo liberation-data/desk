@@ -74,7 +74,7 @@ export type SwitchOutcome =
   | 'unknown workspace'
 
 export interface WorkspaceSwitcherOptions {
-  /** The workspaces' ids in the dock's order: a switch to a later one slides in from the right. */
+  /** The workspaces' ids in the dock's order: a switch to a later one slides in from the right (from the left, right to left). */
   readonly order: () => readonly string[]
   /** The workspace in front at start: the primary's. */
   readonly front: string
@@ -83,6 +83,11 @@ export interface WorkspaceSwitcherOptions {
   readonly motion: SlideMotion
   /** True when the person asked for less motion. */
   readonly reducedMotion?: () => boolean
+  /**
+   * True where the host's page reads right to left: then the next workspace slides in from the left, as the switcher's
+   * row runs (desk#606). Read as each slide begins: the shell page's computed `direction`, as the host learns it.
+   */
+  readonly rightToLeft?: () => boolean
   /** A page's swipes and pinches, where the host has them (capabilities.gestures). */
   readonly gestures?: SwitchGestures
   /** [id] has come to the front from [previous] (the same id at start), however it got there: the host's title, its backends' idle clocks. */
@@ -136,7 +141,7 @@ export class WorkspaceSwitcher {
   }
 
   /**
-   * Brings [id] to the front with the live slide; the next workspace slides in from the right. The person's own switch
+   * Brings [id] to the front with the live slide; the next workspace slides in from the right (the left, right to left). The person's own switch
    * (a key, a dot, the dock): a page's swipe or pinch under way is put back first, so it never holds one off. One asked
    * for while a slide runs follows it, the latest winning, and resolves once the slide and any queued after it end.
    */
@@ -249,6 +254,7 @@ export class WorkspaceSwitcher {
         height,
         visible: views.visible(),
         reducedMotion: this.options.reducedMotion?.() ?? false,
+        rightToLeft: this.options.rightToLeft?.() ?? false,
         motion,
       })
       this.land(id)
