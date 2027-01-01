@@ -1,0 +1,359 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
+import { contrast, fromOklch, hex, mix, oklch } from '../contrast.js'
+import type { Rgb } from '../contrast.js'
+import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
+
+/*
+ * An avatar for a person or an agent (desk#614): initials, or the app's own picture or mark, in a circle for a person
+ * and a rounded square for an agent. A picture of who, never a control: its name is its label, or it is hidden where
+ * the name is written beside it.
+ */
+
+afterEach(cleanup)
+
+const avatar = (container: HTMLElement) => container.querySelector<HTMLElement>('.desk-avatar')!
+const shown = (container: HTMLElement) => container.querySelector('.desk-avatar-initials')?.textContent
+
+describe('avatarInitials', () => {
+  it('takes the first letter of each of the first two words', () => {
+    expect(avatarInitials('Alex Rivera')).toBe('AR')
+    expect(avatarInitials('Alex Rivera Lee')).toBe('AR')
+    expect(avatarInitials('Build bot 2')).toBe('BB')
+  })
+
+  it('takes one letter for a one-word name', () => {
+    expect(avatarInitials('Alex')).toBe('A')
+    expect(avatarInitials('Sam')).toBe('S')
+  })
+
+  it('splits on anything that isn’t a letter, spaces at either end and between included', () => {
+    expect(avatarInitials('  Alex   Rivera  ')).toBe('AR')
+    expect(avatarInitials('alex-rivera')).toBe('AR')
+    expect(avatarInitials('Sam (ops)')).toBe('SO')
+    expect(avatarInitials('2 Sam')).toBe('S')
+    expect(avatarInitials('🚀 Sam Lee')).toBe('SL')
+  })
+
+  it('upper-cases, keeping a letter that grows when upper-cased as it is', () => {
+    expect(avatarInitials('sam lee')).toBe('SL')
+    // ß upper-cases to SS: two letters for one would read as two initials.
+    expect(avatarInitials('ßam')).toBe('ß')
+  })
+
+  it('reads an address by its part before the @', () => {
+    expect(avatarInitials('alex@example.org')).toBe('A')
+    expect(avatarInitials('alex.rivera@example.org')).toBe('AR')
+    expect(avatarInitials('  sam_lee@example.org ')).toBe('SL')
+  })
+
+  it('keeps a letter whole with the marks that combine with it', () => {
+    // É written as E and a combining acute: one letter, not an E and a stray accent.
+    expect(avatarInitials('E\u0301mile Rivera')).toBe('E\u0301R')
+    expect(avatarInitials('Zoë')).toBe('Z')
+  })
+
+  it('takes one character of a Chinese, Japanese or Korean name, never a pick of two', () => {
+    expect(avatarInitials('山田太郎')).toBe('山')
+    expect(avatarInitials('山田 太郎')).toBe('山')
+    expect(avatarInitials('김민수')).toBe('김')
+    expect(avatarInitials('さくら')).toBe('さ')
+  })
+
+  it('takes the first letters of a right-to-left name in their order, for the bidi algorithm to draw', () => {
+    expect(avatarInitials('سارة لي')).toBe('سل')
+    expect(avatarInitials('נועה לוי')).toBe('נל')
+  })
+
+  it('is a question mark where nothing is left, never empty', () => {
+    expect(avatarInitials('')).toBe('?')
+    expect(avatarInitials('   ')).toBe('?')
+    expect(avatarInitials('🚀')).toBe('?')
+    expect(avatarInitials('2024')).toBe('?')
+    expect(avatarInitials('@example.org')).toBe('?')
+  })
+})
+
+describe('Avatar', () => {
+  it('is a picture named by the name, its initials hidden from the reader', () => {
+    const { container } = render(<Avatar name="Alex Rivera" />)
+    const img = screen.getByRole('img', { name: 'Alex Rivera' })
+    expect(img).toBe(avatar(container))
+    expect(shown(container)).toBe('AR')
+    expect(container.querySelector('.desk-avatar-initials')?.getAttribute('aria-hidden')).toBe('true')
+    // Its own direction, so a right-to-left name's letters are in the bidi algorithm's order.
+    expect(container.querySelector('.desk-avatar-initials')?.getAttribute('dir')).toBe('auto')
+  })
+
+  it('is hidden from the reader where the name is written beside it', () => {
+    const { container } = render(<Avatar name="Alex Rivera" decorative />)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(avatar(container).getAttribute('aria-hidden')).toBe('true')
+    expect(avatar(container).hasAttribute('role')).toBe(false)
+    expect(avatar(container).hasAttribute('aria-label')).toBe(false)
+  })
+
+  it('is a person’s circle unless it is an agent’s square, at the regular size unless asked', () => {
+    const { container, rerender } = render(<Avatar name="Alex Rivera" />)
+    expect(avatar(container).dataset.kind).toBe('person')
+    expect(avatar(container).dataset.size).toBe('regular')
+    rerender(<Avatar name="Build bot 2" kind="agent" size="large" />)
+    expect(avatar(container).dataset.kind).toBe('agent')
+    expect(avatar(container).dataset.size).toBe('large')
+    rerender(<Avatar name="Build bot 2" kind="agent" size="small" />)
+    expect(avatar(container).dataset.size).toBe('small')
+  })
+
+  it('takes its fill from the tone asked for, else from a palette by the seed, the name unless given', () => {
+    const { container, rerender } = render(<Avatar name="Alex Rivera" tone="accent" />)
+    expect(avatar(container).dataset.tone).toBe('accent')
+    expect(avatar(container).hasAttribute('data-hue')).toBe(false)
+    rerender(<Avatar name="Alex Rivera" />)
+    expect(avatar(container).hasAttribute('data-tone')).toBe(false)
+    const hue = avatar(container).dataset.hue
+    expect(Number(hue)).toBeGreaterThanOrEqual(1)
+    expect(Number(hue)).toBeLessThanOrEqual(8)
+    // Stable: the same name, the same hue, on another render.
+    cleanup()
+    expect(avatar(render(<Avatar name="Alex Rivera" />).container).dataset.hue).toBe(hue)
+    expect(avatar(render(<Avatar name="Alex Rivera" seed="Alex Rivera" />).container).dataset.hue).toBe(hue)
+  })
+
+  it('gives two people of one name different hues by their seeds', () => {
+    // Seeds that differ in their last character always land on different hues (the hash's last step is a
+    // multiplication by an odd number, one to one on the last three bits).
+    const one = avatar(render(<Avatar name="Alex" seed="contact-1" />).container).dataset.hue
+    cleanup()
+    const two = avatar(render(<Avatar name="Alex" seed="contact-2" />).container).dataset.hue
+    expect(one).not.toBe(two)
+  })
+
+  it('wears the app’s own colours as custom properties on itself, over the tone and the seed', () => {
+    const { container } = render(<Avatar name="Build bot 2" kind="agent" tone="ok" background="#123456" foreground="rgb(250 250 250)" />)
+    const style = avatar(container).style
+    expect(style.getPropertyValue('--desk-avatar-background')).toBe('#123456')
+    expect(style.getPropertyValue('--desk-avatar-foreground')).toBe('rgb(250 250 250)')
+    // Not as colours of its children's.
+    expect(container.querySelector<HTMLElement>('.desk-avatar-initials')!.getAttribute('style')).toBeNull()
+  })
+
+  it('draws the app’s own content in place of the initials, as text or a picture, still named by the name', () => {
+    const { container, rerender } = render(<Avatar name="Build bot 2" kind="agent">BT</Avatar>)
+    expect(shown(container)).toBe('BT')
+    expect(screen.getByRole('img', { name: 'Build bot 2' })).toBe(avatar(container))
+    rerender(
+      <Avatar name="Build bot 2" kind="agent">
+        <svg data-testid="pattern" viewBox="0 0 5 5"><rect width="1" height="1" /></svg>
+      </Avatar>,
+    )
+    const pattern = screen.getByTestId('pattern')
+    expect(pattern.closest('[aria-hidden="true"]')).toBe(container.querySelector('.desk-avatar-initials'))
+    expect(container.querySelector('.desk-avatar-initials')?.textContent).toBe('')
+    expect(screen.getByRole('img', { name: 'Build bot 2' })).toBe(avatar(container))
+  })
+
+  it('shows the initials until its picture loads, then the picture, with no words of its own', () => {
+    const { container } = render(<Avatar name="Alex Rivera" src="data:image/png;base64,AAAA" />)
+    const picture = container.querySelector('img')!
+    expect(picture.getAttribute('alt')).toBe('')
+    expect(picture.getAttribute('loading')).toBe('lazy')
+    expect(picture.getAttribute('decoding')).toBe('async')
+    expect(picture.getAttribute('referrerpolicy')).toBe('no-referrer')
+    expect(picture.hasAttribute('data-loaded')).toBe(false)
+    expect(shown(container)).toBe('AR')
+    fireEvent.load(picture)
+    expect(picture.hasAttribute('data-loaded')).toBe(true)
+    // Still named by the name alone.
+    expect(screen.getByRole('img', { name: 'Alex Rivera' })).toBe(avatar(container))
+  })
+
+  it('falls back to the initials for good when its picture fails, never a broken picture', () => {
+    const { container } = render(<Avatar name="Alex Rivera" src="https://example.org/missing.png" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(shown(container)).toBe('AR')
+  })
+
+  it('starts again with a new picture: the initials until it loads, and a failed one forgotten', () => {
+    const { container, rerender } = render(<Avatar name="Alex Rivera" src="https://example.org/a.png" />)
+    fireEvent.load(container.querySelector('img')!)
+    rerender(<Avatar name="Alex Rivera" src="https://example.org/b.png" />)
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.org/b.png')
+    expect(container.querySelector('img')?.hasAttribute('data-loaded')).toBe(false)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    rerender(<Avatar name="Alex Rivera" src="https://example.org/c.png" />)
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.org/c.png')
+  })
+
+  it('shows a picture that loaded before it was watched, as one hydrated from the server’s page', () => {
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete')
+    const natural = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true })
+    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 64 })
+    try {
+      const { container } = render(<Avatar name="Alex Rivera" src="https://example.org/a.png" />)
+      expect(container.querySelector('img')?.hasAttribute('data-loaded')).toBe(true)
+    } finally {
+      Object.defineProperty(HTMLImageElement.prototype, 'complete', complete!)
+      Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', natural!)
+    }
+  })
+
+  it('keeps the class an app gives it', () => {
+    const { container } = render(<Avatar name="Alex Rivera" className="mail-sender" />)
+    expect(avatar(container).classList.contains('mail-sender')).toBe(true)
+  })
+
+  it('is a TokenField suggestion’s picture, small and hidden, the option named by its words alone', async () => {
+    interface Person { readonly name: string; readonly address: string }
+    const SAM: Person = { name: 'Sam Lee', address: 'sam@example.org' }
+    function Field() {
+      const [value, setValue] = useState<Person[]>([])
+      return (
+        <TokenField<Person>
+          label="To"
+          value={value}
+          onChange={setValue}
+          parse={text => [{ name: '', address: text }]}
+          format={person => person.name || person.address}
+          suggest={() => [SAM]}
+          suggestionDetail={() => ''}
+          suggestionIcon={person => <Avatar name={person.name} size="small" decorative />}
+        />
+      )
+    }
+    render(<Field />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await act(() => user.keyboard('sa'))
+    const option = screen.getByRole('option', { name: 'Sam Lee' })
+    expect(option.querySelector('.desk-avatar')?.getAttribute('data-size')).toBe('small')
+    expect(option.querySelector('.desk-avatar-initials')?.textContent).toBe('SL')
+  })
+})
+
+describe('Avatar’s stylesheet', () => {
+  const RULES = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+  const mine = RULES.filter(rule => rule.selectors.some(selector => selector.includes('.desk-avatar')))
+  const FORCED = 'forced-colors: active'
+  /** A token's value on the root, light or dark. */
+  const root = (name: string, dark = false) =>
+    RULES.filter(rule => rule.part === 'tokens' && rule.decls.has(name) && rule.opened.some(s => (dark ? s === ':root[data-theme="dark"]' : s === ':root')) && !rule.at.length).at(-1)?.decls.get(name)
+  const rootOr = (name: string, dark: boolean) => root(name, dark) ?? root(name)
+  const decl = (selector: string, name: string) => mine.filter(rule => !rule.at.length && rule.selectors.includes(selector)).at(-1)?.decls.get(name)
+
+  it('has rules', () => {
+    expect(mine.length).toBeGreaterThan(0)
+  })
+
+  it('is laid out in logical properties, so it mirrors in right to left', () => {
+    const PHYSICAL = /^(margin|padding|border|inset)-(left|right)|^(left|right)$|^text-align$|^float$|^(width|height|min-width|max-width|min-height|max-height)$/
+    for (const rule of mine) for (const name of rule.decls.keys()) expect(name, `${rule.selectors.join(', ')} { ${name} }`).not.toMatch(PHYSICAL)
+  })
+
+  it('is 24, 32 and 44 at the default text size, times the text size, as a control that holds text is', () => {
+    expect(decl('.desk-avatar[data-size="small"]', '--desk-avatar-size')).toBe('calc(24px * var(--desk-text-scale))')
+    expect(decl('.desk-avatar', '--desk-avatar-size')).toBe('calc(32px * var(--desk-text-scale))')
+    expect(decl('.desk-avatar[data-size="large"]', '--desk-avatar-size')).toBe('calc(44px * var(--desk-text-scale))')
+    expect(decl('.desk-avatar', 'inline-size')).toBe('var(--desk-avatar-size)')
+    expect(decl('.desk-avatar', 'block-size')).toBe('var(--desk-avatar-size)')
+  })
+
+  it('sets its initials in the system font, semibold, on one line, about 0.4 of its size from the type scale', () => {
+    expect(decl('.desk-avatar', 'font-family')).toBe('var(--desk-font)')
+    expect(decl('.desk-avatar', 'font-weight')).toBe('600')
+    expect(decl('.desk-avatar', 'white-space')).toBe('nowrap')
+    expect(decl('.desk-avatar[data-size="small"]', 'font-size')).toBe('var(--desk-text-caption)')
+    expect(decl('.desk-avatar', 'font-size')).toBe('var(--desk-text-small)')
+    expect(decl('.desk-avatar[data-size="large"]', 'font-size')).toBe('var(--desk-text-title)')
+  })
+
+  it('is a circle for a person and a rounded square for an agent, the same in every look', () => {
+    expect(decl('.desk-avatar', 'border-radius')).toBe('50%')
+    expect(decl('.desk-avatar[data-kind="agent"]', 'border-radius')).toBe('22%')
+    const looks = RULES.filter(rule => rule.part === 'looks' && rule.selectors.some(selector => selector.includes('.desk-avatar')))
+    expect(looks).toEqual([])
+  })
+
+  it('is not drawn while hidden', () => {
+    expect(decl('.desk-avatar[hidden]', 'display')).toBe('none')
+  })
+
+  it('covers the initials with the picture once it has loaded, cropped to the shape', () => {
+    expect(decl('.desk-avatar', 'overflow')).toBe('hidden')
+    expect(decl('.desk-avatar-picture', 'object-fit')).toBe('cover')
+    expect(decl('.desk-avatar-picture', 'opacity')).toBe('0')
+    expect(decl('.desk-avatar-picture[data-loaded]', 'opacity')).toBe('1')
+  })
+
+  it('paints the app’s colours first, then the tone’s or the hue’s', () => {
+    expect(decl('.desk-avatar', 'background')).toBe('var(--desk-avatar-background, var(--desk-avatar-fill))')
+    expect(decl('.desk-avatar', 'color')).toBe('var(--desk-avatar-foreground, var(--desk-avatar-ink))')
+  })
+
+  it('colours from tokens, not colours of its own', () => {
+    const colours = mine.flatMap(rule => [...rule.decls].filter(([name]) => /color|background|border|fill|ink/.test(name)).map(([, value]) => value))
+    for (const value of colours) expect(value, value).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
+  })
+
+  it('keeps its shape in a forced palette, where its fill is dropped', () => {
+    const forced = mine.filter(rule => inMedia(rule, FORCED) && rule.selectors.includes('.desk-avatar'))
+    expect(forced.some(rule => /CanvasText/.test(rule.decls.get('outline') ?? ''))).toBe(true)
+  })
+
+  describe('holds its initials at 4.5:1 on its fill', () => {
+    const SURFACE = { light: hex(root('--desk-surface')!), dark: hex(root('--desk-surface', true)!) }
+    const INK = { light: hex(root('--desk-ink')!), dark: hex(root('--desk-ink', true)!) }
+    const share = (value: string) => Number(/(\d+)%/.exec(value)![1]) / 100
+
+    it('in each of the palette’s eight hues, light and dark', () => {
+      for (const dark of [false, true])
+        for (let n = 1; n <= 8; n++) {
+          const fill = hex(rootOr(`--desk-avatar-${n}`, dark)!)
+          const ink = hex(rootOr('--desk-on-avatar', dark)!)
+          expect(contrast(ink, fill), `hue ${n}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(4.5)
+          expect(decl(`.desk-avatar[data-hue="${n}"]`, '--desk-avatar-fill')).toBe(`var(--desk-avatar-${n})`)
+          expect(decl(`.desk-avatar[data-hue="${n}"]`, '--desk-avatar-ink')).toBe('var(--desk-on-avatar)')
+        }
+    })
+
+    it('neutral: a quiet fill of the ink, with the ink', () => {
+      const fill = decl('.desk-avatar[data-tone="neutral"]', '--desk-avatar-fill')!
+      expect(fill).toMatch(/^color-mix\(in srgb, var\(--desk-ink\) \d+%, var\(--desk-surface\)\)$/)
+      expect(decl('.desk-avatar[data-tone="neutral"]', '--desk-avatar-ink')).toBe('var(--desk-ink)')
+      for (const scheme of ['light', 'dark'] as const)
+        expect(contrast(INK[scheme], mix(INK[scheme], SURFACE[scheme], share(fill))), scheme).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('accent: the accent under white, as the default button', () => {
+      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-fill')).toBe('var(--desk-accent-filled)')
+      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-ink')).toBe('var(--desk-on-accent)')
+      // Desk's own accent, held at OKLCH lightness 0.53, under its on-accent.
+      const [L, C, H] = oklch(hex(root('--desk-accent')!))
+      const filled: Rgb = fromOklch(Math.min(L, 0.53), C, H)
+      expect(contrast(hex(root('--desk-on-accent')!), filled)).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('ok and bad: the status fills under their words, the same in light and dark', () => {
+      for (const [tone, fill, ink] of [['ok', '--desk-ok-fill', '--desk-on-ok-fill'], ['bad', '--desk-bad-fill', '--desk-on-bad-fill']] as const) {
+        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-fill')).toBe(`var(${fill})`)
+        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-ink')).toBe(`var(${ink})`)
+        for (const dark of [false, true]) expect(contrast(hex(rootOr(ink, dark)!), hex(rootOr(fill, dark)!)), `${tone}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  })
+
+  it('draws a TokenField suggestion’s small avatar whole in its slot, which grows with the text as the avatar does', () => {
+    const slot = RULES.filter(rule => rule.selectors.includes('.desk-token-suggestion-icon') && !rule.at.length).at(-1)!
+    expect(slot.decls.get('inline-size') ?? slot.decls.get('width')).toBe('calc(24px * var(--desk-text-scale))')
+    expect(slot.decls.get('block-size') ?? slot.decls.get('height')).toBe('calc(24px * var(--desk-text-scale))')
+    render(<Avatar name="Sam Lee" size="small" decorative />)
+    expect(winner(RULES, document.querySelector('.desk-avatar')!, 'font-size')?.decls.get('font-size')).toBe('var(--desk-text-caption)')
+  })
+})
