@@ -787,8 +787,10 @@ full width of its container, its words no wider than the measure, and short of r
 - **Read out when it changes.** Its words are a live region that stays in the page: a `role="status"` in every tone,
   polite for info and warn and assertive for bad (`aria-live`), so bad interrupts and a change of tone never changes
   its role, which a screen reader can take for a new element and not read. A live region reads its changes,
-  not what it held when it arrived, so keep one banner and change its words or tone, rather than mounting a new one
-  each time. The mark, the spinner and the action are outside it, so a change reads the news, not "Try again".
+  not what it held when it arrived, so a moment after a banner arrives it puts its words in again, and they are read
+  (the first render, on the server too, holds them). Show it as its news becomes true (`{stale && <Banner …>}`); while
+  it stays, change its words or tone rather than showing another. The mark, the spinner and the action are outside
+  it, so a change reads the news, not "Try again".
 - **`busy`** shows the spinner's ring after the words while something is being done about it; the words say what.
 - **`action`** is one button, what the person can do about it. Leave it out where trying again can't help, and say
   what to do instead (HIG.md §8, "No Try again where trying again can't help").

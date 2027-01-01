@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deskIcon } from './icons.js'
 import { SpinnerRing } from './progress.js'
@@ -15,6 +16,11 @@ import { SpinnerRing } from './progress.js'
  * element to a screen reader (ARIA asks authors never to do it), and the words that came with it may go unread, where
  * `aria-live` is a property, made to change. The mark, the spinner and the action are outside the region: a change
  * reads the news, not "Try again" each time.
+ *
+ * IT IS READ WHEN IT ARRIVES, TOO. A banner usually comes as its news becomes true (`{stale && <Banner …>}`), holding
+ * its words from the start, which a live region alone would never read. So a moment after it is in the page (time for
+ * the region to be known to a screen reader) it puts the same words in again, a change the region reads. The first
+ * render, on the server too, holds the words: nothing differs to hydrate, and the page says it without script.
  *
  * THE TONE IS NEVER COLOUR ALONE (HIG.md §2). Info wears Desk's info icon; warn and bad the "!" a failed task wears
  * (Desk has no warning icon, and §2 Icons asks for none to be invented): warn in a ring, bad on a filled disc, so the
@@ -41,8 +47,17 @@ export interface BannerProps {
 
 const INFO = deskIcon('info')
 
+/** How long after it arrives a banner puts its words in again: long enough for the live region to be known. */
+const ARRIVAL_MS = 150
+
 /** A status line in the content, beside what it qualifies, for as long as it is true. */
 export function Banner({ tone = 'info', busy = false, action, children, className }: BannerProps) {
+  const [arrived, setArrived] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setArrived(true), ARRIVAL_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   return (
     <div className={['desk-banner', className].filter(Boolean).join(' ')} data-tone={tone}>
       {/* The mark and the words together, so the mark sits on their first line however many they wrap to. */}
@@ -51,7 +66,8 @@ export function Banner({ tone = 'info', busy = false, action, children, classNam
           {tone === 'info' ? INFO : '!'}
         </span>
         <div className="desk-banner-message" role="status" aria-live={tone === 'bad' ? 'assertive' : 'polite'}>
-          {children}
+          {/* Keyed, so the words are put in again as it arrives, and read. */}
+          <Fragment key={arrived ? 'arrived' : 'arriving'}>{children}</Fragment>
         </div>
       </div>
       {busy && <SpinnerRing size="regular" />}

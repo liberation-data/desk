@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Banner, Button } from '../../src/react/index.js'
 import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
 
@@ -48,6 +50,44 @@ describe('Banner', () => {
     rerender(<Banner tone="bad" action={<Button size="small">Try again</Button>}>Couldn’t read the sensor since 9:12</Banner>)
     expect(region(container)).toBe(before)
     expect(screen.getByRole('status').textContent).toBe('Couldn’t read the sensor since 9:12')
+  })
+
+  it('reads the words it arrives holding: a moment after it is in the page, it puts them in its live region again', () => {
+    // A live region reads its changes, not what it held when it arrived, and a banner usually arrives as its news
+    // becomes true ({stale && <Banner …>}): words only there from the start would go unread.
+    vi.useFakeTimers()
+    try {
+      const { container } = render(<Banner tone="bad">Couldn’t read the sensor</Banner>)
+      const live = region(container)!
+      const arrived = live.firstChild
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(region(container)).toBe(live)
+      expect(live.firstChild).not.toBe(arrived)
+      expect(live.textContent).toBe('Couldn’t read the sensor')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('draws the same on the server as on its first render, words and all, so it hydrates without a mismatch', async () => {
+    const banner = <Banner tone="warn" busy action={<Button size="small">Try again</Button>}>Last read at 9:12. Trying again</Banner>
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(banner)
+    expect(page.querySelector('[role="status"]')?.textContent).toBe('Last read at 9:12. Trying again')
+    document.body.append(page)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const errors: unknown[] = []
+    const root = hydrateRoot(page, banner, { onRecoverableError: error => void errors.push(error) })
+    try {
+      await act(async () => {})
+      expect(errors).toEqual([])
+      expect(logged).not.toHaveBeenCalled()
+      expect(page.querySelector('[role="status"]')?.textContent).toBe('Last read at 9:12. Trying again')
+    } finally {
+      logged.mockRestore()
+      act(() => root.unmount())
+      page.remove()
+    }
   })
 
   it('holds its mark beside its words, outside the live region, so the mark can sit on the words’ first line', () => {
@@ -137,6 +177,8 @@ describe('Banner’s stylesheet', () => {
     const edge = (selector: string) => forced.find(rule => rule.selectors.includes(selector))?.decls
     expect(edge('.desk-banner')?.get('border-color')).toBe('CanvasText')
     expect(edge('.desk-banner-mark')?.get('border-color')).toBe('CanvasText')
+    // Bad keeps its filled disc, so its mark still differs from warn's ring in shape.
+    expect(edge('.desk-banner[data-tone="bad"] .desk-banner-mark')?.get('background')).toBe('CanvasText')
   })
 
   it('sets its mark on the first line of its words, not in the middle of a long message', () => {
