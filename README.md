@@ -3413,7 +3413,7 @@ shows the same: put a reference in backticks and its mark goes. Two rules keep i
   trust holds keys they chose: look each up under the reader's access, as above.
 
 It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
-`value` and `onChange`, and put it in a box of its own, `<div className="desk-reference-field">`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
+`value` and `onChange`, and put it in a box of its own, `<div {...box.wrapper}>` (`className="desk-reference-field"`). `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
 say what it is now, and Alt+Enter with the caret in it. In a page without React, `attachReferences(field, value, () => ({
 lookup, onChange }))` from `@liberation-data/desk/references` does the same, and returns `set`, `start` and `detach`: that
 entry loads no package at all. An input has to be of type `text`, `search` or `tel`.
