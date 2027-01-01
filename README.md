@@ -1019,7 +1019,8 @@ selection, Enter or a double click opens a row, and a sortable heading says whic
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
 account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). A heading wraps and is
-shown whole, folding or not, an address with no spaces in it too. When there are many
+shown whole, folding or not, an address with no spaces in it too: an address breaks after its @ and before its dots,
+and anywhere only where one piece is still too long. When there are many
 sections, one per account, a section marked `collapsible` folds away under its heading, as a Mac's Finder and Mail sidebars
 do: the heading is a disclosure button (a click, Space or Return, and Left to fold or Right to unfold while it has focus),
 with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and

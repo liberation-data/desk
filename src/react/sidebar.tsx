@@ -71,6 +71,25 @@ export interface SidebarProps {
   readonly focusOnly?: boolean
 }
 
+/** A word that is an address: something, an @, something, with no spaces and no second @. */
+const ADDRESS = /^[^\s@]+@[^\s@]+$/
+
+/**
+ * A heading's name, with a <wbr> after an address's @ and before each of its dots but one that ends it, so a name too long
+ * for the list breaks where an address reads apart, not mid-word (desk#562); overflow-wrap: anywhere still breaks a
+ * piece too long on its own. A <wbr> adds no text: the name's text, copied or read out, is unchanged. A name with no
+ * address comes back as it is.
+ */
+function breakingAddresses(name: string): ReactNode {
+  const words = name.split(/(\s+)/)
+  if (!words.some(word => ADDRESS.test(word))) return name
+  return words.flatMap((word, w) => {
+    if (!ADDRESS.test(word)) return [word]
+    // After the @ and before a dot with something after it: a dot that ends the word stays on its line.
+    return word.split(/(?<=@)|(?=\..)/).flatMap((piece, p) => (p ? [<wbr key={`${w}.${p}`} />, piece] : [piece]))
+  })
+}
+
 /** A section's remembered fold: true, false, or undefined for none (or anything storage holds that isn't one). */
 function recall(scope: string, name: string | undefined): boolean | undefined {
   const stored = recalled(scope, 'sidebar', name)
@@ -156,14 +175,14 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                         setFolded(section, event.key === 'ArrowLeft')
                       }}
                     >
-                      <span className="desk-sidebar-fold-label" dir="auto">{section.label}</span>
+                      <span className="desk-sidebar-fold-label" dir="auto">{breakingAddresses(section.label)}</span>
                       {folded && section.summary != null && <span className="desk-sidebar-summary">{section.summary}</span>}
                       <span className="desk-disclosure-caret" aria-hidden="true" />
                     </button>
                   </>
                 ) : (
                   // Inline, so the heading keeps the list's direction, and with it its padding and alignment.
-                  <span dir="auto">{section.label}</span>
+                  <span dir="auto">{breakingAddresses(section.label)}</span>
                 )}
               </p>
             )}
