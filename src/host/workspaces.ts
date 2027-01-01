@@ -141,7 +141,7 @@ export class WorkspaceSwitcher {
   }
 
   /**
-   * Brings [id] to the front with the live slide; the next workspace slides in from the right. The person's own switch
+   * Brings [id] to the front with the live slide; the next workspace slides in from the right (the left, right to left). The person's own switch
    * (a key, a dot, the dock): a page's swipe or pinch under way is put back first, so it never holds one off. One asked
    * for while a slide runs follows it, the latest winning, and resolves once the slide and any queued after it end.
    */
