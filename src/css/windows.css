@@ -92,6 +92,17 @@
 }
 
 /*
+ * As on a phone, the screen's safe area (--desk-safe-*: a notch, a Dynamic Island, a home bar) is kept clear: the
+ * stage's ground runs under it, a framed window stands inside it. All none on a desktop, so the padding is as above.
+ */
+.desk-stage[data-layout="fullscreen"] {
+  padding-top: calc(var(--desk-padding) + var(--desk-host-bar-height) + var(--desk-safe-top));
+  padding-right: calc(var(--desk-padding) + var(--desk-safe-right));
+  padding-bottom: calc(var(--desk-padding) + var(--desk-inset-bottom) + var(--desk-safe-bottom));
+  padding-left: calc(var(--desk-padding) + var(--desk-safe-left));
+}
+
+/*
  * A filled window takes the whole desk, as a zoomed window does on a Mac: no margin, no corners, no shadow. The
  * stage's padding stays for the windows that are arranged or free, and for a filled one that is capped and sits
  * in the middle of the room.
@@ -113,6 +124,19 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/*
+ * A bare window shown one at a time is the whole screen, as a phone's app is: no stage padding round it, so its
+ * background runs under the system's bars to the edges, while its content keeps clear of them. The room the app
+ * keeps at the bottom stays.
+ */
+.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden])) {
+  padding: 0 0 var(--desk-inset-bottom);
+}
+
+.desk-stage[data-layout="fullscreen"] > .desk-window[data-bare] {
+  padding: var(--desk-safe-top) var(--desk-safe-right) var(--desk-safe-bottom) var(--desk-safe-left);
 }
 
 /*

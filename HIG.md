@@ -347,6 +347,9 @@ the stage.
 - The dock stays visible and is how people switch.
 - Other open windows stay open and keep their state; they are hidden, not closed.
 - Windows are not moved, resized or arranged, and the zoom control is not shown. Close remains.
+- Nothing a person reads or presses sits under a notch, a camera or a home bar: the window keeps clear of the
+  screen's safe area. A framed window stands inside it, with the wallpaper running under; a bare one has no margin
+  and runs its own background to the screen's edges, with its content inside.
 - A tablet with a trackpad or mouse attached uses the pointer arrangement.
 - Links and history are the same on every device: a link opens the same windows everywhere, shown one at a
   time on touch.

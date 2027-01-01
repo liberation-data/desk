@@ -257,6 +257,30 @@ moved or arranged. Windows you are not looking at stay mounted — their drafts,
 and are simply offstage and `inert`. A tablet with a trackpad reports a fine pointer, so it gets the
 desktop. Pass `layout="desktop"` or `layout="fullscreen"` to decide for yourself.
 
+On a phone, let the page run under the notch, the Dynamic Island and the home bar, and Desk keeps what matters clear
+of them. Ask for the whole screen in the page's viewport tag:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+```
+
+The browser then reports the screen's safe area, and Desk reads it into four tokens:
+
+| Token | From | On a desktop |
+|---|---|---|
+| `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
+
+In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area while the
+wallpaper runs under the system's bars. A bare window (`bare`, below) is the whole screen, as a phone's app is: the
+stage pads nothing round it, its background runs to the screen's edges, and it keeps its own content, a first row or a
+bar at its foot, inside the safe area. `--desk-inset-bottom` is still left at the bottom. The desktop layout reads none
+of them, and on a desktop they are `0px`, so nothing there moves.
+
+The tokens are the screen's, so they fit a stage that reaches the screen's edges. Where something of the app's stands
+between the stage and an edge and keeps clear of the safe area itself, a bar across the top say, set that side's token
+to `0px` on the stage (`className`). An app's own part at an edge reads the same tokens, as
+`padding-bottom: var(--desk-safe-bottom)`.
+
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
 ## Dock
