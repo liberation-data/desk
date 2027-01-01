@@ -991,7 +991,8 @@ button.desk-widget:hover {
   inset-inline: 0 -12px;
 }
 
-.desk-split-edge:hover,
+/* Not an edge that doesn't move (`fixed`), which has nothing to grab or focus. */
+.desk-split:not([data-fixed]) > .desk-split-edge:hover,
 .desk-split-edge:focus-visible,
 .desk-split[data-dragging] > .desk-split-edge {
   background: var(--desk-focus-ring);
@@ -1001,10 +1002,130 @@ button.desk-widget:hover {
 /* A forced palette takes the hairline, which is all the edge is, and its fill and glow, which were its focus. */
 @media (forced-colors: active) {
   .desk-split-edge,
-  .desk-split-edge:hover,
+  .desk-split:not([data-fixed]) > .desk-split-edge:hover,
   .desk-split-edge:focus-visible,
   .desk-split[data-dragging] > .desk-split-edge { background: CanvasText; }
   .desk-split-edge:focus-visible { outline: 2px solid Highlight; }
+}
+
+/*
+ * An edge that doesn't move (`fixed`, and at a fold; desk#613): only the line, with no resize cursor, no strip to catch
+ * a drag and no highlight under the pointer.
+ */
+.desk-split[data-fixed] > .desk-split-edge {
+  cursor: auto;
+  touch-action: auto;
+}
+
+.desk-split[data-fixed] > .desk-split-edge::before {
+  content: none;
+}
+
+/* With a gap, an empty strip that wide where the line was: what is behind the split, the window's ground, shows. */
+.desk-split[data-gap] > .desk-split-edge {
+  width: var(--desk-split-gap);
+  background: none;
+}
+
+.desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge {
+  width: auto;
+  height: var(--desk-split-gap);
+}
+
+/*
+ * At an open folding phone's hinge (`fold`): the fold tokens are the hinge's place and width in the viewport, set by the
+ * host; --desk-split-x and -y are where the split's content starts in it, and --desk-split-w and -h its size, measured
+ * by the split. From them `at`, the hinge's distance from the split's start along the way the tracks run, and `first`,
+ * the first track: up to the hinge. Each is made from the tokens and the measurement with no fallback, so while the
+ * host sets none (or before the split has measured itself, as on the server) it is unset too, and the tracks fall back
+ * to the split's own: at `size`, with its line.
+ *
+ * A hinge outside the split (the split in a window on one screen only), or across one of its ends, is no place for the
+ * panes to meet: `in` is 1px while the whole hinge is inside the split and 0 while it isn't, and `first` and `edge`
+ * take the hinge's value while it is 1px and the split's own (`out`) while it is 0, as with no tokens, rather than
+ * squeeze a panel to nothing or push one out of the split.
+ *
+ * The hinge is physical and the tracks are logical, so direction changes only `at`: right to left it is measured from
+ * the split's right, where the first track is. The rest is the same for every direction and, in rows, one above the
+ * other (which is never mirrored). These come after the split's own rules, which they replace at equal specificity.
+ */
+.desk-split[data-fold] {
+  --desk-split-fold-at: calc(var(--desk-fold-left) - var(--desk-split-x));
+  --desk-split-fold-gap: var(--desk-fold-width);
+  --desk-split-fold-room: var(--desk-split-w);
+  --desk-split-fold-in: min(clamp(0px, var(--desk-split-fold-at) * 1e3, 1px), clamp(0px, (var(--desk-split-fold-room) - var(--desk-split-fold-at) - var(--desk-split-fold-gap)) * 1e3, 1px));
+  /* The first track outside the hinge: the side panel's at the start, the rest less it and the line at the end. */
+  --desk-split-fold-out: var(--desk-split-size);
+  --desk-split-fold-first: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(var(--desk-split-fold-out), (1px - var(--desk-split-fold-in)) * 1e6));
+  --desk-split-fold-tracks: var(--desk-split-fold-first, var(--desk-split-size)) auto minmax(0, 1fr);
+  /* The edge: the hinge's width while inside the split, else the line's. */
+  --desk-split-fold-edge: max(min(var(--desk-split-fold-gap), var(--desk-split-fold-in) * 1e6), 1px - var(--desk-split-fold-in));
+  grid-template-columns: var(--desk-split-fold-tracks);
+}
+
+/* The last track is the side panel's: 1fr, or, with no tokens, its size. */
+.desk-split[data-fold][data-at="end"] {
+  --desk-split-fold-out: calc(100% - var(--desk-split-size) - 1px);
+  --desk-split-fold-tracks: var(--desk-split-fold-first, minmax(0, 1fr)) auto var(--desk-split-fold-rest, var(--desk-split-size));
+  --desk-split-fold-rest: minmax(calc(var(--desk-split-fold-in) * 0), 1fr);
+}
+
+.desk-split[data-fold]:not([data-orientation="vertical"]):dir(rtl) {
+  --desk-split-fold-at: calc(var(--desk-split-x) + var(--desk-split-w) - var(--desk-fold-left) - var(--desk-fold-width));
+}
+
+.desk-split[data-fold][data-orientation="vertical"] {
+  --desk-split-fold-at: calc(var(--desk-fold-top) - var(--desk-split-y));
+  --desk-split-fold-gap: var(--desk-fold-height);
+  --desk-split-fold-room: var(--desk-split-h);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--desk-split-fold-tracks);
+}
+
+/*
+ * The strip is the hinge, and empty: the ground shows. A hinge with no width (a screen that folds without a gap) keeps
+ * the line, drawn over the crease, so two panes of one colour still read as two: 1px where the hinge is 0, none where
+ * it has width. With no hinge, or one outside the split, it is the split's own 1px line.
+ */
+.desk-split[data-fold] > .desk-split-edge {
+  width: var(--desk-split-fold-edge, 1px);
+  background: none;
+}
+
+.desk-split[data-fold] > .desk-split-edge::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: max(clamp(0px, 1px - var(--desk-split-fold-gap, 0px) * 1000, 1px), 1px - var(--desk-split-fold-in, 0px));
+  translate: -50% 0;
+  background: var(--desk-rule);
+}
+
+.desk-split[data-fold][data-orientation="vertical"] > .desk-split-edge {
+  width: auto;
+  height: var(--desk-split-fold-edge, 1px);
+}
+
+.desk-split[data-fold][data-orientation="vertical"] > .desk-split-edge::after {
+  inset-block: auto;
+  inset-inline: 0;
+  top: 50%;
+  left: 0;
+  width: auto;
+  height: max(clamp(0px, 1px - var(--desk-split-fold-gap, 0px) * 1000, 1px), 1px - var(--desk-split-fold-in, 0px));
+  translate: 0 -50%;
+}
+
+/*
+ * A forced palette keeps a strip empty, and takes the line over a crease. A gap's panes, both Canvas there, would have
+ * no edge between them: it keeps one, over the strip's middle (HIG §2 Colour).
+ */
+@media (forced-colors: active) {
+  .desk-split:is([data-gap], [data-fold]) > .desk-split-edge { background: none; }
+  .desk-split[data-fold] > .desk-split-edge::after { background: CanvasText; }
+  .desk-split[data-gap] > .desk-split-edge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1px; background: CanvasText; }
+  .desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge::after { width: auto; height: 1px; }
 }
 
 .desk-pane {

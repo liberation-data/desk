@@ -231,6 +231,8 @@ function Host() {
       current: () => order(at.current),
       width: () => widthOf.current,
       reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+      // The page's direction, as a host reads its shell page's: right to left, the next workspace is on the left.
+      rightToLeft: () => getComputedStyle(document.documentElement).direction === 'rtl',
       clock: pageClock(),
       frame: setFrame,
       arrive: index => {

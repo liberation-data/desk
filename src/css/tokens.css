@@ -187,6 +187,16 @@
   --desk-safe-right: env(safe-area-inset-right, 0px);
   --desk-safe-bottom: env(safe-area-inset-bottom, 0px);
   --desk-safe-left: env(safe-area-inset-left, 0px);
+  /* An open folding phone's hinge, set by the host, as --desk-safe-* are by the browser (desk#613): in px from the
+     viewport's top left, as the Viewport Segments API and Jetpack WindowManager give it. --desk-fold-left and
+     --desk-fold-width for a hinge running top to bottom (the panes side by side), --desk-fold-top and
+     --desk-fold-height for one across (one above the other); 0px wide where the screen folds with no gap. Unset
+     (initial) while there is no hinge: a desktop, a phone that doesn't fold, or one folded shut. A `<Split fold>`
+     meets it. */
+  --desk-fold-left: initial;
+  --desk-fold-width: initial;
+  --desk-fold-top: initial;
+  --desk-fold-height: initial;
   /* An overview of workspaces: tiles over a radial haze from fog to its far edge, in the theme's own
      colours. The ground with a trace of the accent, moved toward mid grey so it reads as haze rather
      than as the desktop; the far edge darker; the tiles' shadow a tint, not a box-shadow. */

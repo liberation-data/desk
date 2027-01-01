@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, onDesk, perform } from '../../src/core/index.js'
@@ -1782,15 +1782,17 @@ describe('Toast', () => {
     )
   }
   const mount = () => render(<ToastProvider><Harness /></ToastProvider>)
+  /** The toast itself, as seen: its words are read from live regions beside it (#649). */
+  const shown = () => document.querySelector<HTMLElement>('.desk-toast')
 
   it('announces without interrupting, and offers Undo', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    const toast = screen.getByRole('status')
+    const toast = shown() as HTMLElement
     expect(within(toast).getByText('Ride deleted')).toBeTruthy()
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     expect(screen.getByText('undone')).toBeTruthy()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(shown()).toBeNull()
   })
 
   it('goes away on its own', () => {
@@ -1798,9 +1800,9 @@ describe('Toast', () => {
     try {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -1811,12 +1813,12 @@ describe('Toast', () => {
     try {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      fireEvent.pointerEnter(screen.getByRole('status'))
+      fireEvent.pointerEnter(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
-      fireEvent.pointerLeave(screen.getByRole('status'))
+      expect(shown()).toBeTruthy()
+      fireEvent.pointerLeave(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -1828,10 +1830,10 @@ describe('Toast', () => {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       act(() => screen.getByRole('button', { name: 'Undo' }).focus())
-      fireEvent.pointerEnter(screen.getByRole('status'))
-      fireEvent.pointerLeave(screen.getByRole('status'))
+      fireEvent.pointerEnter(shown() as HTMLElement)
+      fireEvent.pointerLeave(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
@@ -1841,12 +1843,15 @@ describe('Toast', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(shown()).toBeNull()
   })
 })
 
 describe('Toasts shown through the API', () => {
   let api: ReturnType<typeof useToast> | null = null
+  const shown = () => document.querySelector<HTMLElement>('.desk-toast')
+  /** What the toasts on screen say (their words are in the live regions too, #649). */
+  const says = () => [...document.querySelectorAll('.desk-toast-message')].map(m => m.textContent)
   function Grab() {
     api = useToast()
     return null
@@ -1865,29 +1870,30 @@ describe('Toasts shown through the API', () => {
       act(() => vi.advanceTimersByTime(4000))
       show({ message: 'Route saved' })
       act(() => vi.advanceTimersByTime(2000))
-      expect(screen.queryByText('Ride saved')).toBeNull()
-      expect(screen.getByText('Route saved')).toBeTruthy()
+      expect(says()).not.toContain('Ride saved')
+      expect(says()).toContain('Route saved')
       act(() => vi.advanceTimersByTime(4000))
-      expect(screen.queryByText('Route saved')).toBeNull()
+      expect(says()).not.toContain('Route saved')
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('says a failure as an alert, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
+  it('says a failure assertively, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
     vi.useFakeTimers()
     try {
       render(<ToastProvider><Grab /></ToastProvider>)
+      act(() => vi.advanceTimersByTime(1000))
       show({ message: 'Upload failed', tone: 'bad' })
-      expect(screen.getByRole('alert').textContent).toContain('Upload failed')
+      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe('Upload failed')
       const id = show({ id: 'sync', message: 'Syncing…', duration: 0 })
       expect(id).toBe('sync')
       show({ id: 'sync', message: 'Synced', duration: 0 })
-      expect(screen.queryByText('Syncing…')).toBeNull()
+      expect(says()).not.toContain('Syncing…')
       act(() => vi.advanceTimersByTime(60000))
-      expect(screen.getByText('Synced')).toBeTruthy()
+      expect(says()).toContain('Synced')
       act(() => (api as ReturnType<typeof useToast>).dismiss('sync'))
-      expect(screen.queryByText('Synced')).toBeNull()
+      expect(says()).not.toContain('Synced')
     } finally {
       vi.useRealTimers()
     }
@@ -1912,10 +1918,249 @@ describe('Toasts shown through the API', () => {
       show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
       act(() => screen.getByRole('button', { name: 'Undo' }).focus())
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
       act(() => screen.getByRole('button', { name: 'Undo' }).blur())
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('Toasts read out (#649)', () => {
+  /*
+   * A live region reads its changes, not what it held when it arrived, and a role changed in place is a new element
+   * to a screen reader (ARIA asks authors never to do it). So the toasts' words are read from live regions that stay in
+   * the page from before the first toast, hold only the words (not Undo or Dismiss), and never change role or
+   * politeness: polite for neutral and ok, assertive for bad.
+   */
+  let api: ReturnType<typeof useToast> | null = null
+  function Grab() {
+    api = useToast()
+    return null
+  }
+  const show = (toast: Parameters<ReturnType<typeof useToast>['show']>[0]) => {
+    act(() => { (api as ReturnType<typeof useToast>).show(toast) })
+  }
+  const regions = () => [...document.querySelectorAll<HTMLElement>('[aria-live], [role="status"], [role="alert"]')]
+  /** The innermost live region holding these words. */
+  const liveFor = (words: string) => regions().filter(r => r.textContent?.includes(words)).at(-1)
+  /** Mounted, and a moment given for its live regions to be known to a screen reader. */
+  const mount = (strict = false) => {
+    const tree = <ToastProvider><Grab /></ToastProvider>
+    render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+    act(() => vi.advanceTimersByTime(1000))
+  }
+
+  it('has its live regions in the page, empty, before the first toast, so the first is read as its words come', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      const before = regions()
+      expect(before.length).toBeGreaterThan(0)
+      expect(before.map(r => r.textContent).join('')).toBe('')
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(200))
+      expect(before).toContain(liveFor('Ride saved'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the live node and its role as a toast turns bad in place, and reads the change assertively', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ id: 'sync', message: 'Syncing…', duration: 0 })
+      const before = regions()
+      const roles = before.map(r => [r.getAttribute('role'), r.getAttribute('aria-live')])
+      expect(liveFor('Syncing…')?.getAttribute('aria-live')).toBe('polite')
+      show({ id: 'sync', message: 'Sync failed', tone: 'bad', duration: 0 })
+      expect(regions()).toEqual(before)
+      expect(regions().map(r => [r.getAttribute('role'), r.getAttribute('aria-live')])).toEqual(roles)
+      expect(liveFor('Sync failed')?.getAttribute('aria-live')).toBe('assertive')
+      expect(document.querySelector('[role="alert"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads only the words: Undo and Dismiss are outside the live region, and still there to press', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
+      const live = liveFor('Ride deleted') as HTMLElement
+      expect(live.textContent).toBe('Ride deleted')
+      expect(live.querySelector('button')).toBeNull()
+      for (const region of regions()) expect(region.querySelector('button')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is assertive for bad and polite for neutral and ok, said outright', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'Ride noted', duration: 0 })
+      show({ message: 'Ride saved', tone: 'ok', duration: 0 })
+      show({ message: 'Upload failed', tone: 'bad', duration: 0 })
+      expect(liveFor('Ride noted')?.getAttribute('aria-live')).toBe('polite')
+      expect(liveFor('Ride saved')?.getAttribute('aria-live')).toBe('polite')
+      expect(liveFor('Upload failed')?.getAttribute('aria-live')).toBe('assertive')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a toast shown as the app starts, once its live regions have been in the page a moment', () => {
+    vi.useFakeTimers()
+    try {
+      function Starting() {
+        const toast = useToast()
+        useEffect(() => { toast.show({ message: 'Rides synced' }) }, [toast])
+        return null
+      }
+      render(<ToastProvider><Starting /></ToastProvider>)
+      const before = regions()
+      expect(before.length).toBeGreaterThan(0)
+      expect(before.map(r => r.textContent).join('')).toBe('')
+      act(() => vi.advanceTimersByTime(200))
+      expect(before).toContain(liveFor('Rides synced'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says each toast once under StrictMode, whose effects run twice', () => {
+    vi.useFakeTimers()
+    try {
+      mount(true)
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(200))
+      const said = regions().map(r => r.textContent).join('|')
+      expect(said.split('Ride saved').length - 1).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  /** The entry holding these words in a live region (what a screen reader is told came). */
+  const entryFor = (words: string) =>
+    [...document.querySelectorAll<HTMLElement>('[aria-live] > [aria-atomic="true"]')].find(e => e.textContent === words)
+
+  it('reads a toast replaced with the same words again: a second "Saved" after a second save is heard', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ id: 'save', message: 'Saved' })
+      const first = entryFor('Saved')
+      expect(first).toBeTruthy()
+      show({ id: 'save', message: 'Saved' })
+      const second = entryFor('Saved')
+      // A new entry, so the region reads it as it comes; the same node with the same words is read by nothing.
+      expect(second).toBeTruthy()
+      expect(second).not.toBe(first)
+      expect(first?.isConnected).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a burst in the order it came, each once, and lets a dismissed toast\'s words go', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'One saved', duration: 0 })
+      show({ message: 'Two saved', duration: 0 })
+      const third = (api as ReturnType<typeof useToast>)
+      let id = ''
+      act(() => { id = third.show({ message: 'Three saved', duration: 0 }) })
+      const polite = document.querySelector('[aria-live="polite"]') as HTMLElement
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved', 'Three saved'])
+      act(() => third.dismiss(id))
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a burst shown before its live regions take words once they do, in the order it came', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'One saved', duration: 0 })
+      show({ message: 'Two saved', duration: 0 })
+      show({ message: 'Upload failed', tone: 'bad', duration: 0 })
+      expect(regions().map(r => r.textContent).join('')).toBe('')
+      act(() => vi.advanceTimersByTime(200))
+      const polite = document.querySelector('[aria-live="polite"]') as HTMLElement
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved'])
+      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe('Upload failed')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a link in the message out of the live region, and still reads its words', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: <>Ride saved to <a id="saved-in" href="#rides">Rides</a></> })
+      expect(liveFor('Ride saved to Rides')?.getAttribute('aria-live')).toBe('polite')
+      for (const region of regions()) expect(region.querySelector('a, [id], [tabindex]')).toBeNull()
+      expect(document.querySelectorAll('#saved-in')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renders a message once a show, so a component in it mounts once', () => {
+    vi.useFakeTimers()
+    try {
+      let mounts = 0
+      function Counted() {
+        useEffect(() => { mounts += 1 }, [])
+        return <span>Counted words</span>
+      }
+      mount()
+      show({ message: <Counted /> })
+      act(() => vi.advanceTimersByTime(200))
+      expect(mounts).toBe(1)
+      expect(liveFor('Counted words')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads words a message fills in after it arrives, and as they change', async () => {
+    let fill: (words: string) => void = () => {}
+    function Later() {
+      const [words, setWords] = useState('')
+      fill = setWords
+      useEffect(() => { setWords('Uploading') }, [])
+      return <>{words}</>
+    }
+    render(<ToastProvider><Grab /></ToastProvider>)
+    await act(() => new Promise(resolve => setTimeout(resolve, 200)))
+    show({ message: <Later />, duration: 0 })
+    await act(async () => {})
+    expect(entryFor('Uploading')).toBeTruthy()
+    await act(async () => fill('Uploaded'))
+    expect(entryFor('Uploaded')).toBeTruthy()
+  })
+
+  it('leaves no timer behind when it goes before its live regions take words', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = render(<ToastProvider><Grab /></ToastProvider>)
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }
