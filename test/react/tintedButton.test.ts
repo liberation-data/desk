@@ -173,3 +173,43 @@ describe('the tinted button (#610)', () => {
     expect(declared('rest', 'border-color')).not.toBe('transparent')
   })
 })
+
+describe('the tinted button\'s states (#610)', () => {
+  /** OKLab distance, the perceptual step between two colours. */
+  const lab = (rgb: Rgb) => { const [L, C, H] = oklch(rgb); return [L, C * Math.cos(H), C * Math.sin(H)] }
+  const step = (a: Rgb, b: Rgb) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]!))
+  const edgeOf = (text: string) => /^\S+ \S+ (.+)$/.exec(text)?.[1] ?? text
+  /** A state as drawn: pressed is hovered too, so it takes hover's rules beneath its own. */
+  const drawn = (selector: string, state: string, name: string, supports: boolean) =>
+    (state === 'active' ? last(`${selector}:active:not(:disabled)`, name, supports) : undefined)
+    ?? (state !== 'rest' ? last(`${selector}:hover:not(:disabled)`, name, supports) : undefined)
+    ?? last(selector, name, supports)
+  /** A state's fill and edge: the tinted button's own rules where it has them, else the plain button's. */
+  const paint = (intent: string, state: string, t: Tokens, accent: string, supports: boolean) => {
+    const own = (name: string) => (intent === 'tinted' ? drawn(TINTED, state, name, supports) : undefined) ?? drawn('.desk-button', state, name, supports)
+    return {
+      fill: resolve(own('background')!, t, accent, supports)!,
+      edge: resolve(own('border-color') ?? edgeOf(own('border')!), t, accent, supports)!,
+    }
+  }
+  /** The visible change from one state to the next: the larger of the fill's step and the edge's. */
+  const change = (intent: string, from: string, to: string, t: Tokens, accent: string, supports: boolean) => {
+    const [a, b] = [paint(intent, from, t, accent, supports), paint(intent, to, t, accent, supports)]
+    return Math.max(step(a.fill, b.fill), step(a.edge, b.edge))
+  }
+  const MOVES = [['rest', 'hover'], ['hover', 'active']] as const
+
+  /* A step of 0.02 in OKLab is about twice the least change an eye tells apart, side by side: small, but seen. The plain
+     button's own states step 0.054 or more in every scope, so the bar is well inside what Desk already draws. */
+  const SEEN = 0.02
+
+  it('the plain button\'s own states step more than that, in every scope', () => {
+    for (const { t } of SCOPES) for (const [from, to] of MOVES) expect(change('normal', from, to, t, '#5b57f5', true)).toBeGreaterThan(SEEN)
+  })
+
+  it('shows hover and pressed as a visible step each, for every accent, in every scope', () => {
+    const faint = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t }) => [...ACCENTS, ...NEAR_BLACK].flatMap(accent =>
+      MOVES.map(([from, to]) => ({ at: `${name}, ${accent}, ${from} to ${to}${supports ? '' : ', without relative colour'}`, by: change('tinted', from, to, t, accent, supports) })))))
+    expect(faint.filter(move => move.by < SEEN).map(move => `${move.at}: ${move.by.toFixed(4)}`)).toEqual([])
+  })
+})
