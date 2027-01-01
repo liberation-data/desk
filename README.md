@@ -913,6 +913,41 @@ lamp on white looks switched off. A lamp stays bright on both grounds; on a ligh
 (`--desk-led-rim`), because the glow that makes it look lit on a dark one (`--desk-led-glow`) has nothing to
 glow against.
 
+## Banners
+
+```tsx
+import { Banner, Button } from '@liberation-data/desk/react'
+
+<Banner tone="warn" busy>Last read at 9:12. Trying again</Banner>        // above a list whose readings may be old
+<Banner tone="bad" action={<Button size="small" onClick={retry}>Try again</Button>}>
+  Couldn’t reach the cellar sensor. Check that it is switched on.
+</Banner>
+<Banner>Readings are from the garage sensor, every five minutes.</Banner>  // info, the default
+```
+
+A status that stays in the content, beside what it qualifies, for as long as it is true. A toast says something
+finished and goes away; a lamp (`Led`) is a colour that words beside it name; a banner is those words. It runs the
+full width of its container, its words no wider than the measure, and short of room its action goes under them.
+
+- **Tones:** `info` (the default), `warn` and `bad`, Desk's status names. A toast's are `neutral`, `ok` and `bad`:
+  a toast says something finished, and done well is news for a moment; a banner says what is still true, and there
+  is no `ok`, because that things are fine needs no line that stays (say it with a toast as it comes right). Each tone is its status token (`--desk-warn`, `--desk-bad`; info is the ink) in the
+  edge, a pale fill over the surface and a mark, never colour alone: Desk's info icon, a "!" in a ring for warn and
+  on a filled disc for bad (the failed task's mark: Desk has no warning icon). The words are ink.
+- **Read out when it changes.** Its words are a live region that stays in the page: a `role="status"` in every tone,
+  polite for info and warn and assertive for bad (`aria-live`), so bad interrupts and a change of tone never changes
+  its role, which a screen reader can take for a new element and not read. A live region reads its changes,
+  not what it held when it arrived, so a moment after a banner arrives it puts its words in again, and they are read
+  (the first render, on the server too, holds them). Show it as its news becomes true (`{stale && <Banner …>}`); while
+  it stays, change its words or tone rather than showing another. The mark, the spinner and the action are outside
+  it, so a change reads the news, not "Try again".
+- **Plain words in its children, the button in `action`.** About 150 ms after it arrives its words are put in again,
+  so whatever is in its children mounts a second time: a control there would lose its state and its focus.
+- **`busy`** shows the spinner's ring after the words while something is being done about it; the words say what.
+- **`action`** is one button, what the person can do about it. Leave it out where trying again can't help, and say
+  what to do instead (HIG.md §8, "No Try again where trying again can't help").
+- A look changes only its radius, a step inside the window's. Forced colours keep its edge and the mark's shape.
+
 ## Page dots
 
 ```tsx
