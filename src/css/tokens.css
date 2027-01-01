@@ -216,8 +216,15 @@
  * fixed height is multiplied by the text size alone, and these steps were kept small enough that each still holds its
  * line at 150% (test/react/touchType.test.tsx). After `:root`'s, at no specificity either, so an app's own rule for a
  * step still wins.
+ *
+ * The two control heights follow the text here (desk#629): a phone's 44 and 34, times the text size, where the desk's
+ * are 28 and 22 at every size. At body 17 times 150% a 28px button's words filled it edge to edge; at 66 they have a
+ * phone's room round them. Every control drawn at a control height takes it (buttons, fields, pop-up buttons,
+ * segments, token fields, chips, disclosures), and so do a toolbar and a pane's title band, which hold one.
  */
 :where([data-type-ramp="touch"]) {
+  --desk-control-height: calc(44px * var(--desk-text-scale));
+  --desk-control-height-small: calc(34px * var(--desk-text-scale));
   --desk-text-caption: calc(13px * var(--desk-text-scale));
   --desk-text-small: calc(15px * var(--desk-text-scale));
   --desk-text-body: calc(17px * var(--desk-text-scale));

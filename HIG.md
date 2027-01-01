@@ -82,7 +82,8 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   - On a phone, text is read at arm's length and touched: an app made for one asks for the **touch ramp**,
     `data-type-ramp="touch"`, **13 · 15 · 17 · 20 · 22 · 28 · 34**, body 17. Desk never switches it on by itself,
     so a desk app on a tablet keeps the desk's sizes. A phone's screen is titled by a large title in the content,
-    34 and bold (`PaneHeader` `large`), in place of a band's 18.
+    34 and bold (`PaneHeader` `large`), in place of a band's 18. Its controls are a phone's too: 44 tall, 34 small,
+    where the desk's are 28 and 22, and times the text size, so words keep room round them at 150%.
   - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
     (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
     give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height

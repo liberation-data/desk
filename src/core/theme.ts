@@ -140,7 +140,7 @@ const applied = new WeakMap<HTMLElement, Applied>()
 export const appliedTokens = (root: HTMLElement = document.documentElement): readonly string[] | null => applied.get(root)?.tokens ?? null
 
 /**
- * Wears a whole theme: the basics, every token on the root but the type ramp's steps (the page works those out), its fonts, and its wallpaper as
+ * Wears a whole theme: the basics, every token on the root but the type ramp's steps and the control heights (the page works those out), its fonts, and its wallpaper as
  * `--desk-wallpaper` (with none, a `--desk-wallpaper` token stands, as `appliedTheme` sends a colour or
  * gradient). Tokens a previous theme set and this one does not are removed, so switching back and forth
  * leaves nothing behind. The default way a hosted app takes the theme it is sent.
@@ -156,11 +156,11 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   const before = applied.get(root)
   // The wallpaper is left to its own step below, which knows a picture already worn.
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens) && name !== '--desk-wallpaper') root.style.removeProperty(name)
-  // The text size is the basics', held to their limits; the ramp's steps this page works out itself, from that size and
-  // the ramp it asks for, whatever a host on an older Desk still sends (desk#609); a wallpaper field wins over a token,
+  // The text size is the basics', held to their limits; the ramp's steps and control heights this page works out itself, from that size and
+  // the ramp it asks for, whatever a host on an older Desk still sends (desk#609, desk#629); a wallpaper field wins over a token,
   // a picture already worn too.
   for (const [name, value] of Object.entries(theme.tokens))
-    if (name !== TEXT_SCALE_TOKEN && !TEXT_STEP.test(name) && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
+    if (name !== TEXT_SCALE_TOKEN && !RAMP_TOKEN.test(name) && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
   const picture = theme.wallpaper === undefined ? null : assetName(theme.wallpaper)
   // The host's assets this page wears already stay as they are when the next theme (new colours, say) names
   // them too: asked for again, they would blink off until they came.
@@ -174,7 +174,7 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   const fonts = root.ownerDocument.fonts as FontFaceSet | undefined
   const now: Applied = {
     // What it set: a step it didn't wear isn't its to take off, nor the host's to a named theme coming off.
-    tokens: Object.keys(theme.tokens).filter(name => !TEXT_STEP.test(name)),
+    tokens: Object.keys(theme.tokens).filter(name => !RAMP_TOKEN.test(name)),
     fonts: [],
     hosted: new Map(),
     ...(kept === undefined ? {} : { picture: kept }),
@@ -237,12 +237,13 @@ export const THEME_INPUTS: readonly string[] = ['--desk-accent-fill', '--desk-li
 export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--desk-focus-ring', '--desk-link', '--desk-accent-mark']
 
 /**
- * The steps of the type ramp (`--desk-text-body`, …), which every page works out from the text size the theme carries
- * (`--desk-text-scale`) and from the ramp it asks for itself (desk#609): `appliedTheme` leaves them out, as it does the
- * derived tokens, so a host's sizes, worn on a hosted app's root, don't stand over the touch ramp that app asked for;
- * `applyTheme` doesn't wear them either, when a host on an older Desk still sends them.
+ * The steps of the type ramp (`--desk-text-body`, …) and the control heights that follow it (desk#629), which every page
+ * works out from the text size the theme carries (`--desk-text-scale`) and from the ramp it asks for itself (desk#609):
+ * `appliedTheme` leaves them out, as it does the derived tokens, so a host's sizes, worn on a hosted app's root, don't
+ * stand over the touch ramp that app asked for; `applyTheme` doesn't wear them either, when a host on an older Desk
+ * still sends them.
  */
-const TEXT_STEP = /^--desk-text-(?!scale$)/
+const RAMP_TOKEN = /^--desk-(text-(?!scale$)|control-height(-small)?$)/
 
 /** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
 function rootTokens(root: HTMLElement): Set<string> {
@@ -272,7 +273,7 @@ function rootTokens(root: HTMLElement): Set<string> {
 /**
  * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
  * and Desk's tokens as they apply on the root, with the inputs set there (`THEME_INPUTS`) but not the tokens
- * Desk works out on each part (`DERIVED_TOKENS`) nor the type ramp's steps, which the page wearing it works out again. Only what
+ * Desk works out on each part (`DERIVED_TOKENS`) nor the type ramp's steps and the control heights, which the page wearing it works out again. Only what
  * `checkTheme` would pass is taken: a token that loads something (`url(…)`) is left out, and so are fonts,
  * which the page loads its own way, except the host's own assets a worn theme named (`asset:<name>`), which go
  * by name.
@@ -283,7 +284,7 @@ export function appliedTheme(root: HTMLElement = document.documentElement): Desk
   const tokens: Record<string, string> = {}
   const names = rootTokens(root)
   for (const name of DERIVED_TOKENS) names.delete(name)
-  for (const name of names) if (TEXT_STEP.test(name)) names.delete(name)
+  for (const name of names) if (RAMP_TOKEN.test(name)) names.delete(name)
   for (const name of THEME_INPUTS) names.add(name)
   for (const name of [...names].sort()) {
     const value = computed.getPropertyValue(name).trim()

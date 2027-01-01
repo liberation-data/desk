@@ -153,6 +153,9 @@
  *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).
  * `react` went from 107.1 to 108.2 on 2027-01-01 with Left and Right following the line in MenuBar and the Dock (#603):
  *   the bar's keys, an open menu's and roveFocus read through lineKey (107.13 measured; 107.13 + 1, rounded up).
+ * `react` needed no raise on 2027-01-02 for a one-line composer field the control height under the touch ramp (#629):
+ *   its auto-grow counts the padding and border of a border-box field, and fits under the budget #613 set (109.2
+ *   measured with #644, #649 and #613).
  * `css` went from 20.7 to 21.8 on 2027-01-01 with an open menu placed by the line's start and end (#605), so it is
  *   mirrored right to left: `inset-inline-start`/`-end` where `left`/`right` were (20.71 measured, from 20.70; 20.71 + 1,
  *   rounded up).
