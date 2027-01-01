@@ -20,6 +20,15 @@ describe('Button', () => {
     expect(screen.getByRole('button').dataset.intent).toBe('default')
   })
 
+  it('marks a tinted secondary action, in either size and with an icon (#610)', () => {
+    render(<><Button intent="tinted" size="small" icon={<svg />}>Share ride</Button><Button intent="tinted" icon={<svg />} aria-label="Add a bike" /></>)
+    const [small, iconOnly] = screen.getAllByRole('button')
+    expect([small!.dataset.intent, small!.dataset.size]).toEqual(['tinted', 'small'])
+    expect(small!.querySelector('.desk-button-icon')).toBeTruthy()
+    expect(iconOnly!.dataset.intent).toBe('tinted')
+    expect(iconOnly!.hasAttribute('data-icon-only')).toBe(true)
+  })
+
   it('does not act while disabled', () => {
     const onClick = vi.fn()
     render(<Button disabled onClick={onClick}>Delete</Button>)
