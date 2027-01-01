@@ -3380,7 +3380,7 @@ finding: what is chosen at its end takes its place in the text.
 
 `addresses` is everyone `@` can address, as references. One of their names in full, typed or pasted, needs no choosing: it
 becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list:
-nobody is guessed, and one not chosen stays words, unmarked.
+nobody is guessed, and one not chosen stays words, unmarked. Give another array as they change, not the same one changed.
 A name in code, or in a link of the text's own, stays words.
 
 The value is Markdown you can keep and send anywhere text goes, each reference a link in it:
@@ -3404,13 +3404,17 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
-and leaves the words as words. Copying, cutting and dragging carry a `#` reference to another of these fields, and its name anywhere
-else. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
+and leaves the words as words. Copying, cutting and dragging carry a `#` reference to another of these fields in the
+same page, and its name anywhere else: a key never goes on the clipboard, where any page could read it and another app or
+window would take it for its own. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
+another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
 choice doesn't fit.
 
-The marks are drawn over the field and follow it wherever it goes and whatever its type becomes: while something is marked,
-the field is looked at each frame it has the focus, and five times a second otherwise. It has to share a positioned ancestor
+The marks are drawn over the field and follow it wherever it goes and whatever its type becomes. While something is marked
+they are placed again in the next frame after anything changes around the field, out to its positioned ancestor, and frame by
+frame while that is on its way. What nothing tells of (another style sheet, a class further out, something that grows in a shadow root beside it, a script's
+own animation) is seen within a second, in the window the person is in. A page left alone draws nothing. The field has to share a positioned ancestor
 with nothing between them that scrolls: a `Composer` is one itself, and for another field a wrapper of its own with
 `position: relative` always works. In a shadow root the stylesheets have to be there too, and in the page, where the list is.
 The field is one of the same document, not a frame's.

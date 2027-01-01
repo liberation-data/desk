@@ -86,7 +86,7 @@
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *
- * `references` (17.6, from 16.6 measured) is naming things in a text field, and `css/references.css`, which an app loads
+ * `references` (18.6, from 17.6 measured) is naming things in a text field, and `css/references.css`, which an app loads
  *   only when it imports `@liberation-data/desk/references`. Placing its list and the stack of layers are `react`'s, and
  *   counted there. A third of it reads the text as Markdown does (code, escapes, line ends), so what the field shows as
  *   a reference and what a server reads as one are the same; the rest is the draft, its Undo, the list and the keys.
@@ -180,7 +180,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 107.7, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.6 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 107.7, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 18.6 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

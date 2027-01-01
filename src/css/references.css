@@ -49,6 +49,9 @@
   /* In the body, placed by script, as a pop-up button's list is (controls.css): above a popover, beneath an alert. */
   position: fixed;
   z-index: 1360;
+  /* In a modal dialog it is a popover of the browser's, which would be in the middle. */
+  inset: auto;
+  margin: 0;
   box-sizing: border-box;
   width: max-content;
   min-width: min(260px, calc(100vw - 32px));

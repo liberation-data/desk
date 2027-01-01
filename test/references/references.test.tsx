@@ -755,6 +755,96 @@ describe('looking', () => {
   })
 })
 
+describe('what the page does with its own field', () => {
+  const withReference = (addresses?: () => readonly Reference[]) => {
+    const input = document.body.appendChild(document.createElement('textarea'))
+    const onChange = vi.fn()
+    const references = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange, addresses: addresses?.() }))
+    input.focus()
+    return { input, onChange, references, end: () => (references.detach(), input.remove()) }
+  }
+
+  it('keeps what it says describes the field later on, and only adds the names', async () => {
+    const { input, references, end } = withReference()
+    input.setAttribute('aria-describedby', 'email-error')
+    await waitFor(() => expect(input.getAttribute('aria-describedby')).toMatch(/^email-error desk-references-\S+$/))
+    fireEvent.input(input, { target: { value: 'See #Fix the bug now' } })
+    expect(input.getAttribute('aria-describedby')).toMatch(/^email-error desk-references-\S+$/)
+    references.set('')
+    expect(input.getAttribute('aria-describedby')).toBe('email-error')
+    end()
+  })
+
+  it('writes the names again only as they change', async () => {
+    const { input, end } = withReference()
+    const names = document.getElementById(input.getAttribute('aria-describedby')!)!
+    const was = names.firstChild
+    fireEvent.input(input, { target: { value: 'See #Fix the bug now' } })
+    expect([names.textContent, names.firstChild === was]).toEqual(['Linked: #Fix the bug', true])
+    end()
+  })
+
+  /** A clipboard, as a browser hands one to a copy and a paste. */
+  const clipboard = () => {
+    const held = new Map<string, string>()
+    return { held, setData: (type: string, data: string) => void held.set(type, data), getData: (type: string) => held.get(type) ?? '' }
+  }
+  const before = (inputType: string, data: string) => new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true })
+
+  it('puts no key on the clipboard, and takes what a copy names only where the paste is its own', () => {
+    const { input, onChange, end } = withReference()
+    const clipboardData = clipboard()
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.copy(input, { clipboardData })
+    expect([...clipboardData.held.values()].join()).not.toContain('ref:')
+    input.setSelectionRange(input.value.length, input.value.length)
+    // Turned down by the page, which types its own words for it.
+    input.addEventListener('paste', event => event.preventDefault(), { once: true })
+    fireEvent.paste(input, { clipboardData })
+    expect(input.dispatchEvent(before('insertText', 'cleaned'))).toBe(true)
+    fireEvent.paste(input, { clipboardData })
+    input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))
+    expect(onChange.mock.lastCall![0].match(/\(ref:task\/k-1\)/g)).toHaveLength(2)
+    end()
+  })
+
+  it('takes a copy from another page as its words', () => {
+    const { input, onChange, end } = withReference()
+    const clipboardData = clipboard()
+    clipboardData.setData('text/plain', '#Q3 plan')
+    clipboardData.setData('application/x-desk-references', '[#Q3 plan](ref:file/f-9)')
+    input.setSelectionRange(input.value.length, input.value.length)
+    fireEvent.paste(input, { clipboardData })
+    expect(input.dispatchEvent(before('insertFromPaste', '#Q3 plan'))).toBe(true)
+    fireEvent.input(input, { target: { value: `${input.value}#Q3 plan` }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toMatch(/ #Q3 plan$/)
+    end()
+  })
+
+  it('leaves the rest of a name as words where part of it is dragged away', () => {
+    const { input, onChange, end } = withReference()
+    input.setSelectionRange(5, 8)
+    input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteByDrag', bubbles: true, cancelable: true }))
+    fireEvent.input(input, { target: { value: 'See # the bug ' }, inputType: 'deleteByDrag' })
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual(['See # the bug ', 'See # the bug '])
+    end()
+  })
+
+  it('looks a list of people through once, and again when it is another', () => {
+    const people = Array.from({ length: 50 }, (_, i): Reference => ({ sign: '@', kind: 'person', name: `Sam ${i}`, key: `p-${i}` }))
+    const filter = vi.spyOn(people, 'filter')
+    let all: readonly Reference[] = people
+    const { input, onChange, end } = withReference(() => all)
+    for (const value of ['@', '@S', '@Sa', '@Sam', '@Sam ', '@Sam 7']) fireEvent.input(input, { target: { value } })
+    expect(filter).toHaveBeenCalledTimes(1)
+    all = [{ sign: '@', kind: 'person', name: 'Ada', key: 'ada' }]
+    fireEvent.input(input, { target: { value: '@Ada' } })
+    fireEvent.input(input, { target: { value: '@Ada ' } })
+    expect(onChange).toHaveBeenLastCalledWith('[@Ada](ref:person/ada) ')
+    end()
+  })
+})
+
 describe('in a page of other things', () => {
   it('takes Tab before the sheet or popover around it does', async () => {
     const user = userEvent.setup()

@@ -37,7 +37,7 @@ export interface ReferenceOptions {
   /**
    * Everyone `@` can address, `sign: '@'` each: one of another sign is left out. One of these names in full, typed or
    * pasted, is that person or agent without choosing it from the list, where nobody else here has it. Text in code is
-   * left alone.
+   * left alone. Another array as they change: one changed in place is not read again.
    */
   readonly addresses?: readonly Reference[] | undefined
   /** The value after each change: the text, with each reference written out. */
@@ -64,8 +64,10 @@ const MOST_KEPT = 2_000_000
 const SLOW = 400
 /** How long until it says that none is coming, and Return is the field's again. An answer after that is still shown. */
 const TOO_SLOW = 6000
-/** How often a field nobody is in is looked at, for whether its marks still lie over its words. */
-const IDLE = 200
+/** How often a field is looked at that nothing said had moved, for whether its marks still lie over its words. */
+const IDLE = 1000
+/** How many frames in a row find it where it was before it is no longer followed. */
+const SETTLED = 15
 /** What deletes to one side of the caret, no further than the word there. */
 const BACK = ['deleteContentBackward', 'deleteWordBackward']
 const FORWARD = ['deleteContentForward', 'deleteWordForward']
@@ -77,8 +79,12 @@ const TYPE = [
   'unicodeBidi', 'whiteSpace', 'wordBreak', 'wordSpacing', 'zoom',
 ] as const
 
-/** What a copy holds its references as, beside its words. Only what a paste would take from a link anyway is taken from it. */
+/**
+ * What a copy is known by where it is pasted, beside its words. Any page or app can read a clipboard, and a key means
+ * something only where it is from, so what the copy names stays in this page.
+ */
 const CARRIED = 'application/x-desk-references'
+let carrying = { as: '', value: '' }
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -108,6 +114,15 @@ function offset(field: HTMLElement, type: CSSStyleDeclaration): readonly [number
     y += (one.offsetTop + one.clientTop) * by
   }
   return [x, y]
+}
+
+/** A dialog over all of the page. None where a browser can't say, as a page of tests (jsdom's) may not. */
+const isModal = (one: Element) => {
+  try {
+    return one.localName === 'dialog' && one.matches(':modal')
+  } catch {
+    return false
+  }
 }
 
 const counted = (count: number) => (count === 1 ? '1 suggestion' : `${count} suggestions`)
@@ -158,12 +173,20 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   names.id = `${id}-names`
   names.hidden = true
   field.after(marks, said, names)
-  const own = new Map(['role', 'autocomplete', 'aria-autocomplete', 'aria-controls', 'aria-activedescendant', 'aria-describedby', 'aria-expanded', 'aria-haspopup', 'aria-keyshortcuts'].map(name => [name, field.getAttribute(name)]))
+  const own = new Map(['role', 'autocomplete', 'aria-autocomplete', 'aria-controls', 'aria-activedescendant', 'aria-expanded', 'aria-haspopup', 'aria-keyshortcuts'].map(name => [name, field.getAttribute(name)]))
   /** An attribute of the field's while it has references: what the page gave it once there is nothing to say. */
   const name = (attribute: string, to?: string) => {
     const said = to ?? own.get(attribute)
     if (typeof said === 'string') field.setAttribute(attribute, said)
     else field.removeAttribute(attribute)
+  }
+  /** What the field is described by: the page's own, which it may change at any time, and the names `linked` in it. */
+  const describe = (linked: boolean) => {
+    const ids = (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+    if (ids.includes(names.id) === linked) return
+    const to = linked ? [...ids, names.id] : ids.filter(one => one !== names.id)
+    if (to.length) field.setAttribute('aria-describedby', to.join(' '))
+    else field.removeAttribute('aria-describedby')
   }
   name('aria-autocomplete', 'list')
   name('autocomplete', 'off')
@@ -247,14 +270,15 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const { inputType, data } = event
     if (!event.cancelable || event.isComposing || composing) return
     let next: Edited | undefined
-    // A drag takes what was selected, as what it carries is no more.
+    // A drag takes what was selected and no more, as that is what it carries.
     if (inputType.startsWith('delete') && inputType !== 'deleteByDrag') {
       const one = from < to ? over : BACK.includes(inputType) ? { from: from - 1, to } : FORWARD.includes(inputType) ? { from, to: to + 1 } : over
       const all = wholeOf(draft, one)
       if (all.from !== one.from || all.to !== one.to || (from === to && draft.references.some(({ at, end }) => at === all.from && end === all.to)))
         next = edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all)
     } else {
-      const put = inputType === 'insertText' || isPaste(inputType) ? (carried || (data ?? event.dataTransfer?.getData('text/plain')))?.replace(/\r\n?/g, '\n') : undefined
+      // A page that turns a paste down types words of its own instead: those, and not what the copy holds.
+      const put = inputType === 'insertText' || isPaste(inputType) ? ((isPaste(inputType) && brought) || (data ?? event.dataTransfer?.getData('text/plain')))?.replace(/\r\n?/g, '\n') : undefined
       if (put && !(oneLine && put.includes('\n'))) {
         const text = draft.text.slice(0, from) + put + draft.text.slice(to)
         next = made(text, from + put.length, inputType)
@@ -267,7 +291,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
 
   /** What a paste or a drop brings from a field like this one, its references written out. */
-  let carried = ''
+  let brought = ''
 
   /** Copies, cuts or drags the references too, for a field like this one; any other place gets their names. A cut takes each it touches whole. */
   function onCarry(event: ClipboardEvent | DragEvent) {
@@ -277,17 +301,20 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const part = partOf(draft, all)
     if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
     data.setData('text/plain', part.text)
-    data.setData(CARRIED, valueOf(part))
+    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part) }
+    data.setData(CARRIED, carrying.as)
     if (event.type === 'dragstart') return
     event.preventDefault()
+    if (!cut) return
     over = selected()
-    if (cut && put(edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all))) leave()
+    if (put(edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all))) leave()
   }
 
   function onBring(event: ClipboardEvent | DragEvent) {
-    carried = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED) ?? ''
+    const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
+    brought = as && as === carrying.as ? carrying.value : ''
     // The browser types it as soon as this is heard.
-    setTimeout(() => (carried = ''))
+    setTimeout(() => (brought = ''))
   }
 
   /** Whether the field takes as much: less than it holds always, as from the person's own hands. */
@@ -306,7 +333,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const history = !!inputType?.startsWith('history')
     const script = !over && !history
     const was = history ? remembered(field.value, inputType) : undefined
-    const to = was ? { draft: was, caret } : history ? edited(draft, field.value, caret, undefined, false) : made(field.value, caret, inputType)
+    const to = was ? { draft: was, caret } : history || inputType === 'deleteByDrag' ? edited(draft, field.value, caret, over, false) : made(field.value, caret, inputType)
     // More went than the browser took, or a link came in: that is typed too, so the person can undo it.
     const more = 'from' in to && !script && !history && !isComposing && to.draft.text !== field.value
     const goes = more ? put(to) : change(to, was ? 'old' : 'new')
@@ -351,9 +378,14 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
 
   let told = false
+  let asked: readonly Reference[] = []
+  let people = asked
   function everyone() {
     const all = options().addresses ?? []
-    const people = all.filter(({ sign }) => sign === '@')
+    // The same for the same, as what is made of them to find a name by is kept with them.
+    if (all === asked) return people
+    asked = all
+    people = all.filter(({ sign }) => sign === '@')
     if (people.length < all.length && !told) {
       told = true
       console.error('desk: `addresses` are who `@` can address, so one of another sign is left out', all.find(({ sign }) => sign !== '@'))
@@ -447,12 +479,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   function drawMarks(all = false) {
     const sought = seekingIn(state)
     // The field's text reads the same with a name in it or the words alone, so which are names is its description.
-    const linked = draft.references.map(({ sign, name }) => sign + name).join(', ')
-    if (names.textContent !== linked) names.textContent = linked && `Linked: ${linked}`
-    name('aria-describedby', linked ? [own.get('aria-describedby'), names.id].filter(Boolean).join(' ') : undefined)
+    const linked = draft.references.length ? `Linked: ${draft.references.map(({ sign, name }) => sign + name).join(', ')}` : ''
+    if (names.textContent !== linked) names.textContent = linked
+    describe(!!linked)
     marks.replaceChildren()
     marked.clear()
-    if (!draft.references.length && !sought && !all) return
+    if (!draft.references.length && !sought && !all) return watch()
     let from = 0
     // The sign being typed after is marked too, unseen: the list is placed beside it.
     const places: { at: number; end: number; reference?: PlacedReference }[] = draft.references.map(reference => ({ at: reference.at, end: reference.end, reference }))
@@ -471,15 +503,44 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   /** Where the marks were last placed, and in what type. */
   let placed = ''
-  let following = false
+  /** How many looks in a row have found it where it was: no more are needed, until something is on its way. */
+  let still = Infinity
+  let stood = ''
+  let frame: number | undefined
+  let whole = false
+  let later: ReturnType<typeof setTimeout> | undefined
   /** Placed again with the marks, where the list is open. */
   let placeList: (() => void) | undefined
-  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => fit())
+  // Both only ask for a look in the next frame: what is placed while sizes are being told can change one of them again, and
+  // the page hears of that as an error.
+  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => soon())
+  const changes = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(records => {
+    if (!records.some(({ target }) => ![marks, said, names, panel].some(own => own.contains(target)))) return
+    describe(!!draft.references.length)
+    // What something is made to be can change the field's type, be it beside it, and so can a style sheet here. The words
+    // of a busy page only move it.
+    soon(records.some(({ type, target, addedNodes, removedNodes }) => type === 'attributes' || [target, target.parentNode, ...addedNodes, ...removedNodes].some(one => /^(style|link)$/i.test(one?.nodeName ?? ''))))
+  })
+  /** What is watched for a change that may move the field, while anything in it is marked. */
+  let around: readonly Node[] = []
+
+  function watch() {
+    const now = marks.firstChild && !gone ? [...new Set([field.offsetParent ?? document.body, field.parentNode, shadowOf(field)])].filter(one => !!one) : []
+    if (now.length === around.length && now.every((one, i) => one === around[i])) return
+    changes?.disconnect()
+    for (const one of around) if (one instanceof Element) sizes?.unobserve(one)
+    around = now
+    for (const one of around) {
+      changes?.observe(one, { attributes: true, characterData: true, childList: true, subtree: true })
+      if (one instanceof Element) sizes?.observe(one)
+    }
+  }
 
   /** Lays the marks over the field's text, and goes on doing so. */
   function fit() {
     // Put in another place, or in one at last: its marks go with it.
     if (marks.parentNode !== field.parentNode) field.after(marks, said, names)
+    watch()
     if (!marks.firstChild) return
     const type = getComputedStyle(field)
     let [left, top, width, height] = [field.clientLeft, field.clientTop, field.clientWidth, field.clientHeight]
@@ -504,8 +565,11 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (oneLine) Object.assign(style, { padding: '0', lineHeight: `${height}px`, whiteSpace: 'pre' })
     style.position = type.position === 'fixed' ? 'fixed' : 'absolute'
     const now = Object.values(style).join()
+    still++
+    stood = standing()
     if (now !== placed) {
       placed = now
+      if (still < Infinity) still = 0
       Object.assign(marks.style, style)
       for (const one of [marks, said, names]) one.slot = field.slot
       placeList?.()
@@ -516,19 +580,46 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
 
   /**
-   * Looks again whether the field moved or its type changed: a margin beside it, a gap, the text size or a look can do either
-   * and nothing says so. In the next frame where the person is in it, else now and then; not while nothing is marked, nor
-   * while it isn't shown (its size says when it is).
+   * Looks again whether the field moved or its type changed. What changes around it says so (`watch`), and what goes by steps
+   * says that it begins: it is followed frame by frame until the field has stood still for a while. What says nothing (a
+   * style sheet, a look of the system's) is seen now and then, where the person is in this window: not while nothing is
+   * marked, nor while the field isn't shown (its size says when it is).
    */
   function follow() {
-    if (following || gone || !field.getClientRects().length) return
-    following = true
-    const again = () => {
-      following = false
-      if (!gone) fit()
-    }
-    if (active()) requestAnimationFrame(again)
-    else setTimeout(again, IDLE)
+    clearTimeout(later)
+    if (gone || !field.getClientRects().length) return
+    // One that goes in steps stands still between them.
+    if (still >= SETTLED && still < Infinity) still = going() ? 0 : Infinity
+    if (still < SETTLED) soon()
+    else if (document.hasFocus()) later = setTimeout(fit, IDLE)
+  }
+
+  /** Whether the field, or something it is in, is moving to an end that is yet to come. */
+  function going() {
+    for (let one: Node | null = field; one; one = one.parentNode ?? (one as Partial<ShadowRoot>).host ?? null)
+      // A document and a shadow root would tell of everything in them.
+      if (one instanceof Element && one.getAnimations?.().some(({ playState, effect }) => playState === 'running' && Number(effect?.getComputedTiming().endTime) < Infinity)) return true
+    return false
+  }
+
+  /** Something around it is on its way somewhere. */
+  function onWay() {
+    if (!marks.firstChild) return
+    still = 0
+    soon()
+  }
+
+  const standing = () => [field.offsetLeft, field.offsetTop, field.offsetWidth, field.offsetHeight].join()
+
+  /** Looks in the next frame, once however much changes before it: at where it is alone, if nothing in it can have changed. */
+  function soon(all = true) {
+    whole ||= all || (field.currentCSSZoom ?? 1) !== 1
+    frame ??= requestAnimationFrame(() => {
+      const fitted = !whole && standing() === stood
+      frame = undefined
+      whole = false
+      if (!gone && !fitted) fit()
+    })
   }
 
   /* ── The list ── */
@@ -664,12 +755,15 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function openList() {
     delete panel.dataset.side
-    // A modal dialog is over all of the body, and nothing out of it can be pressed.
-    const over = (one: Element): Element => {
-      const host = shadowOf(one)?.host
-      return one.closest('dialog[open]') ?? (host ? over(host) : document.body)
-    }
-    over(field).append(panel)
+    // A modal dialog is over all of the body, and nothing out of it can be pressed. In one, the list is over the page as the
+    // dialog is, so that nothing of the dialog's moves it or cuts it off.
+    let over: Element | null | undefined = field
+    while (over && !isModal(over)) over = over.parentElement ?? shadowOf(over)?.host
+    ;(over ?? document.body).append(panel)
+    if (over && panel.showPopover) {
+      panel.popover = 'manual'
+      panel.showPopover()
+    } else panel.removeAttribute('popover')
     panel.dir = getComputedStyle(field).direction
     const anchor = () => marks.querySelector<HTMLElement>('.desk-reference-sign') ?? field
     // On the side it opened on for as long as it is open: one that grew would jump over the text otherwise.
@@ -814,6 +908,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   on(panel, 'pointerdown', event => event.preventDefault())
   on(panel, 'mousedown', event => event.preventDefault())
   on(window, 'resize', fit)
+  on(window, 'focus', fit)
+  // A picture over the field, say, which has its height only now.
+  on(window, 'load', () => soon(), true)
+  for (const type of ['transitionrun', 'transitionstart', 'animationstart']) on(field.ownerDocument, type, onWay, true)
   sizes?.observe(field)
 
   show({ draft, caret: field.value === draft.text ? (field.selectionEnd ?? 0) : draft.text.length })
@@ -855,6 +953,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       closeList?.()
       listening.forEach(stop => stop())
       sizes?.disconnect()
+      changes?.disconnect()
+      clearTimeout(later)
+      describe(false)
       marks.remove()
       said.remove()
       names.remove()
