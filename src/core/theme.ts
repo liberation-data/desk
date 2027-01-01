@@ -215,6 +215,13 @@ export const THEME_INPUTS: readonly string[] = ['--desk-accent-fill', '--desk-li
  */
 export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--desk-focus-ring', '--desk-link', '--desk-accent-mark']
 
+/**
+ * The steps of the type ramp (`--desk-text-body`, …), which every page works out from the text size the theme carries
+ * (`--desk-text-scale`) and from the ramp it asks for itself (desk#609): `appliedTheme` leaves them out, as it does the
+ * derived tokens, so a host's sizes, worn on a hosted app's root, don't stand over the touch ramp that app asked for.
+ */
+const TEXT_STEP = /^--desk-text-(?!scale$)/
+
 /** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
 function rootTokens(root: HTMLElement): Set<string> {
   const names = new Set<string>()
@@ -243,7 +250,7 @@ function rootTokens(root: HTMLElement): Set<string> {
 /**
  * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
  * and Desk's tokens as they apply on the root, with the inputs set there (`THEME_INPUTS`) but not the tokens
- * Desk works out on each part (`DERIVED_TOKENS`), which the page wearing it works out again. Only what
+ * Desk works out on each part (`DERIVED_TOKENS`) nor the type ramp's steps, which the page wearing it works out again. Only what
  * `checkTheme` would pass is taken: a token that loads something (`url(…)`) is left out, and so are fonts,
  * which the page loads its own way, except the host's own assets a worn theme named (`asset:<name>`), which go
  * by name.
@@ -254,6 +261,7 @@ export function appliedTheme(root: HTMLElement = document.documentElement): Desk
   const tokens: Record<string, string> = {}
   const names = rootTokens(root)
   for (const name of DERIVED_TOKENS) names.delete(name)
+  for (const name of names) if (TEXT_STEP.test(name)) names.delete(name)
   for (const name of THEME_INPUTS) names.add(name)
   for (const name of [...names].sort()) {
     const value = computed.getPropertyValue(name).trim()

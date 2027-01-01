@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Button, PaneHeader } from '../../src/react/index.js'
+import { Button, Pane, PaneHeader } from '../../src/react/index.js'
 import { PARTS, parse, winner } from '../stylesheet.js'
 
 /*
@@ -107,6 +107,8 @@ describe('the touch type ramp', () => {
     ['desk-menubar-badge', 'caption'],
     ['desk-dock-badge', 'caption'],
     ['desk-task-mark', 'small'],
+    ['desk-menubar-yield', 'body'],
+    ['desk-infotip', 'caption'],
   ] as const)('.%s still holds its %s text', (className, text) => {
     document.documentElement.setAttribute('data-type-ramp', 'touch')
     scale(1.5)
@@ -115,6 +117,14 @@ describe('the touch type ramp', () => {
     const height = value(element, 'height')
     expect(height).toBeDefined()
     expect(px(height!, element)).toBeGreaterThanOrEqual(step(text, element) * 1.2)
+  })
+
+  it('.desk-icon-badge’s fixed line still holds its caption', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.5)
+    const { container } = render(<div className="desk-icon-badge">3</div>)
+    const element = container.firstElementChild!
+    expect(px(value(element, 'line-height')!, element)).toBeGreaterThanOrEqual(step('caption', element) * 1.2)
   })
 })
 
@@ -158,5 +168,12 @@ describe('PaneHeader large', () => {
     expect(value(header, 'background')).toBe('none')
     expect(value(header, 'border-bottom')).toBe('0')
     expect(value(header, 'padding')).toBe('var(--desk-space-3) var(--desk-space-4) var(--desk-space-2)')
+  })
+
+  it('over a recessed pane, stands on the recess as the list under it does; over a plain one, on the pane’s ground', () => {
+    const { container, rerender } = render(<Pane recessed header={<PaneHeader large title="Inbox" />}>list</Pane>)
+    expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('var(--desk-recess)')
+    rerender(<Pane header={<PaneHeader large title="Inbox" />}>list</Pane>)
+    expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('none')
   })
 })

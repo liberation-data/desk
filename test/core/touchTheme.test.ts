@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import { appliedTheme, applyTheme } from '../../src/core/index.js'
+
+const root = () => document.documentElement
+let made: Element[] = []
+
+afterEach(() => {
+  applyTheme({ mode: 'light', look: 'mac', tokens: {} })
+  root().removeAttribute('data-type-ramp')
+  root().style.removeProperty('--desk-text-scale')
+  made.forEach(element => element.remove())
+  made = []
+})
+
+/*
+ * A host passes its theme to the apps it hosts (appliedTheme → applyTheme on the app's root). The ramp's steps are worked
+ * out on each page from the text size, which the theme carries, and the ramp that page asks for (#609): passed on too,
+ * they would sit in the hosted app's root style, over the touch ramp asked for on its <html>.
+ */
+describe('the type ramp and a theme passed on (#609)', () => {
+  it('a host passes on the text size but none of the ramp’s steps, so a hosted app’s own ramp stands', () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/tokens.css', 'utf8')
+    document.head.append(style)
+    made = [style]
+    root().style.setProperty('--desk-text-scale', '1.25')
+    const passed = appliedTheme()
+    expect(passed.tokens['--desk-text-scale']).toBe('1.25')
+    expect(Object.keys(passed.tokens).filter(name => name.startsWith('--desk-text-') && name !== '--desk-text-scale')).toEqual([])
+    root().style.removeProperty('--desk-text-scale')
+    root().setAttribute('data-type-ramp', 'touch')
+    applyTheme(passed)
+    expect(root().style.getPropertyValue('--desk-text-scale')).toBe('1.25')
+    expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
+  })
+})
