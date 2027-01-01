@@ -80,6 +80,9 @@
  * react 91.5 → 99.6: TokenField (desk#461): tokens typed, pasted, suggested, edited, selected, copied and dragged between
  *   fields, with its keyboard and menus; measured 98.6 (7.9 of it the new module), with each token's state kept by a stable id, and menu actions
  *   marked endsEditing run as redrawn from the menu they were chosen in.
+ * react 108.2 → 109.9, css 20.7 → 22.6 on 2027-01-02: TabBar (desk#617), a phone app's main places as a bar at the
+ *   bottom or a rail when wide: the component, its keys and badges, and its stylesheet (the rail's rules twice, once for
+ *   the media query and once for `rail`, and the room it tells content to keep); measured 108.9 and 21.6.
  *
  * `editor` (10.3, from 9.5 measured with struck-through text, desk#359: its mark, ⇧⌘X, typed ~~text~~, the plain
  *   text's ~~ and a copy's plain text; 9 from 7.9 before it, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
@@ -182,7 +185,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 109.9, css: 22.6, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

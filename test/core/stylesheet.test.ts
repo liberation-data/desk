@@ -235,6 +235,8 @@ describe('a forced palette', () => {
     '.desk-icon-label': [],
     '.desk-shell-workspace': ['.desk-shell-mark'],
     '.desk-token': ['.desk-token-mark', '.desk-token-label', '.desk-chip-remove'],
+    // A tab bar's current place (desk#617).
+    '.desk-tab-bar-item': ['.desk-tab-bar-icon', '.desk-tab-bar-label', '.desk-tab-bar-badge'],
   }
   /** A property drawn in a colour; and the one a forced rule overrides it by, a longhand by its shorthand. */
   const COLOURED = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/
@@ -1152,6 +1154,10 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
       'tokens: :root:not([data-theme="light"])',
       'tokens: :root[data-theme="light"]',
       `tokens: ${darkSet.opened.join(', ')}`,
+      // The room content keeps clear of a tab bar, once one is drawn and while it is a rail (desk#617).
+      'controls: :root:has(.desk-tab-bar)',
+      'controls: :root:has(.desk-tab-bar:not([data-rail="false"]))',
+      'controls: :root:has(.desk-tab-bar[data-rail="true"])',
       'looks: [data-look="gnome"]',
       'looks: [data-look="windows"]',
       'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell]',

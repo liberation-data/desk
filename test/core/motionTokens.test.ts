@@ -86,6 +86,7 @@ const INLINE: Record<string, string> = {
   'windows .desk-control-glyph reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
   'windows button.desk-widget reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
   'controls .desk-tab reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
+  'controls .desk-tab-bar-item reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
 }
 
 describe('the durations of Desk’s own motion', () => {

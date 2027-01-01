@@ -33,7 +33,7 @@ function Mail({ initial = 'inbox', onChange = () => {}, rail }: { initial?: stri
       label="Mail"
       items={PLACES}
       value={place}
-      rail={rail}
+      {...(rail === undefined ? {} : { rail })}
       onChange={id => {
         setPlace(id)
         onChange(id)
@@ -134,15 +134,15 @@ describe('TabBar', () => {
     it('shows a count over the icon, read as words after the place\'s name, which stays the name alone', () => {
       render(<Mail />)
       const inbox = item('Inbox')
-      expect(inbox.querySelector('.desk-tabbar-badge')?.textContent).toBe('3')
-      expect(inbox.querySelector('.desk-tabbar-badge')?.closest('[aria-hidden="true"]')).toBeTruthy()
+      expect(inbox.querySelector('.desk-tab-bar-badge')?.textContent).toBe('3')
+      expect(inbox.querySelector('.desk-tab-bar-badge')?.closest('[aria-hidden="true"]')).toBeTruthy()
       expect(screen.getByRole('button', { name: 'Inbox', description: '3 new' })).toBe(inbox)
     })
 
     it('shows 99+ past 99 and reads the whole number, in the app\'s words where it gives them', () => {
       render(<Mail />)
       const outbox = item('Outbox')
-      expect(outbox.querySelector('.desk-tabbar-badge')?.textContent).toBe('99+')
+      expect(outbox.querySelector('.desk-tab-bar-badge')?.textContent).toBe('99+')
       expect(screen.getByRole('button', { name: 'Outbox', description: '120 waiting to send' })).toBe(outbox)
     })
 
@@ -160,7 +160,7 @@ describe('TabBar', () => {
         />,
       )
       for (const button of screen.getAllByRole('button')) {
-        expect(button.querySelector('.desk-tabbar-badge')).toBeNull()
+        expect(button.querySelector('.desk-tab-bar-badge')).toBeNull()
         expect(button.hasAttribute('aria-describedby')).toBe(false)
       }
     })
@@ -177,8 +177,8 @@ describe('TabBar', () => {
           ]}
         />,
       )
-      expect(item('Inbox').querySelector('.desk-tabbar-badge')?.textContent).toBe('99')
-      expect(item('Junk').querySelector('.desk-tabbar-badge')?.textContent).toBe('99+')
+      expect(item('Inbox').querySelector('.desk-tab-bar-badge')?.textContent).toBe('99')
+      expect(item('Junk').querySelector('.desk-tab-bar-badge')?.textContent).toBe('99+')
       expect(screen.getByRole('button', { name: 'Junk', description: '100 new' })).toBeTruthy()
     })
   })
@@ -209,54 +209,54 @@ const decl = (selector: string, name: string, media?: string) =>
 
 describe('TabBar\'s stylesheet', () => {
   it('floats over the content, clear of the home bar and the screen\'s sides', () => {
-    expect(decl('.desk-tabbar', 'position')).toBe('fixed')
-    expect(decl('.desk-tabbar', 'bottom')).toContain('--desk-tabbar-inset-bottom')
-    expect(decl(':root', '--desk-tabbar-inset-bottom')).toContain('--desk-safe-bottom')
-    expect(decl(':root', '--desk-tabbar-inset-side')).toMatch(/--desk-safe-left.*--desk-safe-right|--desk-safe-right.*--desk-safe-left/)
+    expect(decl('.desk-tab-bar', 'position')).toBe('fixed')
+    expect(decl('.desk-tab-bar', 'bottom')).toContain('--desk-tab-bar-inset-bottom')
+    expect(decl(':root', '--desk-tab-bar-inset-bottom')).toContain('--desk-safe-bottom')
+    expect(decl(':root', '--desk-tab-bar-inset-side')).toMatch(/--desk-safe-left.*--desk-safe-right|--desk-safe-right.*--desk-safe-left/)
   })
 
   it('becomes a rail at 600px wide unless the app says not, and is one wherever the app says so', () => {
-    expect(decl('.desk-tabbar:not([data-rail="false"])', 'inset-inline-start', '(min-width: 600px)')).toBeTruthy()
-    expect(decl('.desk-tabbar[data-rail="true"]', 'inset-inline-start')).toBeTruthy()
+    expect(decl('.desk-tab-bar:not([data-rail="false"])', 'inset-inline-start', '(min-width: 600px)')).toBeTruthy()
+    expect(decl('.desk-tab-bar[data-rail="true"]', 'inset-inline-start')).toBeTruthy()
   })
 
   it('tells content the room to keep, at the bottom for the bar and at the inline start for the rail', () => {
-    expect(decl(':root', '--desk-tabbar-room')).toBe('0px')
-    expect(decl(':root', '--desk-tabbar-room-start')).toBe('0px')
-    expect(decl(':root:has(.desk-tabbar)', '--desk-tabbar-room')).toContain('--desk-tabbar-height')
-    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tabbar[data-rail="true"])')))
-    expect(rail?.decls.get('--desk-tabbar-room')).toBe('0px')
-    expect(rail?.decls.get('--desk-tabbar-room-start')).toContain('--desk-tabbar-rail-width')
+    expect(decl(':root', '--desk-tab-bar-room')).toBe('0px')
+    expect(decl(':root', '--desk-tab-bar-room-start')).toBe('0px')
+    expect(decl(':root:has(.desk-tab-bar)', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
+    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-rail="true"])')))
+    expect(rail?.decls.get('--desk-tab-bar-room')).toBe('0px')
+    expect(rail?.decls.get('--desk-tab-bar-room-start')).toContain('--desk-tab-bar-rail-width')
   })
 
   it('gives every place a 44px target', () => {
-    expect(decl('.desk-tabbar-item', 'min-height')).toBe('44px')
-    expect(decl('.desk-tabbar-item', 'min-width')).toBe('44px')
+    expect(decl('.desk-tab-bar-item', 'min-height')).toBe('44px')
+    expect(decl('.desk-tab-bar-item', 'min-width')).toBe('44px')
   })
 
   it('is glass that holds its words at 4.5:1 over white and black content, light and dark', () => {
-    const opacity = parseFloat(decl(':root', '--desk-tabbar-opacity')!) / 100
-    expect(decl('.desk-tabbar', 'background')).toBe('color-mix(in srgb, var(--desk-surface) var(--desk-tabbar-opacity), transparent)')
+    const opacity = parseFloat(decl(':root', '--desk-tab-bar-opacity')!) / 100
+    expect(decl('.desk-tab-bar', 'background')).toBe('color-mix(in srgb, var(--desk-surface) var(--desk-tab-bar-opacity), transparent)')
     for (const [surface, ink] of [['#ffffff', '#1b1f27'], ['#101828', '#e6e6e6']] as const)
       for (const under of ['#ffffff', '#000000'])
         expect(contrast(hex(ink), mix(hex(surface), hex(under), opacity))).toBeGreaterThanOrEqual(4.5)
     // Words are ink, never muted, on glass (HIG §2 Materials).
-    expect(decl('.desk-tabbar-item', 'color')).toBe('var(--desk-ink)')
+    expect(decl('.desk-tab-bar-item', 'color')).toBe('var(--desk-ink)')
   })
 
   it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {
-    expect(decl('.desk-tabbar-item[aria-current="page"]', 'background')).toBe('color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface))')
-    expect(decl('.desk-tabbar-item[aria-current="page"]', 'font-weight')).toBe('600')
+    expect(decl('.desk-tab-bar-item[aria-current="page"]', 'background')).toBe('color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface))')
+    expect(decl('.desk-tab-bar-item[aria-current="page"]', 'font-weight')).toBe('600')
   })
 
   it('is the opaque surface where the person asks for less transparency, and Canvas in a forced palette', () => {
-    expect(decl('.desk-tabbar', 'background', 'prefers-reduced-transparency: reduce')).toBe('var(--desk-surface)')
-    expect(decl('.desk-tabbar', 'background', 'forced-colors: active')).toBe('Canvas')
-    expect(decl('.desk-tabbar-item[aria-current="page"]', 'background', 'forced-colors: active')).toBe('Highlight')
+    expect(decl('.desk-tab-bar', 'background', 'prefers-reduced-transparency: reduce')).toBe('var(--desk-surface)')
+    expect(decl('.desk-tab-bar', 'background', 'forced-colors: active')).toBe('Canvas')
+    expect(decl('.desk-tab-bar-item[aria-current="page"]', 'background', 'forced-colors: active')).toBe('Highlight')
   })
 
   it('shows hover only under a fine pointer', () => {
-    const hover = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-tabbar') && s.includes(':hover')))
+    const hover = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-tab-bar') && s.includes(':hover')))
     expect(hover.length).toBeGreaterThan(0)
     for (const rule of hover) expect(inMedia(rule, '(hover: hover)')).toBe(true)
   })

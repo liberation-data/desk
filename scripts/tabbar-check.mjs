@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/*
+ * The tab bar (desk#617), laid out in a real browser: jsdom does no layout. On a phone with a notch and a home bar
+ * (the safe area set through Chrome's DevTools protocol, as a phone's env(safe-area-inset-*) would be), and without
+ * one, at 100% and at 150% with the touch ramp, left to right and right to left: the bar stands clear of the home bar
+ * and the sides, is as tall as --desk-tab-bar-height says, each place is a 44px target, a label keeps to one line, and
+ * the list under it scrolls its last row clear of it by --desk-tab-bar-room. At 599px it is a bar and at 600px a rail,
+ * at the inline start, its list clear of it by --desk-tab-bar-room-start; `rail` forces either way.
+ *
+ *   npm run check:tabbar    # CHROME=/path/to/chrome to use another browser
+ */
+import { launchChrome } from './chrome.mjs'
+import { createServer } from 'vite'
+
+const server = await createServer({ root: 'test/pages/tabbar', logLevel: 'error', server: { port: 0, hmr: false } })
+await server.listen()
+const url = server.resolvedUrls.local[0]
+const browser = await launchChrome({ headless: true })
+const page = await browser.newPage()
+page.on('pageerror', error => console.log('PAGE ERROR', error.message))
+const cdp = await page.createCDPSession()
+
+const PHONE = { top: 59, bottom: 34, left: 0, right: 0 }
+const SIDEWAYS = { top: 0, bottom: 21, left: 59, right: 59 }
+const NONE = { top: 0, bottom: 0, left: 0, right: 0 }
+const runs = [
+  { name: 'phone', width: 393, height: 852, insets: PHONE, expect: 'bar' },
+  { name: 'phone, dark, gnome', width: 393, height: 852, insets: PHONE, query: 'mode=dark&look=gnome', expect: 'bar' },
+  { name: 'phone at 150% with the touch ramp', width: 393, height: 852, insets: PHONE, query: 'scale=1.5&ramp=touch', expect: 'bar' },
+  { name: 'phone, long names', width: 393, height: 852, insets: PHONE, query: 'long=1', expect: 'bar' },
+  { name: 'phone, right to left', width: 393, height: 852, insets: PHONE, query: 'dir=rtl', expect: 'bar' },
+  { name: 'no safe area', width: 393, height: 852, insets: NONE, expect: 'bar' },
+  { name: '599px wide', width: 599, height: 800, insets: NONE, expect: 'bar' },
+  { name: '600px wide', width: 600, height: 800, insets: NONE, expect: 'rail' },
+  { name: 'phone on its side', width: 852, height: 393, insets: SIDEWAYS, expect: 'rail' },
+  { name: 'an open fold', width: 841, height: 701, insets: NONE, expect: 'rail' },
+  { name: 'an open fold, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl', expect: 'rail' },
+  { name: 'an open fold, long names at 150%', width: 841, height: 701, insets: NONE, query: 'long=1&scale=1.5&ramp=touch', expect: 'rail' },
+  { name: 'wide, rail=0', width: 1280, height: 800, insets: NONE, query: 'rail=0', expect: 'bar' },
+  { name: 'phone, rail=1', width: 393, height: 852, insets: PHONE, query: 'rail=1', expect: 'rail' },
+]
+
+const failures = []
+for (const run of runs) {
+  await page.setViewport({ width: run.width, height: run.height })
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: run.insets })
+  await page.goto(`${url}?${run.query ?? ''}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-tab-bar')
+  const problems = await page.evaluate(({ insets, expect }) => {
+    const found = []
+    const bar = document.querySelector('.desk-tab-bar')
+    // A length token as the browser works it out: the height of a probe set to it.
+    const length = name => {
+      const probe = document.body.appendChild(document.createElement('div'))
+      probe.style.height = `var(${name})`
+      const px = probe.getBoundingClientRect().height
+      probe.remove()
+      return px
+    }
+    const near = (a, b) => Math.abs(a - b) <= 0.5
+    const rtl = getComputedStyle(bar).direction === 'rtl'
+    const box = bar.getBoundingClientRect()
+    const rail = getComputedStyle(bar.querySelector('.desk-tab-bar-items')).flexDirection === 'column'
+    if (rail !== (expect === 'rail')) found.push(`is a ${rail ? 'rail' : 'bar'}, not a ${expect}`)
+    const side = Math.max(12, insets.left, insets.right)
+    for (const item of bar.querySelectorAll('.desk-tab-bar-item')) {
+      const b = item.getBoundingClientRect()
+      if (b.width < 44 || b.height < 44) found.push(`${item.textContent} is ${b.width}×${b.height}`)
+      const label = item.querySelector('.desk-tab-bar-label')
+      const lines = Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight))
+      if (lines > (rail ? 2 : 1)) found.push(`${item.textContent} runs to ${lines} lines`)
+      if (!rail && label.scrollWidth > label.clientWidth + 0.5 && getComputedStyle(label).textOverflow !== 'ellipsis') found.push(`${item.textContent} is cut without an ellipsis`)
+    }
+    const rows = [...document.querySelectorAll('.row')]
+    if (rail) {
+      if (!near(box.top, Math.max(12, insets.top))) found.push(`rail's top at ${box.top}`)
+      const start = rtl ? innerWidth - box.right : box.left
+      if (!near(start, side)) found.push(`rail ${start}px from its start edge, not ${side}`)
+      if (length('--desk-tab-bar-room') !== 0) found.push('room kept under a rail')
+      // The list's rows begin clear of the rail.
+      const row = rows[0].getBoundingClientRect()
+      const clear = rtl ? box.left - row.right : row.left - box.right
+      if (clear < 0) found.push(`rows run ${-clear}px under the rail`)
+    } else {
+      const bottom = innerHeight - box.bottom
+      if (!near(bottom, Math.max(12, insets.bottom))) found.push(`bar ${bottom}px off the bottom, not ${Math.max(12, insets.bottom)}`)
+      if (box.left < side - 0.5 || innerWidth - box.right < side - 0.5) found.push(`bar at ${box.left}–${box.right} of ${innerWidth}`)
+      if (!near(box.height, length('--desk-tab-bar-height'))) found.push(`bar ${box.height}px tall, --desk-tab-bar-height ${length('--desk-tab-bar-height')}`)
+      if (length('--desk-tab-bar-room-start') !== 0) found.push('room kept beside a bar')
+      if (innerWidth >= 1000 && !near((box.left + box.right) / 2, innerWidth / 2)) found.push('wide bar not centred')
+      // Scrolled to the end, the last row stands clear of the bar.
+      scrollTo(0, document.documentElement.scrollHeight)
+      const last = rows.at(-1).getBoundingClientRect()
+      if (last.bottom > box.top + 0.5) found.push(`last row ends ${last.bottom - box.top}px under the bar`)
+    }
+    return found
+  }, { insets: run.insets, expect: run.expect })
+  if (problems.length) failures.push(`${run.name}: ${problems.join('; ')}`)
+}
+
+await browser.close()
+await server.close()
+for (const failure of failures) console.log(failure)
+console.log(`${runs.length - failures.length} of ${runs.length} tab bars stand where they should.`)
+process.exit(failures.length ? 1 : 0)
