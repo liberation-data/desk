@@ -5,8 +5,10 @@
  * one, at 100% and at 150% with the touch ramp, left to right and right to left: the bar stands clear of the home bar
  * and the sides, is as tall as --desk-tab-bar-height says, each place is a 44px target, a label keeps to one line, and
  * the list under it scrolls its last row clear of it by --desk-tab-bar-room. At 599px it is a bar and at 600px a rail,
- * at the inline start, its list clear of it by --desk-tab-bar-room-start; `rail` forces either way. A phone on its side
- * keeps the bar clear of both notches. No room is kept for a bar in a hidden view, nor once it is gone.
+ * at the inline start, its list clear of it by --desk-tab-bar-room-start; `layout` forces either way. A phone on its side
+ * keeps the bar clear of both notches. No room is kept for a bar in a hidden view, nor once it is gone. In a Desk window
+ * the room is that window's: a second window beside it, and the page, keep none, while a toast, fixed to the screen
+ * outside every window, still stands above a bar.
  *
  * And Tab down the list, scrolled by the page or by a Pane's body as in a Desk window, under the bar and beside the
  * rail in right to left: each row focused stands wholly clear of the bar (WCAG 2.2 SC 2.4.11, Focus Not Obscured), as
@@ -41,14 +43,14 @@ const runs = [
   { name: 'an open fold', width: 841, height: 701, insets: NONE, expect: 'rail' },
   { name: 'an open fold, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl', expect: 'rail' },
   { name: 'an open fold, long names at 150%', width: 841, height: 701, insets: NONE, query: 'long=1&scale=1.5&ramp=touch', expect: 'rail' },
-  { name: 'wide, rail=0', width: 1280, height: 800, insets: NONE, query: 'rail=0', expect: 'bar' },
-  { name: 'phone, rail=1', width: 393, height: 852, insets: PHONE, query: 'rail=1', expect: 'rail' },
-  { name: 'phone on its side, rail=0', width: 852, height: 393, insets: SIDEWAYS, query: 'rail=0', expect: 'bar' },
+  { name: 'wide, layout=bar', width: 1280, height: 800, insets: NONE, query: 'layout=bar', expect: 'bar' },
+  { name: 'phone, layout=rail', width: 393, height: 852, insets: PHONE, query: 'layout=rail', expect: 'rail' },
+  { name: 'phone on its side, layout=bar', width: 852, height: 393, insets: SIDEWAYS, query: 'layout=bar', expect: 'bar' },
   { name: 'phone on its side, right to left', width: 852, height: 393, insets: SIDEWAYS, query: 'dir=rtl', expect: 'rail' },
   { name: 'phone on its side, five long places at 150%', width: 667, height: 375, insets: SIDEWAYS, query: 'five=1&long=1&scale=1.5&ramp=touch', expect: 'rail' },
   { name: 'phone, five places', width: 320, height: 568, insets: NONE, query: 'five=1', expect: 'bar' },
   { name: 'phone, the bar in a hidden view', width: 393, height: 852, insets: PHONE, query: 'hide=1', expect: 'none' },
-  { name: 'an open fold, the rail in a hidden view', width: 841, height: 701, insets: NONE, query: 'hide=1&rail=1', expect: 'none' },
+  { name: 'an open fold, the rail in a hidden view', width: 841, height: 701, insets: NONE, query: 'hide=1&layout=rail', expect: 'none' },
   { name: 'phone, the bar gone', width: 393, height: 852, insets: PHONE, expect: 'bar', remove: true },
   { name: 'an open fold, the rail gone', width: 841, height: 701, insets: NONE, expect: 'rail', remove: true },
 ]
@@ -130,12 +132,62 @@ for (const run of runs) {
   if (problems.length) failures.push(`${run.name}: ${problems.join('; ')}`)
 }
 
+// In a Desk window: the room is the bar's window's alone; another window and the page keep none; a toast, portalled
+// outside every window, stands above a bar and keeps its own place beside a rail.
+const scoped = [
+  { name: 'a window on a phone, with another', width: 393, height: 852, insets: PHONE, expect: 'bar' },
+  { name: 'a window on a phone, with another, layout=rail', width: 393, height: 852, insets: PHONE, query: 'layout=rail', expect: 'rail' },
+  { name: 'a window on an open fold, with another', width: 841, height: 701, insets: NONE, expect: 'rail' },
+  { name: 'a window on an open fold, with another, layout=bar', width: 841, height: 701, insets: NONE, query: 'layout=bar', expect: 'bar' },
+  { name: 'a window on a phone, with another, the bar in a hidden view', width: 393, height: 852, insets: PHONE, query: 'hide=1', expect: 'none' },
+]
+for (const run of scoped) {
+  await page.setViewport({ width: run.width, height: run.height })
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: run.insets })
+  await page.goto(`${url}?windows=1&${run.query ?? ''}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-tab-bar', { visible: run.expect !== 'none' })
+  const problems = await page.evaluate(({ insets, expect }) => {
+    const found = []
+    const length = (name, within) => {
+      const probe = within.appendChild(document.createElement('div'))
+      probe.style.height = `var(${name})`
+      probe.style.position = 'absolute'
+      const px = probe.getBoundingClientRect().height
+      probe.remove()
+      return px
+    }
+    const own = document.querySelector('#own .desk-pane-body')
+    const other = document.querySelector('#other .desk-body')
+    for (const [where, el] of [['the other window', other], ['the page', document.body]])
+      for (const name of ['--desk-tab-bar-room', '--desk-tab-bar-room-start']) if (length(name, el) !== 0) found.push(`${name} is ${length(name, el)}px in ${where}`)
+    const toast = document.querySelector('.desk-toasts').getBoundingClientRect()
+    const rest = innerHeight - Math.max(0, insets.bottom) - 16
+    if (expect === 'none') {
+      for (const name of ['--desk-tab-bar-room', '--desk-tab-bar-room-start']) if (length(name, own) !== 0) found.push(`${name} is ${length(name, own)}px in its window with no bar drawn`)
+      if (Math.abs(toast.bottom - rest) > 0.5) found.push(`toast's foot at ${toast.bottom}, not ${rest}, with no bar drawn`)
+      return found
+    }
+    const bar = document.querySelector('.desk-tab-bar').getBoundingClientRect()
+    const wanted = length('--desk-tab-bar-inset-bottom', own) + length('--desk-tab-bar-height', own) + 8
+    if (expect === 'bar') {
+      if (Math.abs(length('--desk-tab-bar-room', own) - wanted) > 0.5) found.push(`its window keeps ${length('--desk-tab-bar-room', own)}px, not ${wanted}`)
+      if (toast.bottom > bar.top + 0.5) found.push(`toast's foot at ${toast.bottom}, over the bar from ${bar.top}`)
+    } else {
+      if (!(length('--desk-tab-bar-room-start', own) > 0)) found.push('its window keeps no room beside the rail')
+      if (length('--desk-tab-bar-room', own) !== 0) found.push('its window keeps room under a rail')
+      if (Math.abs(toast.bottom - rest) > 0.5) found.push(`toast's foot at ${toast.bottom}, not ${rest}, beside a rail`)
+    }
+    return found
+  }, { insets: run.insets, expect: run.expect })
+  if (problems.length) failures.push(`${run.name}: ${problems.join('; ')}`)
+}
+
 // Tab down the list from the top: every row focused is wholly clear of the bar or the rail, as Chrome scrolls it in.
 const walks = [
   { name: 'Tab down the page under the bar', width: 393, height: 852, insets: PHONE },
   { name: 'Tab down a Pane under the bar', width: 393, height: 852, insets: PHONE, query: 'scroll=pane' },
   { name: 'Tab down the page under the bar at 150% with the touch ramp', width: 393, height: 852, insets: PHONE, query: 'scale=1.5&ramp=touch' },
-  { name: 'Tab down a Pane under the bar, phone on its side, rail=0', width: 852, height: 393, insets: SIDEWAYS, query: 'rail=0&scroll=pane' },
+  { name: 'Tab down a Pane under the bar, phone on its side, layout=bar', width: 852, height: 393, insets: SIDEWAYS, query: 'layout=bar&scroll=pane' },
   { name: 'Tab down the page beside the rail, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl' },
   { name: 'Tab down a Pane beside the rail, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl&scroll=pane' },
   { name: 'Tab down a Pane beside the rail, phone on its side', width: 852, height: 393, insets: SIDEWAYS, query: 'scroll=pane' },
@@ -166,5 +218,5 @@ for (const walk of walks) {
 await browser.close()
 await server.close()
 for (const failure of failures) console.log(failure)
-console.log(`${runs.length + walks.length - failures.length} of ${runs.length + walks.length} tab bars stand where they should, and keep what Tab focuses clear.`)
+console.log(`${runs.length + scoped.length + walks.length - failures.length} of ${runs.length + scoped.length + walks.length} tab bars stand where they should, and keep what Tab focuses clear.`)
 process.exit(failures.length ? 1 : 0)

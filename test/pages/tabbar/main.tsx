@@ -4,20 +4,22 @@ import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
 import '../../../src/css/looks.css'
 import '../../../src/css/windows.css'
+import '../../../src/css/overlays.css'
 import { applyThemeBasics } from '../../../src/core/index.js'
 import type { Look } from '../../../src/core/index.js'
 import { TabBar } from '../../../src/react/index.js'
 import { deskIcon } from '../../../src/react/icons.js'
-import type { TabBarItem } from '../../../src/react/index.js'
+import type { TabBarItem, TabBarLayout } from '../../../src/react/index.js'
 
 /*
  * A TEST PAGE FOR THE TAB BAR (desk#617): a mail app's four places over a busy list that scrolls under the bar, keeping
  * its last row clear of it by --desk-tab-bar-room (and of the rail by --desk-tab-bar-room-start).
- * `?look=mac|gnome|windows&mode=light|dark` wears that look; `&rail=1|0` forces the rail or the bar; `&dir=rtl` reads
+ * `?look=mac|gnome|windows&mode=light|dark` wears that look; `&layout=rail|bar|auto` forces the rail or the bar (auto, the default, follows the width); `&dir=rtl` reads
  * right to left; `&scale=1.5` is the text size; `&ramp=touch` the phone's type ramp; `&long=1` gives the places long names;
  * `&hide=1` puts the bar in a view kept hidden; `&five=1` adds a fifth place, the most it takes; `&scroll=pane` has the
- * list scroll in a Pane's body filling the screen, as in a Desk window, not the page. Each row is a tab stop, so Tab
- * walks the list under the bar.
+ * list scroll in a Pane's body filling the screen, as in a Desk window, not the page; `&windows=1` puts the list and the
+ * bar in a Desk window (#own) on a stage beside a second window with no bar (#other), with a toast fixed to the screen
+ * outside both, as Desk portals it. Each row is a tab stop, so Tab walks the list under the bar.
  */
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: params.get('mode') === 'dark' ? 'dark' : 'light', look: (params.get('look') ?? 'mac') as Look })
@@ -26,10 +28,11 @@ document.body.style.background = 'var(--desk-surface)'
 if (params.get('dir') === 'rtl') root.dir = 'rtl'
 if (params.get('ramp') === 'touch') root.dataset.typeRamp = 'touch'
 if (params.get('scale')) root.style.setProperty('--desk-text-scale', params.get('scale')!)
-const rail = params.get('rail') === '1' ? true : params.get('rail') === '0' ? false : undefined
+const layout = (params.get('layout') ?? undefined) as TabBarLayout | undefined
 const long = params.get('long') === '1'
 const hide = params.get('hide') === '1'
 const pane = params.get('scroll') === 'pane'
+const windows = params.get('windows') === '1'
 
 // The page's own icons, in Desk's stroke (HIG §2 Icons); Settings is Desk's gear.
 const stroke = (d: string) => (
@@ -38,9 +41,9 @@ const stroke = (d: string) => (
   </svg>
 )
 const PLACES: TabBarItem[] = [
-  { id: 'inbox', label: long ? 'Inbox for every account' : 'Inbox', icon: stroke('M3 13h5l1.5 3h5l1.5-3h5M5 5h14l2 8v6H3v-6z'), badge: 3 },
+  { id: 'inbox', label: long ? 'Inbox for every account' : 'Inbox', icon: stroke('M3 13h5l1.5 3h5l1.5-3h5M5 5h14l2 8v6H3v-6z'), count: 3, countLabel: n => `${n} unread` },
   { id: 'flagged', label: long ? 'Flagged conversations' : 'Flagged', icon: stroke('M5 21V4h11l-2 4 2 4H5') },
-  { id: 'outbox', label: long ? 'Outbox, waiting to send' : 'Outbox', icon: stroke('M12 15V3M7 8l5-5 5 5M4 14v6h16v-6'), badge: 120, badgeLabel: '120 waiting to send' },
+  { id: 'outbox', label: long ? 'Outbox, waiting to send' : 'Outbox', icon: stroke('M12 15V3M7 8l5-5 5 5M4 14v6h16v-6'), count: 120, countLabel: n => `${n} waiting to send` },
   { id: 'settings', label: long ? 'Settings and accounts' : 'Settings', icon: deskIcon('gear') },
 ]
 
@@ -92,12 +95,32 @@ function Page() {
       </ul>
     </main>
   )
+  const bar = (
+    <div hidden={hide}>
+      <TabBar label="Mail" items={PLACES} value={place} onChange={setPlace} {...(layout === undefined ? {} : { layout })} />
+    </div>
+  )
+  if (windows)
+    return (
+      <>
+        <div className="desk-stage" style={{ height: '100dvh' }}>
+          <div className="desk-window" id="own" style={{ position: 'relative', inset: 'auto', height: 'calc(100dvh - 32px)' }}>
+            <div className="desk-pane-body" style={{ height: '100%', overflow: 'auto' }}>{content}</div>
+            {bar}
+          </div>
+          <div className="desk-window" id="other" style={{ position: 'relative', inset: 'auto', minHeight: 320 }}>
+            <div className="desk-body" style={{ overflow: 'auto', flex: 1 }} />
+          </div>
+        </div>
+        <div className="desk-toasts">
+          <div style={{ padding: 12, background: 'var(--desk-surface)', color: 'var(--desk-ink)' }}>Saved</div>
+        </div>
+      </>
+    )
   return (
     <div style={{ background: 'var(--desk-surface)', color: 'var(--desk-ink)', fontFamily: 'var(--desk-font)', minHeight: '100vh' }}>
       {pane ? <div className="desk-pane-body" style={{ height: '100dvh' }}>{content}</div> : content}
-      <div hidden={hide}>
-        <TabBar label="Mail" items={PLACES} value={place} onChange={setPlace} {...(rail === undefined ? {} : { rail })} />
-      </div>
+      {bar}
     </div>
   )
 }

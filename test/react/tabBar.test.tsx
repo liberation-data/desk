@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TabBar } from '../../src/react/index.js'
-import type { TabBarItem } from '../../src/react/index.js'
+import type { TabBarItem, TabBarLayout } from '../../src/react/index.js'
 import { contrast, hex, mix } from '../contrast.js'
 import { inMedia, parse } from '../stylesheet.js'
 
@@ -20,20 +20,20 @@ afterEach(cleanup)
 const icon = <svg viewBox="0 0 24 24" />
 
 const PLACES: readonly TabBarItem[] = [
-  { id: 'inbox', label: 'Inbox', icon, badge: 3 },
+  { id: 'inbox', label: 'Inbox', icon, count: 3 },
   { id: 'flagged', label: 'Flagged', icon },
-  { id: 'outbox', label: 'Outbox', icon, badge: 120, badgeLabel: '120 waiting to send' },
-  { id: 'settings', label: 'Settings', icon, badge: 0 },
+  { id: 'outbox', label: 'Outbox', icon, count: 120, countLabel: count => `${count} waiting to send` },
+  { id: 'settings', label: 'Settings', icon, count: 0 },
 ]
 
-function Mail({ initial = 'inbox', onChange = () => {}, rail }: { initial?: string; onChange?: (id: string) => void; rail?: boolean }) {
+function Mail({ initial = 'inbox', onChange = () => {}, layout }: { initial?: string; onChange?: (id: string) => void; layout?: TabBarLayout }) {
   const [place, setPlace] = useState(initial)
   return (
     <TabBar
       label="Mail"
       items={PLACES}
       value={place}
-      {...(rail === undefined ? {} : { rail })}
+      {...(layout === undefined ? {} : { layout })}
       onChange={id => {
         setPlace(id)
         onChange(id)
@@ -130,13 +130,29 @@ describe('TabBar', () => {
     expect(focused()).toBe('inbox')
   })
 
-  describe('a badge', () => {
-    it('shows a count over the icon, read as words after the place\'s name, which stays the name alone', () => {
+  describe('a count', () => {
+    it('shows a count over the icon, read after the place\'s name, which stays the name alone', () => {
       render(<Mail />)
       const inbox = item('Inbox')
       expect(inbox.querySelector('.desk-tab-bar-badge')?.textContent).toBe('3')
       expect(inbox.querySelector('.desk-tab-bar-badge')?.closest('[aria-hidden="true"]')).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Inbox', description: '3 new' })).toBe(inbox)
+      // No words of Desk's own, in English or any language: without the app's countLabel, the number alone, as the
+      // Dock reads its badges.
+      expect(screen.getByRole('button', { name: 'Inbox', description: '3' })).toBe(inbox)
+    })
+
+    it('reads the count in the app\'s words, given the whole number', () => {
+      const countLabel = vi.fn((count: number) => `${count} non lus`)
+      render(<TabBar label="Courrier" value="a" onChange={() => {}} items={[{ id: 'a', label: 'Réception', icon, count: 250, countLabel }]} />)
+      expect(countLabel).toHaveBeenCalledWith(250)
+      expect(screen.getByRole('button', { name: 'Réception', description: '250 non lus' })).toBeTruthy()
+    })
+
+    it('asks for no words where nothing is counted', () => {
+      const countLabel = vi.fn((count: number) => `${count} unread`)
+      render(<TabBar label="Mail" value="a" onChange={() => {}} items={[{ id: 'a', label: 'Inbox', icon, count: 0, countLabel }]} />)
+      expect(countLabel).not.toHaveBeenCalled()
+      expect(item('Inbox').hasAttribute('aria-describedby')).toBe(false)
     })
 
     it('shows 99+ past 99 and reads the whole number, in the app\'s words where it gives them', () => {
@@ -153,9 +169,9 @@ describe('TabBar', () => {
           value="a"
           onChange={() => {}}
           items={[
-            { id: 'a', label: 'Settings', icon, badge: 0 },
-            { id: 'b', label: 'Drafts', icon, badge: Number.NaN },
-            { id: 'c', label: 'Junk', icon, badge: -2 },
+            { id: 'a', label: 'Settings', icon, count: 0 },
+            { id: 'b', label: 'Drafts', icon, count: Number.NaN },
+            { id: 'c', label: 'Junk', icon, count: -2 },
           ]}
         />,
       )
@@ -165,36 +181,37 @@ describe('TabBar', () => {
       }
     })
 
-    it('reads the whole number of 100 as words, 99 as itself', () => {
+    it('reads the whole number of 100, 99 as itself', () => {
       render(
         <TabBar
           label="Mail"
           value="a"
           onChange={() => {}}
           items={[
-            { id: 'a', label: 'Inbox', icon, badge: 99 },
-            { id: 'b', label: 'Junk', icon, badge: 100 },
+            { id: 'a', label: 'Inbox', icon, count: 99 },
+            { id: 'b', label: 'Junk', icon, count: 100 },
           ]}
         />,
       )
       expect(item('Inbox').querySelector('.desk-tab-bar-badge')?.textContent).toBe('99')
       expect(item('Junk').querySelector('.desk-tab-bar-badge')?.textContent).toBe('99+')
-      expect(screen.getByRole('button', { name: 'Junk', description: '100 new' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Junk', description: '100' })).toBeTruthy()
     })
   })
 
-  describe('the rail', () => {
-    it('follows the window\'s width by itself, with no rail given', () => {
+  describe('its layout', () => {
+    it('follows the window\'s width by itself, \'auto\' when none is given', () => {
       render(<Mail />)
+      expect(screen.getByRole('navigation').getAttribute('data-layout')).toBe('auto')
       expect(screen.getByRole('navigation').hasAttribute('data-rail')).toBe(false)
     })
 
-    it('is forced either way by rail', () => {
-      const { unmount } = render(<Mail rail />)
-      expect(screen.getByRole('navigation').getAttribute('data-rail')).toBe('true')
-      unmount()
-      render(<Mail rail={false} />)
-      expect(screen.getByRole('navigation').getAttribute('data-rail')).toBe('false')
+    it('is forced to a bar or a rail by layout', () => {
+      for (const layout of ['bar', 'rail', 'auto'] as const) {
+        const { unmount } = render(<Mail layout={layout} />)
+        expect(screen.getByRole('navigation').getAttribute('data-layout')).toBe(layout)
+        unmount()
+      }
     })
   })
 })
@@ -215,18 +232,43 @@ describe('TabBar\'s stylesheet', () => {
     expect(decl(':root', '--desk-tab-bar-inset-side')).toMatch(/--desk-safe-left.*--desk-safe-right|--desk-safe-right.*--desk-safe-left/)
   })
 
-  it('becomes a rail at 600px wide unless the app says not, and is one wherever the app says so', () => {
-    expect(decl('.desk-tab-bar:not([data-rail="false"])', 'inset-inline-start', '(min-width: 600px)')).toBeTruthy()
-    expect(decl('.desk-tab-bar[data-rail="true"]', 'inset-inline-start')).toBeTruthy()
+  it('becomes a rail at 600px wide unless the app says a bar, and is one wherever the app says a rail', () => {
+    expect(decl('.desk-tab-bar:not([data-layout="bar"])', 'inset-inline-start', '(min-width: 600px)')).toBeTruthy()
+    expect(decl('.desk-tab-bar[data-layout="rail"]', 'inset-inline-start')).toBeTruthy()
+    expect(rules.some(rule => rule.selectors.some(s => s.includes('data-rail')))).toBe(false)
   })
 
   it('tells content the room to keep, at the bottom for the bar and at the inline start for the rail', () => {
     expect(decl(':root', '--desk-tab-bar-room')).toBe('0px')
     expect(decl(':root', '--desk-tab-bar-room-start')).toBe('0px')
-    expect(decl(':root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *))', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
-    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-rail="true"]')))
+    expect(decl('.desk-window:has(.desk-tab-bar:not([hidden] *))', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
+    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-layout="rail"]')))
     expect(rail?.decls.get('--desk-tab-bar-room')).toBe('0px')
     expect(rail?.decls.get('--desk-tab-bar-room-start')).toContain('--desk-tab-bar-rail-width')
+  })
+
+  it('keeps the room in the TabBar\'s own window, so another Desk window on the desk keeps none (the page only for a bar in no window)', () => {
+    // A custom property inherits: set on the root it padded every window's scrollers. Each rule that sets the room is
+    // on the window holding the bar, or on the root only for a bar outside every window.
+    const room = rules.filter(rule => rule.decls.has('--desk-tab-bar-room-start') || (rule.decls.get('--desk-tab-bar-room') ?? '0px') !== '0px')
+      .filter(rule => rule.opened.some(s => s.includes('.desk-tab-bar')))
+    expect(room.length).toBeGreaterThan(0)
+    for (const rule of room)
+      for (const s of rule.opened.filter(s => !s.includes('.desk-toasts'))) {
+        if (s.startsWith(':root:has(')) expect(s).toMatch(/\.desk-window \*/)
+        else expect(s).toMatch(/^\.desk-window:has\(/)
+      }
+    expect(room.some(rule => rule.opened.some(s => s.startsWith('.desk-window:has(')))).toBe(true)
+  })
+
+  it('has the stage, which scrolls the windows on a narrow screen, keep clear of a bar in one of its windows by its own padding, not the token', () => {
+    const stage = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-stage:has(') && s.includes('.desk-tab-bar')))
+    expect(stage.length).toBeGreaterThan(0)
+    for (const rule of stage) {
+      expect(rule.decls.has('--desk-tab-bar-room')).toBe(false)
+      expect(rule.decls.has('--desk-tab-bar-room-start')).toBe(false)
+    }
+    expect(stage.some(rule => rule.decls.get('scroll-padding-block-end')?.includes('--desk-tab-bar-height'))).toBe(true)
   })
 
   it('has Desk\'s scrollers stop what Tab focuses clear of the bar and the rail, by scroll-padding on the scroll container', () => {
@@ -275,18 +317,24 @@ describe('TabBar\'s stylesheet', () => {
 
   it('keeps room for a bar that is drawn, not for one in a hidden view', () => {
     const room = rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar')))
-    expect(room.length).toBe(3)
-    for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*, /)
+    expect(room.length).toBeGreaterThan(0)
+    for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*(, .+)?\)/)
   })
 
   it('keeps no room for a bar in a window Desk keeps hidden', () => {
+    // On the window itself, a hidden one is not drawn, so its room is moot; the page and the stage look past it.
     for (const rule of rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar'))))
-      for (const s of rule.opened) expect(s).toContain('.desk-window[data-hidden] *')
+      for (const s of rule.opened.filter(s => !s.startsWith('.desk-window:has(')))
+        expect(s).toMatch(/\.desk-window( |\[data-hidden\] |:not\(\[data-hidden\]\) )/)
   })
 
-  it('has the toasts stand above the bar, not over its places', () => {
+  it('has the toasts, fixed to the screen outside every window, stand above a bar drawn anywhere, not over its places', () => {
     const toasts = parse([{ part: 'overlays', css: readFileSync('src/css/overlays.css', 'utf8') }]).find(rule => rule.opened.includes('.desk-toasts') && rule.decls.has('bottom'))
     expect(toasts?.decls.get('bottom')).toBe('max(calc(var(--desk-space-4) + var(--desk-safe-bottom)), var(--desk-tab-bar-room))')
+    // The toasts are portalled to the body, outside the bar's window: they take the room on their own box, from any bar.
+    const own = rules.filter(rule => rule.opened.some(s => s.startsWith(':root:has(.desk-tab-bar') && s.endsWith(' .desk-toasts')))
+    expect(own.some(rule => rule.decls.get('--desk-tab-bar-room')?.includes('--desk-tab-bar-height'))).toBe(true)
+    for (const rule of own) for (const s of rule.opened) expect(s).not.toMatch(/\.desk-window \*/)
   })
 
   it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {
