@@ -1547,7 +1547,8 @@ rules above, so every transport keeps them alike:
   that has it. When the
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
-  lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
+  lengths, font names, gradients, and an easing as `cubic-bezier()` of four plain numbers, x1 and x2
+  from 0 to 1; not `steps()` or `linear()`) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
   (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
 - **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
@@ -3321,6 +3322,10 @@ their duration is one of these, so an app's motion that reads them moves as Desk
 ```css
 .my-panel { transition: opacity var(--desk-duration-appear) var(--desk-ease); }
 ```
+
+A host passes these four to the apps it hosts with the rest of its theme, so they move in step with its shell. Its
+easing crosses as a keyword (`ease`, `ease-in-out`, …) or a `cubic-bezier()` of four plain numbers (x1 and x2 from
+0 to 1); `steps()` and `linear()` don't, and a hosted app keeps Desk's curve.
 
 Under reduced motion Desk stops movement rule by rule, not by shortening the tokens; stop your own the same way.
 
