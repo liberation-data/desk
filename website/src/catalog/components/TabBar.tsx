@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { TabBar } from '../../../../src/react/index.js'
-import type { TabBarItem } from '../../../../src/react/index.js'
+import type { TabBarItem, TabBarLayout } from '../../../../src/react/index.js'
 import { FlagIcon, GearIcon, InboxIcon, OutboxIcon } from '../icons.js'
 import type { CatalogEntry } from '../types.js'
 
 /*
  * A tab bar is fixed to the screen. Here each stands in a frame of its own, a phone's screen in small: the frame's
- * transform makes it the box the bar is fixed to. The page is wide, so each example says bar or rail with `rail`.
+ * transform makes it the box the bar is fixed to. The page is wide, so each example says bar or rail with `layout`.
  */
 function Screen({ children, height = 150 }: { readonly children: ReactNode; readonly height?: number }) {
   return (
@@ -18,32 +18,32 @@ function Screen({ children, height = 150 }: { readonly children: ReactNode; read
 }
 
 const MAIL: readonly TabBarItem[] = [
-  { id: 'inbox', label: 'Inbox', icon: <InboxIcon />, badge: 3 },
+  { id: 'inbox', label: 'Inbox', icon: <InboxIcon />, count: 3, countLabel: n => `${n} unread` },
   { id: 'flagged', label: 'Flagged', icon: <FlagIcon /> },
-  { id: 'outbox', label: 'Outbox', icon: <OutboxIcon />, badge: 120, badgeLabel: '120 waiting to send' },
+  { id: 'outbox', label: 'Outbox', icon: <OutboxIcon />, count: 120, countLabel: n => `${n} waiting to send` },
   { id: 'settings', label: 'Settings', icon: <GearIcon /> },
 ]
 
-function Places({ items = MAIL, rail = false, height }: { readonly items?: readonly TabBarItem[]; readonly rail?: boolean; readonly height?: number }) {
+function Places({ items = MAIL, layout = 'bar', height }: { readonly items?: readonly TabBarItem[]; readonly layout?: TabBarLayout; readonly height?: number }) {
   const [place, setPlace] = useState(items[0]!.id)
   return (
     <Screen {...(height === undefined ? {} : { height })}>
-      <TabBar label="Mail" items={items} value={place} onChange={setPlace} rail={rail} />
+      <TabBar label="Mail" items={items} value={place} onChange={setPlace} layout={layout} />
     </Screen>
   )
 }
 
 const LONG: readonly TabBarItem[] = [
-  { id: 'inbox', label: 'Inbox for every account', icon: <InboxIcon />, badge: 3 },
+  { id: 'inbox', label: 'Inbox for every account', icon: <InboxIcon />, count: 3, countLabel: n => `${n} unread` },
   { id: 'flagged', label: 'Flagged conversations', icon: <FlagIcon /> },
   { id: 'outbox', label: 'Outbox, waiting to send', icon: <OutboxIcon /> },
   { id: 'settings', label: 'Settings and accounts', icon: <GearIcon /> },
 ]
 
 const ARABIC: readonly TabBarItem[] = [
-  { id: 'inbox', label: 'الوارد', icon: <InboxIcon />, badge: 3 },
+  { id: 'inbox', label: 'الوارد', icon: <InboxIcon />, count: 3, countLabel: n => `${n} غير مقروءة` },
   { id: 'flagged', label: 'المميزة', icon: <FlagIcon /> },
-  { id: 'outbox', label: 'الصادر', icon: <OutboxIcon />, badge: 120 },
+  { id: 'outbox', label: 'الصادر', icon: <OutboxIcon />, count: 120, countLabel: n => `${n} بانتظار الإرسال` },
   { id: 'settings', label: 'الإعدادات', icon: <GearIcon /> },
 ]
 
@@ -53,27 +53,27 @@ const entry: CatalogEntry = {
   wide: true,
   states: {
     rest: {
-      note: 'A count is read after the name: “Outbox, 120 waiting to send”. Past 99 it shows 99+.',
+      note: 'A count is read after the name, in the app’s words (countLabel): “Outbox, 120 waiting to send”. Without them, the number alone. Past 99 it shows 99+.',
       examples: [
         { caption: 'On a phone: a bar at the bottom', view: () => <Places /> },
-        { caption: 'On a phone on its side, an open fold or a tablet: a rail at the inline start (a desktop window uses a Sidebar)', view: () => <Places rail height={330} /> },
+        { caption: 'On a phone on its side, an open fold or a tablet: a rail at the inline start (a desktop window uses a Sidebar)', view: () => <Places layout="rail" height={330} /> },
       ],
     },
     empty: { none: 'A tab bar always has its places: an app with none to switch between has no tab bar.' },
     disabled: { none: 'A place is never disabled: an app’s main place is always there to go to, and says in its own screen why it is empty.' },
     loading: { none: 'A tab bar has no loading state. A place that is loading says so in its own screen.' },
-    error: { none: 'A tab bar has no error of its own. A place that failed says so in its own screen, and a badge may count what failed.' },
+    error: { none: 'A tab bar has no error of its own. A place that failed says so in its own screen, and a count may say what failed.' },
     'long-text': {
       note: 'On the bar a label keeps to one line, cut with an ellipsis; the rail wraps it to two.',
       examples: [
         { caption: 'Long names on the bar', view: () => <Places items={LONG} /> },
-        { caption: 'Long names in the rail', view: () => <Places items={LONG} rail height={420} /> },
+        { caption: 'Long names in the rail', view: () => <Places items={LONG} layout="rail" height={420} /> },
       ],
     },
     rtl: {
       examples: [
         { caption: 'The bar, right to left', view: () => <div dir="rtl"><Places items={ARABIC} /></div> },
-        { caption: 'The rail on the right', view: () => <div dir="rtl"><Places items={ARABIC} rail height={330} /></div> },
+        { caption: 'The rail on the right', view: () => <div dir="rtl"><Places items={ARABIC} layout="rail" height={330} /></div> },
       ],
     },
     focus: {

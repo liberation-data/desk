@@ -82,7 +82,7 @@
  *   marked endsEditing run as redrawn from the menu they were chosen in.
  * react 108.2 → 109.9, css 20.7 → 22.6 on 2027-01-02: TabBar (desk#617), a phone app's main places as a bar at the
  *   bottom or a rail when wide: the component, its keys and badges, and its stylesheet (the rail's rules twice, once for
- *   the media query and once for `rail`, and the room it tells content to keep); measured 108.9 and 21.6.
+ *   the media query and once for `layout`, and the room it tells content to keep); measured 108.9 and 21.6.
  *   `react` again to 111.2 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
  *   merges): 110.2 measured, + 1.
  *
