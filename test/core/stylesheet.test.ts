@@ -587,6 +587,64 @@ describe('text on the accent', () => {
   })
 })
 
+describe('an open menu of the menu bar', () => {
+  const placing = RULES.filter(rule => rule.selectors.some(selector => subject(selector) === '.desk-menu'))
+
+  it('is placed from the line’s start and end, never the page’s left and right, so it is mirrored right to left (desk#605)', () => {
+    const physical = placing.filter(rule => ['left', 'right'].some(side => rule.decls.has(side))).flatMap(rule => rule.selectors)
+    expect(physical).toEqual([])
+    const set = (selector: string, property: string) => placing.find(rule => rule.selectors.includes(selector))?.decls.get(property)
+    // From its title's start; a status menu, at the line's far end, from its title's end.
+    expect(set('.desk-menubar .desk-menu', 'inset-inline-start')).toBe('0')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-start')).toBe('auto')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
+  })
+
+  it('keeps a row’s shortcut off its label on the label’s side, right to left too (desk#605)', () => {
+    const shortcut = RULES.find(rule => rule.selectors.includes('.desk-menu-shortcut') && rule.decls.has('font-family'))!
+    expect(shortcut.decls.get('margin-inline-start')).toBe('18px')
+    expect(shortcut.decls.has('margin-left')).toBe(false)
+  })
+
+  it('lays out its rows from the line’s start: no part of a row, heading or rule is spaced from a physical side (desk#605)', () => {
+    // A `padding` of four sides with its left and right apart keeps them where they are right to left: a row's mark
+    // then sat 6px further in than left to right, and a heading 20px out past the labels it heads.
+    const PARTS = ['.desk-menu-item', '.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut', '.desk-menu-separator', '.desk-menu-header']
+    const PHYSICAL = ['left', 'right', 'padding-left', 'padding-right', 'margin-left', 'margin-right', 'border-left', 'border-right']
+    const sided = (value: string) => {
+      const [top, right = top, , left = right] = value.trim().split(/\s+(?![^(]*\))/)
+      return left !== right
+    }
+    const physical = RULES.filter(rule => rule.selectors.some(selector => PARTS.some(part => subject(selector).startsWith(part))))
+      .flatMap(rule => [...rule.decls].filter(([property, value]) =>
+        PHYSICAL.includes(property) || (['padding', 'margin'].includes(property) && sided(value)) || (property === 'text-align' && /left|right/.test(value)))
+        .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))
+    expect(physical).toEqual([])
+  })
+
+  it('is held at the line\'s start only in a menu bar, so a `.desk-menu` elsewhere keeps its own left and top (desk#605)', () => {
+    // A context menu is a `.desk-menu` too, in the body, at the pointer by its inline left: held at the line's start as
+    // well, it would have both edges right to left, and hang at the window's right. So would any new `.desk-menu` so placed.
+    const menu = (...path: string[]) => {
+      const outer = path.reduce<HTMLElement>((parent, className) => parent.appendChild(Object.assign(document.createElement('div'), { className })), document.body)
+      return outer.appendChild(Object.assign(document.createElement('div'), { className: 'desk-menu' }))
+    }
+    const placed = (element: Element) =>
+      ['inset-inline-start', 'inset-inline-end', 'inset', 'left', 'right'].filter(side => winner(RULES, element, side) !== undefined)
+    try {
+      const context = menu()
+      context.classList.add('desk-context-menu')
+      expect(placed(context)).toEqual([])
+      // In a bar, and in a framed bar, whose menus are drawn in its `.desk-menubar-menus`.
+      for (const bar of [menu('desk-menubar', 'desk-menubar-slot'), menu('desk-menubar', 'desk-menubar-menus', 'desk-menubar-slot')]) {
+        expect(winner(RULES, bar, 'inset-inline-start')?.decls.get('inset-inline-start')).toBe('0')
+      }
+    } finally {
+      document.body.replaceChildren()
+    }
+  })
+})
+
 describe('an active menu row', () => {
   const root = document.documentElement
   let style: HTMLStyleElement | undefined

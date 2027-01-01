@@ -19,7 +19,7 @@ const px = (value: string): number => {
 }
 const declared = (part: string, selector: string, name: string) => css(part).filter(rule => rule.selectors.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean) ?? ''
 /** The end of a `padding-inline` pair, or `padding-inline-end` itself. */
-const end = (part: string, selector: string) => declared(part, selector, 'padding-inline-end') || (/ (calc\([^)]*\)[^)]*\)[^)]*\))$/.exec(declared(part, selector, 'padding-inline'))?.[1] ?? '')
+const end = (part: string, selector: string) => declared(part, selector, 'padding-inline-end') || (/ (calc\(.*\))$/.exec(declared(part, selector, 'padding-inline'))?.[1] ?? '')
 
 describe('room for the scroll bar (#351)', () => {
   it('is more than a Mac’s scroll bar', () => expect(px(token('--desk-scroll-room'))).toBeGreaterThan(SCROLL_BAR))
