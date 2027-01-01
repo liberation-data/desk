@@ -587,6 +587,20 @@ describe('text on the accent', () => {
   })
 })
 
+describe('an open menu of the menu bar', () => {
+  const placing = RULES.filter(rule => rule.selectors.some(selector => subject(selector) === '.desk-menu'))
+
+  it('is placed from the line’s start and end, never the page’s left and right, so it is mirrored right to left (desk#605)', () => {
+    const physical = placing.filter(rule => ['left', 'right'].some(side => rule.decls.has(side))).flatMap(rule => rule.selectors)
+    expect(physical).toEqual([])
+    const set = (selector: string, property: string) => placing.find(rule => rule.selectors.includes(selector))?.decls.get(property)
+    // From its title's start; a status menu, at the line's far end, from its title's end.
+    expect(set('.desk-menu', 'inset-inline-start')).toBe('0')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-start')).toBe('auto')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
+  })
+})
+
 describe('an active menu row', () => {
   const root = document.documentElement
   let style: HTMLStyleElement | undefined
