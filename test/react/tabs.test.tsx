@@ -64,6 +64,29 @@ describe('Tabs', () => {
     expect(document.activeElement?.getAttribute('data-value')).toBe('service')
   })
 
+  // WAI-ARIA tabs follow the strip's visual order (desk#601): in right to left the next tab is to the left.
+  it('moves to the next tab on Left where the strip reads right to left; Home and End stay first and last', async () => {
+    render(<div dir="rtl"><Garage initial="bikes" /></div>)
+    screen.getByRole('tab', { name: 'Bikes' }).focus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('service')
+    await userEvent.keyboard('{ArrowRight}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('bikes')
+    await userEvent.keyboard('{End}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('service')
+    await userEvent.keyboard('{Home}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('rides')
+  })
+
+  it('reads the direction at the strip, so a left-to-right one in a right-to-left page moves on with Right', async () => {
+    render(<div dir="rtl"><div dir="ltr"><Garage initial="bikes" /></div></div>)
+    screen.getByRole('tab', { name: 'Bikes' }).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('service')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('bikes')
+  })
+
   it('jumps to the ends with Home and End', async () => {
     render(<Garage initial="bikes" />)
     screen.getByRole('tab', { name: 'Bikes' }).focus()

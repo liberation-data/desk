@@ -320,6 +320,35 @@ describe('SegmentedControl', () => {
     expect(onChange).toHaveBeenLastCalledWith('road')
   })
 
+  // The options lie along the line (desk#601): in right to left the next one is to the left.
+  it('moves to the next option on Left where it reads right to left; Up, Down, Home and End unchanged', () => {
+    const onChange = vi.fn()
+    render(<div dir="rtl"><SegmentedControl label="Filter by bike" options={OPTIONS} value="road" onChange={onChange} /></div>)
+    const road = screen.getByRole('radio', { name: 'Road' })
+    fireEvent.keyDown(road, { key: 'ArrowLeft' })
+    expect(onChange).toHaveBeenLastCalledWith('mtb')
+    fireEvent.keyDown(road, { key: 'ArrowRight' })
+    expect(onChange).toHaveBeenLastCalledWith('all')
+    fireEvent.keyDown(road, { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('mtb')
+    fireEvent.keyDown(road, { key: 'ArrowUp' })
+    expect(onChange).toHaveBeenLastCalledWith('all')
+    fireEvent.keyDown(road, { key: 'End' })
+    expect(onChange).toHaveBeenLastCalledWith('mtb')
+    fireEvent.keyDown(road, { key: 'Home' })
+    expect(onChange).toHaveBeenLastCalledWith('all')
+  })
+
+  it('reads the direction at the control, so a left-to-right one in a right-to-left page moves on with Right', () => {
+    const onChange = vi.fn()
+    render(<div dir="rtl"><div dir="ltr"><SegmentedControl label="Filter by bike" options={OPTIONS} value="road" onChange={onChange} /></div></div>)
+    const road = screen.getByRole('radio', { name: 'Road' })
+    fireEvent.keyDown(road, { key: 'ArrowRight' })
+    expect(onChange).toHaveBeenLastCalledWith('mtb')
+    fireEvent.keyDown(road, { key: 'ArrowLeft' })
+    expect(onChange).toHaveBeenLastCalledWith('all')
+  })
+
   it('leaves Alt, ⌘ and Ctrl with the arrows to the browser and the app: Alt+← is Back', () => {
     const onChange = vi.fn()
     render(<SegmentedControl label="Filter by bike" options={OPTIONS} value="all" onChange={onChange} />)

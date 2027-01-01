@@ -68,6 +68,29 @@ describe('IconView', () => {
     expect(onOpen).toHaveBeenCalledWith(ITEMS[2])
   })
 
+  // The grid flows along the line (desk#601): in right to left the next icon is to the left.
+  it('moves to the next icon on Left where the grid reads right to left; Home and End stay first and last', () => {
+    render(<div dir="rtl"><DeskProvider desk={createDesk()}><IconView items={ITEMS} label="Apps" onOpen={() => {}} /></DeskProvider></div>)
+    icon('Route Planner').focus()
+    fireEvent.keyDown(icon('Route Planner'), { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(icon('Weather'))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(icon('Route Planner'))
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    expect(document.activeElement).toBe(icon('Locked'))
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(document.activeElement).toBe(icon('Ride Log'))
+  })
+
+  it('reads the direction at the grid, so a left-to-right one in a right-to-left page moves on with Right', () => {
+    render(<div dir="rtl"><div dir="ltr"><DeskProvider desk={createDesk()}><IconView items={ITEMS} label="Apps" onOpen={() => {}} /></DeskProvider></div></div>)
+    icon('Route Planner').focus()
+    fireEvent.keyDown(icon('Route Planner'), { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(icon('Weather'))
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(icon('Route Planner'))
+  })
+
   it('moves on to the next icon a letter starts each time it is typed again, however fast (desk#474)', () => {
     view({})
     icon('Weather').focus()

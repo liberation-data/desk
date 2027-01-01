@@ -914,6 +914,8 @@ reach an empty desktop without knowing what to do next.
 ### Keyboard
 
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
+  Where the group's items run along the line (tabs, a segmented control, tokens, an icon grid, a tree's out and in),
+  Left and Right follow it, swapped in right to left; Up, Down, Home and End are the list's order and never swap.
   An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
   such as the ones that switch workspaces.
 - Escape dismisses the topmost transient thing: a menu, a stack, a pop-up button's list or a token field's suggestions, a

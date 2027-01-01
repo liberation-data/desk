@@ -810,7 +810,8 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 
 Outline: a hierarchy as a flat list in reading order, each row saying its `depth` (1 is the top). Use it
 for a document's headings, a schema, a folder — not `Sidebar`, which is a few places at one level. One tab
-stop; up and down move through the rows, left goes out to the parent and right in to the first child, Home
+stop; up and down move through the rows, the arrow towards the line's start goes out to the parent and the one
+towards its end in to the first child (Left and Right, swapped where the outline reads right to left), Home
 and End to the ends. Depth is drawn with weight, colour and indent, and stops changing at the fourth level
 (`OUTLINE_MAX_DEPTH`). A `disabled` row is listed and cannot be chosen. `showing` names the rows on show
 along with `value` (a page that holds several headings): they are marked as the chosen row is, and
@@ -821,6 +822,9 @@ Right-to-left: TokenField (tokens, suggestions, typed text), PopUpButton, Sideba
 Outline and Table string cells take each label's own direction (`dir="auto"`). A Table `render` returning an
 element, and a Sidebar `summary`, mark their own. The caret of a Disclosure and of a folding Sidebar heading points
 left while folded in a right-to-left page (`:dir(rtl)`, so a `dir="rtl"` subtree counts), and down when open either way.
+Left and Right follow the line in Outline, SegmentedControl, Tabs, TokenField, IconView and a folding Sidebar heading:
+swapped where the control reads right to left, read at it as the key is pressed, so a `dir="rtl"` subtree counts
+(desk#599, desk#601). From TokenField's typed text it is the text's own direction (`dir="auto"`). Up, Down, Home and End are the list's order and never swap.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
 sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single
