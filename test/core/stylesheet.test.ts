@@ -378,7 +378,8 @@ describe('a forced palette', () => {
 
   it('keeps the split edge’s hairline in every state that fills it', () => {
     const mine = forcedRule('.desk-split-edge')
-    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background'))
+    // A strip left empty (a fixed split's gap, a fold's hinge; desk#613) fills nothing, and stays empty.
+    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background') && rule.decls.get('background') !== 'none')
       .flatMap(rule => rule.selectors.filter(s => /\.desk-split-edge(:[\w-]+)?$/.test(s)).map(selector => ({ selector, order: rule.order })))
     expect(fills.length).toBeGreaterThan(1)
     for (const fill of fills) {

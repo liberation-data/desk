@@ -9,6 +9,7 @@
  *   - one above the other, at a horizontal hinge;
  *   - a Split that starts after a sidebar, so the fold is measured from the viewport, not from the Split;
  *   - tokens the host sets or changes after it drew, with no resize;
+ *   - a hinge with no width keeps the 1px line over the crease; one with width leaves the strip empty;
  *   - no tokens: drawn at its size, with the 1px line and no handle, as a fixed split;
  *   - fixed with a gap, the strip that wide; a gap on a split that moves, ignored.
  *
@@ -49,6 +50,11 @@ const boxes = () =>
       edge: box('.desk-split-edge'),
       main: box('.desk-split-panel:not([data-side])'),
       handle: document.querySelector('[role="separator"]') !== null,
+      // The line over the hinge, across the way the panes are laid out.
+      line: (() => {
+        const after = getComputedStyle(document.querySelector('.desk-split-edge'), '::after')
+        return after.content === 'none' ? null : parseFloat(document.querySelector('.desk-split')?.dataset.orientation === 'vertical' ? after.height : after.width)
+      })(),
     }
   })
 const next = () => new Promise(done => setTimeout(done, 50))
@@ -73,6 +79,7 @@ for (const [name, query, viewport, hinge, gap] of [
       check(`${what}: the panes meet the hinge`, same(left.right, hinge) && same(right.left, hinge + gap), show(b))
       check(`${what}: the strip is the hinge`, same(b.edge.left, hinge) && same(b.edge.width, gap), JSON.stringify(b.edge))
       check(`${what}: no handle`, !b.handle)
+      check(`${what}: ${gap ? 'no line in the gap' : 'a 1px line over the crease'}`, b.line === (gap ? 0 : 1), String(b.line))
       // The column before the Split is on the left left to right, and on the right right to left.
       const before = query.includes('offset=100') ? 100 : 0
       const [from, to] = dir === 'ltr' ? [before, viewport.width] : [0, viewport.width - before]
@@ -85,6 +92,7 @@ for (const at of ['start', 'end']) {
   const b = await open(`fold&orientation=vertical&top=540&height=34&at=${at}`, DUO_TALL)
   const [above, below] = at === 'start' ? [b.side, b.main] : [b.main, b.side]
   check(`a horizontal hinge, at the ${at}: the panes meet it above and below`, same(above.bottom, 540) && same(below.top, 574), show(b))
+  check(`a horizontal hinge, at the ${at}: no line in the gap`, b.line === 0, String(b.line))
   check(`a horizontal hinge, at the ${at}: the strip is the hinge`, same(b.edge.top, 540) && same(b.edge.height, 34), JSON.stringify(b.edge))
   const after = await open(`fold&orientation=vertical&top=540&height=34&at=${at}&offset=60`, DUO_TALL)
   check(`a horizontal hinge, at the ${at}, below a bar: measured from the viewport`, same((at === 'start' ? after.side : after.main).bottom, 540), show(after))
@@ -99,6 +107,7 @@ for (const at of ['start', 'end']) {
   let b = await open('fold', DUO)
   check('no tokens: drawn at its size, with the 1px line', same(b.side.width, 280) && same(b.edge.width, 1) && same(b.main.left, 281), show(b))
   check('no tokens: still no handle', !b.handle)
+  check('no tokens: the line is drawn', b.line === 1, String(b.line))
   await page.evaluate(() => window.setFold({ '--desk-fold-left': '500px', '--desk-fold-width': '20px' }))
   await next()
   b = await boxes()

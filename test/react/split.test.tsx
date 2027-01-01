@@ -961,7 +961,7 @@ describe('a fixed split, and one at a fold (desk#613)', () => {
     const before = rules.filter(rule => rule.selectors.some(s => s.endsWith('::before') && strip().matches(s.slice(0, -'::before'.length))))
     expect(before.at(-1)?.decls.get('content')).toBe('none')
     const hover = rules.filter(rule => rule.selectors.some(s => /:hover$/.test(s) && strip().matches(s.replace(/:hover$/, ''))))
-    expect(hover.at(-1)?.decls.get('background')).toBe('var(--desk-rule)')
+    expect(hover.filter(rule => rule.decls.has('background') || rule.decls.has('box-shadow'))).toEqual([])
   })
 
   it.each([
@@ -1002,7 +1002,7 @@ describe('a fixed split, and one at a fold (desk#613)', () => {
   })
 
   it('declares the fold tokens, unset until the host sets them', () => {
-    const root = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).filter(rule => rule.selectors.includes(':root'))
+    const root = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).filter(rule => rule.opened.includes(':root'))
     for (const token of ['--desk-fold-left', '--desk-fold-width', '--desk-fold-top', '--desk-fold-height']) {
       expect(root.find(rule => rule.decls.has(token))?.decls.get(token), token).toBe('initial')
     }

@@ -14,6 +14,9 @@ import { observeSize } from './place.js'
  * nothing can pull them apart. Only the edge between them moves, and it is remembered, so the side
  * panel opens at the size it was left at. Dragging things from one panel to the other is the
  * ordinary drag and drop (`useDragSource`, `useDropTarget`), which does not care where its ends are.
+ *
+ * An edge can also stay put (`fixed`), with an empty strip in place of its line (`gap`), or stand at an open folding
+ * phone's hinge (`fold`), read from tokens the host sets (desk#613).
  */
 
 /**
@@ -68,8 +71,30 @@ export interface SplitProps {
    * split's own length.
    */
   readonly max?: SplitSize | string
-  /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. */
+  /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. Not while `fixed` or `fold`. */
   readonly remember?: string
+  /**
+   * The edge doesn't move: there is nothing to grab, no separator to focus, no keys and no resize cursor, and `size`
+   * (within `min` and `max`) places it, never a size remembered. For panes a layout places itself. Default false.
+   */
+  readonly fixed?: boolean
+  /**
+   * With `fixed`, an empty strip this many px between the panes, where the 1px line would be: no line is drawn, and
+   * what is behind the split (the window's ground) shows. Ignored on an edge that moves, which needs its line to grab,
+   * and with `fold`, which takes its gap from the hinge.
+   */
+  readonly gap?: number
+  /**
+   * The panes meet an open folding phone's hinge, and leave its width empty (desk#613). Fixed, as `fixed`. Where the
+   * host sets the fold tokens (`--desk-fold-left` and `--desk-fold-width` for a hinge from top to bottom, or
+   * `--desk-fold-top` and `--desk-fold-height` for one across with `orientation="vertical"`, in px from the
+   * viewport), the panel before the hinge ends at it and the one after starts past it, whichever side the side panel
+   * is at and whichever way the layout reads: a hinge is where it is. `min` and `max` don't apply there. Without
+   * them (no fold, or a phone folded shut) it is drawn at `size`, with its line, as `fixed`. The split measures its own
+   * place in the viewport, as it resizes and as the window does, so it may start after a sidebar or inside a frame.
+   * Default false.
+   */
+  readonly fold?: boolean
   /** What the edge is called to assistive technology. Default "Resize". */
   readonly label?: string
   readonly className?: string
@@ -111,6 +136,9 @@ function scrollerOf(panel: HTMLElement | null): HTMLElement | null {
   return found instanceof HTMLElement ? found : null
 }
 
+/** The room a border takes: none drawn with no style, whatever width it is given. */
+const borderOf = (width?: string, kind?: string) => (!kind || kind === 'none' || kind === 'hidden' ? 0 : parseFloat(width ?? '') || 0)
+
 /**
  * The room a classic scroll bar takes in `element`, in px: its border box less its padding box. 0 for a bar drawn
  * over the content, and while it doesn't scroll.
@@ -118,14 +146,17 @@ function scrollerOf(panel: HTMLElement | null): HTMLElement | null {
 function barOf(element: HTMLElement): number {
   // In the element's own window: a Split can be drawn in another document (a window popped out).
   const style = element.ownerDocument.defaultView?.getComputedStyle(element)
-  // A border drawn with no style takes no room, whatever width it is given.
-  const edge = (width?: string, kind?: string) => (!kind || kind === 'none' || kind === 'hidden' ? 0 : parseFloat(width ?? '') || 0)
-  const borders = edge(style?.borderLeftWidth, style?.borderLeftStyle) + edge(style?.borderRightWidth, style?.borderRightStyle)
+  const borders = borderOf(style?.borderLeftWidth, style?.borderLeftStyle) + borderOf(style?.borderRightWidth, style?.borderRightStyle)
   return Math.max(0, Math.round(element.offsetWidth - element.clientWidth - borders))
 }
 
-export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min: least = 200, max = '50%', remember, sideScrolls = false, label = 'Resize', className }: SplitProps) {
+export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min: least = 200, max = '50%', remember, sideScrolls = false, label = 'Resize', fixed = false, gap, fold = false, className }: SplitProps) {
   const vertical = orientation === 'vertical'
+  // An edge that doesn't move: at a fold too. A gap only there, and not at a fold, whose gap is the hinge's.
+  const still = fixed || fold
+  const strip = still && !fold && gap !== undefined && gap > 0 ? gap : null
+  // Where the split starts in the viewport, for CSS to take from the fold tokens: measured only at a fold.
+  const [origin, setOrigin] = useState<{ readonly x: number; readonly y: number } | null>(null)
   // Only side by side: one above the other, the bar takes width, not the height that is sized.
   const scrolls = sideScrolls && !vertical
   const [bar, setBar] = useState(0)
@@ -143,7 +174,9 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   // The side panel's width, or its height when vertical.
   // Under the desk's scope, where there is a desk: a Split works outside one too.
   const scope = useStorageScope()
-  const [kept, setKept] = useState(() => recall(remember, scope, size))
+  const [remembered, setKept] = useState(() => recall(remember, scope, size))
+  // A fixed edge is where `size` puts it, never where it was left when it moved.
+  const kept = still ? size : remembered
   // `max` as a SplitSize where it is one, `420px` taken as px; any other CSS is left to CSS, and caps nothing read here.
   const cap = typeof max === 'number' ? max : sizeOf(max.replace(/(\d)px$/, '$1'))
   // The narrowest and the most in px, for a split `whole` long (0 until laid out) at text size `scale`; the most is
@@ -193,6 +226,35 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       doc.removeEventListener(THEME_CHANGE, read)
     }
   }, [vertical])
+
+  /*
+   * At a fold, where the split's content box starts in the viewport, in px, as the fold tokens are given: CSS takes it
+   * from the hinge's place, so the panes meet it wherever the split starts (after a sidebar, inside a frame, inset by
+   * the safe area). Measured again as the split resizes and as its window does, which a fold opening or turning both
+   * do. The tokens themselves are read by CSS, so a host that sets or changes them needs to tell the split nothing.
+   */
+  useLayoutEffect(() => {
+    if (!fold) {
+      setOrigin(null)
+      return
+    }
+    const box = root.current!
+    const view = box.ownerDocument.defaultView
+    const read = () => {
+      const r = box.getBoundingClientRect()
+      const style = view?.getComputedStyle(box)
+      const x = r.left + borderOf(style?.borderLeftWidth, style?.borderLeftStyle) + (parseFloat(style?.paddingLeft ?? '') || 0)
+      const y = r.top + borderOf(style?.borderTopWidth, style?.borderTopStyle) + (parseFloat(style?.paddingTop ?? '') || 0)
+      setOrigin({ x, y })
+    }
+    read()
+    const stop = observeSize(box, read)
+    view?.addEventListener('resize', read)
+    return () => {
+      stop?.()
+      view?.removeEventListener('resize', read)
+    }
+  }, [fold])
 
   /*
    * The bar is measured on the side's own scroller, in its own document and styles, before paint and again whenever
@@ -310,7 +372,10 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       {side}
     </div>
   )
-  const edge = (
+  // A fixed edge is only the line, or the strip: nothing to grab, focus or announce.
+  const edge = still ? (
+    <div key="edge" className="desk-split-edge" />
+  ) : (
     <div
       key="edge"
       role="separator"
@@ -343,7 +408,16 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       className={['desk-split', className].filter(Boolean).join(' ')}
       data-at={at}
       data-orientation={orientation}
-      style={{ '--desk-split-size': length(kept) } as CSSProperties}
+      data-fixed={still ? '' : undefined}
+      data-fold={fold ? '' : undefined}
+      data-gap={strip === null ? undefined : ''}
+      style={
+        {
+          '--desk-split-size': length(kept),
+          ...(strip === null ? {} : { '--desk-split-gap': `${strip}px` }),
+          ...(origin ? { '--desk-split-x': `${origin.x}px`, '--desk-split-y': `${origin.y}px` } : {}),
+        } as CSSProperties
+      }
     >
       {/* In reading order, so Tab walks the panels the way they are drawn. */}
       {at === 'start' ? [sidePanel, edge, main] : [main, edge, sidePanel]}

@@ -269,6 +269,10 @@ The browser then reports the screen's safe area, and Desk reads it into four tok
 | Token | From | On a desktop |
 |---|---|---|
 | `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
+| `--desk-fold-left`, `--desk-fold-width`, `--desk-fold-top`, `--desk-fold-height` | the host, on an open folding phone | unset |
+
+The fold tokens are the host's to set: the browser reports no hinge in CSS. A `Split` with `fold` meets the hinge
+([On a folding phone](#on-a-folding-phone-at-the-hinge)).
 
 In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area (its
 sheet dims that window alone, as on a desktop), while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
@@ -573,6 +577,60 @@ editor over the results it runs: `at` is then the top or the bottom, the sizes a
 and down. Dragging from one section to the other is the ordinary
 `useDragSource` and `useDropTarget` (see [Dragging between windows](#dragging-between-windows)), which
 works the same inside one window. The garage sample's Workshop window is Service beside Rides.
+
+`fixed` is an edge that doesn't move, for panes a layout places itself: no edge to grab, focus or announce (no
+separator), no keys and no resize cursor. `size`, within `min` and `max`, places it, and `remember` is ignored.
+`gap` (px) with `fixed` leaves an empty strip that wide between the sections, where the 1px line would be: no line is
+drawn, and what is behind the split (the window's ground) shows. A `gap` on an edge that moves is ignored, as that
+edge needs its line to grab.
+
+#### On a folding phone: at the hinge
+
+`fold` puts the edge at an open folding phone's hinge: the sections meet it exactly, and its width is left empty. It
+is fixed, as `fixed`. Where the hinge is comes from the host, which reads it natively and sets four tokens, in px from
+the viewport, as the Viewport Segments API and Jetpack WindowManager give them:
+
+| Token | What | Without a hinge |
+|---|---|---|
+| `--desk-fold-left`, `--desk-fold-width` | a hinge from top to bottom, the sections side by side | unset |
+| `--desk-fold-top`, `--desk-fold-height` | a hinge across, with `orientation="vertical"` | unset |
+
+```js
+// On the web: the Viewport Segments API (window.viewport.segments), where the browser has it.
+const place = () => {
+  const [first, second] = window.viewport?.segments ?? []
+  const root = document.documentElement.style
+  for (const token of ['left', 'width', 'top', 'height']) root.removeProperty(`--desk-fold-${token}`)
+  if (!first || !second) return // one segment: no hinge, or folded shut
+  if (second.left > first.left) {
+    root.setProperty('--desk-fold-left', `${first.right}px`)
+    root.setProperty('--desk-fold-width', `${second.left - first.right}px`)
+  } else {
+    root.setProperty('--desk-fold-top', `${first.bottom}px`)
+    root.setProperty('--desk-fold-height', `${second.top - first.bottom}px`)
+  }
+}
+place()
+addEventListener('resize', place) // the segments change with a resize
+// In Capacitor: the same four tokens, from a plugin that reads Jetpack WindowManager's FoldingFeature bounds
+// (divided by devicePixelRatio, as they are physical px) each time the posture changes.
+```
+
+```tsx
+<Split side={<Mailboxes />} fold>
+  <Message />
+</Split>
+```
+
+The section before the hinge ends at it and the one after starts past it, whichever side the side section is at and
+whichever way the layout reads (a hinge is where it is, so under `dir="rtl"` the side section at the start is the one
+on the right of it); `min` and `max` don't apply there. The split measures where it starts in the viewport, as it and
+its window resize, so it may start after a sidebar, inside a framed window, or inset by the safe area. Set the tokens
+on the root's own style (or in a rule after Desk's CSS, which declares them unset): the split reads them in CSS, so
+setting or changing them needs no other call. Where the screen folds with no gap (a width of `0px`), the 1px line is
+drawn over the crease, so two sections of one colour still read as two; where the hinge has width, the strip is empty.
+Without the tokens (a desktop, a phone that doesn't fold, or one folded shut) the split is drawn at `size` with its
+line, as `fixed`.
 
 `InfoTip` is an (i) holding what the view would explain if asked, so a window does not open with a
 paragraph everyone reads once. Explanation only: a warning belongs in front of people, not behind a

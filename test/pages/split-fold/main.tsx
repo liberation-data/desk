@@ -37,7 +37,7 @@ createRoot(document.getElementById('root')!).render(
         side={<div id="side" style={{ flex: 1 }}>side</div>}
         fold={params.has('fold')}
         fixed={params.has('fixed')}
-        gap={gap === null ? undefined : Number(gap)}
+        {...(gap === null ? {} : { gap: Number(gap) })}
         at={params.get('at') === 'end' ? 'end' : 'start'}
         orientation={params.get('orientation') === 'vertical' ? 'vertical' : 'horizontal'}
       >
