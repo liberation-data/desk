@@ -25,6 +25,9 @@ const TINTED = '.desk-button[data-intent="tinted"]'
 const ACCENTS = [
   '#5b57f5', '#2f7ff0', '#0a84ff', '#007aff', '#34c47a', '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#84cc16', '#f0b429', '#ffcc00',
   '#ef6b63', '#e11d48', '#8b5cf6', '#ec4899', '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3', '#0000ff', '#3b00ff',
+  // The edges of the accent space: white and the palest yellows, which the ring caps in light, and the sRGB primaries,
+  // whose capped lightness falls outside sRGB (lime's edge in light is the least, about 3.1:1).
+  '#ffffff', '#ffffee', '#fff9c4', '#ff0000', '#00ff00', '#00ffff', '#ff00ff',
 ]
 /* Near-black, a monochrome brand's: on dark the focus ring itself is under 3:1 for these (tokens.css), so the words and edge
    lift it. */
