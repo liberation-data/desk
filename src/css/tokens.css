@@ -172,6 +172,9 @@
   --desk-badge: #ef4444;
   --desk-badge-ink: #ffffff;
   --desk-widget-width: 200px;
+  /* A sheet's and an alert's width, held to their window's. Read too by the home-bar band under a bottom sheet (windows.css),
+     so set it on the stage or above for the two to agree. */
+  --desk-sheet-width: 440px;
   /* Room the stage leaves at the bottom for something of the app's own. An overlay dock makes its own. */
   --desk-inset-bottom: 0px;
   /* The room a Mac's own window controls take over a bare window (Desktop's `frame`); none anywhere else. */

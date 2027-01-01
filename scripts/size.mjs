@@ -145,6 +145,9 @@
  *   refresh (#580): in core, watching a trackpad and a touch screen for a pull (pull.ts), whose run
  *   tracking the swipe now shares; in react, usePull and Pane's `pull`; in css, the gap, its spinner and reduced motion's
  *   (34.2, 106.1 and 19.7 measured, from 32.6, 105.0 and 19.4).
+ * `css` went from 20.7 to 22.0 on 2027-01-01 with the bottom sheet (#612): Sheet's placement="bottom" at its window's
+ *   foot, its top corners, its rise and reduced motion's fade, and a bare window's home-bar band in its surface under it
+ *   (21.0 measured with --desk-sheet-width; 21.0 + 1).
  * `react` went from 107.1 to 107.7 on 2026-12-31 as what its placing and layers do without React moved to files of its
  *   own (follow, layerStack), for `references` to use in a page that has none: the same code, compressed as four files
  *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).

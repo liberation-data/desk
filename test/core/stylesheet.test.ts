@@ -1271,3 +1271,20 @@ describe('the selected tab\'s indicator (desk#235)', () => {
     expect(tab.some(rule => rule.decls.get('border') === '0')).toBe(true)
   })
 })
+
+describe('a bottom sheet (desk#612)', () => {
+  it('is laid out by the line and the block, never by a physical side, so it is the same right to left', () => {
+    // As a menu's rows are (desk#605): every rule that picks a bottom sheet or its scrim out, reduced motion's too.
+    const PHYSICAL = /^(left|right|top|bottom|(padding|margin|border|inset)-(left|right|top|bottom)(-.*)?|border-(top|bottom)-(left|right)-radius)$/
+    const sided = (value: string) => {
+      const [top, right = top, bottom = top, left = right] = value.trim().split(/\s+(?![^(]*\))/)
+      return left !== right || top !== bottom
+    }
+    const rules = RULES.filter(rule => rule.selectors.some(selector => /\[data-placement="bottom"\]/.test(selector) && /desk-sheet/.test(selector)))
+    expect(rules.length).toBeGreaterThan(0)
+    const physical = rules.flatMap(rule => [...rule.decls].filter(([property, value]) =>
+      PHYSICAL.test(property) || (['padding', 'margin', 'inset', 'border-radius'].includes(property) && sided(value)) || (property === 'text-align' && /left|right/.test(value)))
+      .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))
+    expect(physical).toEqual([])
+  })
+})

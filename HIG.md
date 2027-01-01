@@ -366,6 +366,10 @@ the stage.
   a sheet), so it reads as the whole screen; a sheet, popover, list or action sheet placed in it keeps clear too. An
   app that wants its own colour at an edge, or its list scrolling under the home bar, zeroes that side's safe token on
   the stage and pads its own content instead; what Desk places in the window then reaches that edge again.
+- A confirm with one prominent action — a title, a sentence, the action and Cancel — rises from the window's foot,
+  where a thumb reaches it (`Sheet`'s `placement="bottom"`); a press beside it, like Escape, is Cancel. Desk draws the
+  buttons it is given, so keeping to one is the app's part: a choice between several actions is an action sheet (§7),
+  and a form, or a task with several fields, stays a centred sheet.
 - A tablet with a trackpad or mouse attached uses the pointer arrangement.
 - Links and history are the same on every device: a link opens the same windows everywhere, shown one at a
   time on touch.
@@ -867,7 +871,7 @@ From least to most interrupting — use the least that works:
 | **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window or over the whole desk, or an alert opens that wasn't asked from it (or is up as it opens) |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's; and keys typed in it reach nothing it covers |
-| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
+| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done. A touch confirm before any window (§3) rises from the page's foot instead |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
 - Progress: a spinner (`Spinner`, or `Loading` for a view with nothing else on it yet) for under
