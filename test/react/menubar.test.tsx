@@ -662,7 +662,7 @@ describe('MenuBar', () => {
     expect(slot('Service, 2 due').getAttribute('data-align')).toBe('end')
     expect(slot('Window').hasAttribute('data-align')).toBe(false)
     const css = readFileSync('src/css/menus.css', 'utf8')
-    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*left: auto;\s*right: 0;/)
+    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*inset-inline-start: auto;\s*inset-inline-end: 0;/)
   })
 
   it('keeps one tab stop when the menu that had it leaves the bar', () => {
@@ -1082,8 +1082,34 @@ describe('opening a menu from code (#182)', () => {
     act(() => bar.current!.open('app'))
     expect(document.activeElement).toBe(title('Ride'))
     // Hung from the bar, not from its hidden row.
-    expect(menu().style.left).not.toBe('')
+    expect(menu().style.getPropertyValue('inset-inline-start')).not.toBe('')
   })
+
+  // desk#605: hung from its title's start, the side the line reads from, measured along the line from the bar's start.
+  for (const [dir, start] of [['ltr', '300px'], ['rtl', '620px']] as const) {
+    it(`hangs a menu that gave way from its title's start where the bar reads ${dir === 'rtl' ? 'right to left' : 'left to right'}`, () => {
+      const bar = { current: null as MenuBarHandle | null }
+      // The bar at 100–1100, in a framed window, not from the page's edge; the title at 400–480 in it.
+      const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const [left, right] = this.getAttribute('role') === 'menubar' ? [100, 1100] : this.classList.contains('desk-menubar-title') ? [400, 480] : [0, 0]
+        return { left, right, width: right - left, x: left, top: 0, bottom: 22, height: 22, y: 0, toJSON: () => ({}) } as DOMRect
+      })
+      try {
+        render(
+          <div dir={dir}>
+            <DeskProvider desk={createDesk()}>
+              <DrawnMenuBar menus={[]} yielding={[{ id: 'app', label: 'Ride', items: [menuAction('Go', () => {})] }]} handle={bar} />
+            </DeskProvider>
+          </div>,
+        )
+        act(() => bar.current!.open('app'))
+        expect(menu().style.getPropertyValue('inset-inline-start')).toBe(start)
+        expect(menu().style.left).toBe('')
+      } finally {
+        box.mockRestore()
+      }
+    })
+  }
 
   it('does nothing while inert', () => {
     const bar = { current: null as MenuBarHandle | null }
