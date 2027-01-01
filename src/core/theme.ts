@@ -155,7 +155,8 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
 
   const fonts = root.ownerDocument.fonts as FontFaceSet | undefined
   const now: Applied = {
-    tokens: Object.keys(theme.tokens),
+    // What it set: a step it didn't wear isn't its to take off, nor the host's to a named theme coming off.
+    tokens: Object.keys(theme.tokens).filter(name => !TEXT_STEP.test(name)),
     fonts: [],
     hosted: new Map(),
     ...(kept === undefined ? {} : { picture: kept }),

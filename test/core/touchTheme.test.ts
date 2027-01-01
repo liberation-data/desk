@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appliedTheme, applyTheme } from '../../src/core/index.js'
+import { appliedTokens } from '../../src/core/theme.js'
 
 const root = () => document.documentElement
 let made: Element[] = []
@@ -10,6 +11,7 @@ afterEach(() => {
   applyTheme({ mode: 'light', look: 'mac', tokens: {} })
   root().removeAttribute('data-type-ramp')
   root().style.removeProperty('--desk-text-scale')
+  root().style.removeProperty('--desk-text-body')
   made.forEach(element => element.remove())
   made = []
 })
@@ -49,5 +51,19 @@ describe('a theme from a host on an older Desk (#609)', () => {
     expect(root().style.getPropertyValue('--desk-accent')).toBe('#3478f6')
     expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
     expect(root().style.getPropertyValue('--desk-text-hero')).toBe('')
+  })
+
+  it('a step the app set on its root itself stays when the next theme comes without it: applyTheme set none, so takes none off', () => {
+    root().style.setProperty('--desk-text-body', '20px')
+    applyTheme({ mode: 'light', look: 'mac', tokens: { '--desk-text-scale': '1.25', '--desk-text-body': 'calc(14px * 1.25)' } })
+    expect(root().style.getPropertyValue('--desk-text-body')).toBe('20px')
+    applyTheme({ mode: 'light', look: 'mac', tokens: { '--desk-text-scale': '1.25' } })
+    expect(root().style.getPropertyValue('--desk-text-body')).toBe('20px')
+  })
+
+  it('counts no step among the tokens it wore, so a named theme’s steps are not taken for the host’s when it comes off under a host', () => {
+    applyTheme({ mode: 'light', look: 'mac', tokens: { '--desk-text-scale': '1.25', '--desk-text-body': 'calc(14px * 1.25)', '--desk-accent': '#3478f6' } })
+    expect(appliedTokens()).not.toContain('--desk-text-body')
+    expect(appliedTokens()).toContain('--desk-accent')
   })
 })

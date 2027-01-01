@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { appliedTheme, applyTheme } from '../../src/core/index.js'
 import { Button, Pane, PaneHeader } from '../../src/react/index.js'
 import { PARTS, parse, winner } from '../stylesheet.js'
 
@@ -125,6 +126,42 @@ describe('the touch type ramp', () => {
     const { container } = render(<div className="desk-icon-badge">3</div>)
     const element = container.firstElementChild!
     expect(px(value(element, 'line-height')!, element)).toBeGreaterThanOrEqual(step('caption', element) * 1.2)
+  })
+})
+
+/*
+ * A hosted app with no ramp of its own, under a host at text size 125%, is drawn as on main. Main's host sent each step
+ * as its browser computes it (calc(14px * 1.25)) and the app wore it on its root; now only the size goes, and the app
+ * works out the same steps from it.
+ */
+describe('a theme passed on, with no ramp asked for (#609)', () => {
+  it('gives a hosted app the same sizes as before', () => {
+    const root = document.documentElement
+    try {
+      scale(1.25)
+      const host = ramp()
+      const passed = appliedTheme()
+      root.removeAttribute('style')
+      // Before: main's appliedTheme sent the host's steps, worn on the hosted app's root with the size.
+      scale(1.25)
+      for (const name of STEPS) root.style.setProperty(`--desk-text-${name}`, `calc(${DESK[name]}px * 1.25)`)
+      const before = ramp()
+      root.removeAttribute('style')
+      // After: only the size goes.
+      applyTheme(passed)
+      const after = ramp()
+      expect(host).toEqual(times(DESK, 1.25))
+      expect(before).toEqual(host)
+      expect(after).toEqual(before)
+      expect(after.body).toBe(17.5)
+      // A host on an older Desk still sends the steps: the same again.
+      applyTheme({ ...passed, tokens: { ...passed.tokens, ...Object.fromEntries(STEPS.map(name => [`--desk-text-${name}`, `calc(${DESK[name]}px * 1.25)`])) } })
+      expect(ramp()).toEqual(before)
+    } finally {
+      applyTheme({ mode: 'light', look: 'mac', tokens: {} })
+      root.removeAttribute('data-theme')
+      root.removeAttribute('data-look')
+    }
   })
 })
 
