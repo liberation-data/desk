@@ -827,9 +827,13 @@ no corner) + div.desk-list-footer (the ul's aria-describedby). Put it in `Pane r
 ListRow with onOpen is a button, with href a link (with onOpen too, a plain click or Return calls onOpen and prevents the
 link, for a router; a modified or middle click is the browser's; disabled drops href, aria-disabled), the whole row
 the target, with span.desk-list-chevron[aria-hidden] at its end (mirrored under :dir(rtl)), `detail` muted before it.
-Without either it is a div, not a button: a control in `trailing` (a Toggle) is the target, and one with no name of its
-own (no aria-label/labelledby, no <label>, no title, and no text or img alt of its own; a select's or textarea's content isn't a name)
-gets aria-labelledby the row's title, when it is drawn after the row too. `trailing` in an opening row is
+Without either it is a div, not a button: a control in `trailing` (a Toggle) is the target. The row's title is a
+<label for> the first control in `trailing` when it is a button[role=switch|checkbox], input (not button/submit/reset/image/hidden), select or textarea
+with no <label> of its own (ids one that has none; also when drawn after the row), so the browser names it
+and the control's aria-label/labelledby win; the name is the title alone, not the subtitle. A click on the row outside
+`trailing` and other controls presses its switch, checkbox or radio (the title's <label> does so natively); a text field
+or select is only focused by a click on the title; a PopUpButton or plain Button is never labelled or pressed by the row.
+Other controls name themselves (a <div role=switch> needs aria-label: no <label> names it). `trailing` in an opening row is
 inside its button: badges and words only. `leading` (24–40px) is aria-hidden. `selected`: aria-current="true" and the
 accent's 18% tint. Hairlines (--desk-rule) are on .desk-list-main, from the words to the card's end. ListFact: a muted
 .desk-list-fact-label over .desk-list-fact-value (user-select: text), nothing focusable. Keys: one tab stop per List

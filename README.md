@@ -1144,7 +1144,11 @@ its picture. A row that opens something takes `onOpen` (a button) or `href` (a l
 router, and the link isn't followed, while a click with a modifier or the middle button is the browser's): the whole
 row is the target, a chevron at its end (pointing left in right to left), and `detail` puts the value it opens in muted
 words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
-not a button, the control is, and a control with no name of its own is named by the row's title. In a row that opens
+not a button, the control is. Its title is the `<label>` of a switch, a checkbox, a field or a select there with no label of
+its own (a Toggle or a Checkbox without `label`; the control's own `aria-label` comes first), and a press on the row's
+words or picture presses its switch or checkbox, as a phone's settings row does; a pop-up or a plain button is left to
+its own press. Any other control names itself: a button by its words or `aria-label`, a control of your own that isn't a
+button or an input by `aria-label`. In a row that opens
 something, `trailing` is part of its button, so only a badge or words go there. `selected` marks the row whose page is
 showing beside the list (`aria-current`), and `disabled` dims a row and takes it out of reach. A **ListFact** is a
 quiet `label` over its `value`, whose words can be selected and copied; nothing in it is pressed.

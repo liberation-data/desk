@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react'
 import { drawsSomething } from './appearance.js'
 
 /*
@@ -38,9 +38,12 @@ export interface ListRowProps {
   /** An icon or an avatar before the words, 24 to 40px. Seen, not read: the title names the row. */
   readonly leading?: ReactNode
   /**
-   * After the words: a control (a Toggle, a PopUpButton) in a row that opens nothing, or a badge. A control with no name
-   * of its own is named by the row's title. In a row that opens something it is part of the row's button, so nothing
-   * in it may be pressed.
+   * After the words: a control (a Toggle, a PopUpButton) in a row that opens nothing, or a badge. The row's title is the
+   * <label> of a switch, a checkbox, a radio, a field or a select here that has no <label> of its own (a Toggle or a
+   * Checkbox with no `label`), and a press on the row's words presses its switch or checkbox. The control's own
+   * aria-label or aria-labelledby comes first. Any other control names itself: a button by its words or aria-label, and
+   * one that isn't a button or an input (an app's `<div role="switch">`) by aria-label. In a row that opens something it
+   * is part of the row's button, so nothing in it may be pressed.
    */
   readonly trailing?: ReactNode
   /** Muted words at the row's end, before the chevron: the value the row opens ("English", "Signed in"). */
@@ -188,55 +191,73 @@ export function List({ caption, footer, inset = true, label, children, className
   )
 }
 
-/** The words of a row: its title over its subtitle, each taking its own direction. */
-const words = (title: ReactNode, subtitle: ReactNode, titleId?: string) => (
-  <span className="desk-list-text">
-    <span id={titleId} className="desk-list-title" dir={typeof title === 'string' ? 'auto' : undefined}>{title}</span>
-    {drawsSomething(subtitle) && <span className="desk-list-subtitle" dir={typeof subtitle === 'string' ? 'auto' : undefined}>{subtitle}</span>}
-  </span>
-)
+/** The words of a row: its title over its subtitle, each taking its own direction. In a row that holds a control the title is a <label>. */
+const words = (title: ReactNode, subtitle: ReactNode, label?: Ref<HTMLLabelElement>) => {
+  const dir = typeof title === 'string' ? 'auto' : undefined
+  return (
+    <span className="desk-list-text">
+      {label ? <label ref={label} className="desk-list-title" dir={dir}>{title}</label> : <span className="desk-list-title" dir={dir}>{title}</span>}
+      {drawsSomething(subtitle) && <span className="desk-list-subtitle" dir={typeof subtitle === 'string' ? 'auto' : undefined}>{subtitle}</span>}
+    </span>
+  )
+}
 
-/**
- * Whether a control has a name without the row's: ARIA's (`ours` is the row's own), a <label>, a title, or what it holds.
- * A field's or a pop-up's options aren't its name.
+/*
+ * What the row's title labels: the first control in the trailing slot, when it is one that a <label> can name and that
+ * wants the row's words for it, a switch or a checkbox (Toggle, Checkbox), a radio, a field or a select. Not a button of any other kind,
+ * which its own words name and a label would press; nor a control that isn't a button or an input (a radio group, an
+ * app's <div role="switch">), which no <label> names.
  */
-const hasName = (control: HTMLElement, ours: boolean) =>
-  control.hasAttribute('aria-label') || (control.hasAttribute('aria-labelledby') && !ours) ||
-  ((control as HTMLInputElement).labels?.length ?? 0) > 0 || !!control.title ||
-  control.matches('input:is([type="button"], [type="submit"], [type="reset"])') ||
-  (!control.matches('select, textarea') &&
-    (!!control.textContent?.trim() || !!control.querySelector('img[alt]:not([alt=""]), [aria-label]')))
+const LABELLED =
+  'button:is([role="switch"], [role="checkbox"]), input:not([type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea'
+/** What a press anywhere on the row passes on to: a switch or a checkbox, as a settings row's words do on a phone. */
+const TOGGLED = 'button:is([role="switch"], [role="checkbox"]), input:is([type="checkbox"], [type="radio"])'
 
 /** A row of a List: one that opens something (a button or a link, with a chevron), or one that holds a control. */
 export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, href, selected, disabled, className }: ListRowProps) {
-  const titleId = useId()
+  const controlId = useId()
   const end = useRef<HTMLSpanElement>(null)
+  const label = useRef<HTMLLabelElement>(null)
   const opens = onOpen !== undefined || href !== undefined
 
-  // A control with no name of its own is named by the row's title, as the words beside a switch name it: at each drawing,
-  // and when the control draws itself later.
+  /*
+   * The row's title is its control's <label>, so the browser names the control as it names any: its own aria-label or
+   * aria-labelledby comes first, and nothing here guesses what the control already has. Not a control with a <label> of
+   * its own (a TextField's), which two would name twice over. At each drawing, and when the control draws itself later.
+   */
   useLayoutEffect(() => {
     const slot = end.current
-    if (opens || !slot) return
-    const name = () => {
-      const control = slot.querySelector<HTMLElement>('button, input:not([type="hidden"]), select, textarea, [tabindex]')
-      if (!control) return
-      const ours = control.getAttribute('aria-labelledby') === titleId
-      const named = hasName(control, ours)
-      if (!named && !ours) control.setAttribute('aria-labelledby', titleId)
-      else if (named && ours) control.removeAttribute('aria-labelledby')
+    const title = label.current
+    if (!slot || !title) return
+    const tie = () => {
+      const control = slot.querySelector<HTMLInputElement>('button, a[href], input:not([type="hidden"]), select, textarea, [tabindex]')
+      if (!control?.matches(LABELLED) || [...(control.labels ?? [])].some(other => other !== title)) return title.removeAttribute('for')
+      if (!control.id) control.id = controlId
+      if (title.htmlFor !== control.id) title.htmlFor = control.id
     }
-    name()
-    const watch = new MutationObserver(name)
+    tie()
+    const watch = new MutationObserver(tie)
     watch.observe(slot, { childList: true, subtree: true })
     return () => watch.disconnect()
   })
+
+  // A press on the row's words, its picture or its padding is its switch's or checkbox's, as the title's <label> passes
+  // it on: never one on the control, on something else pressed, or on the title, which the browser passes on already.
+  const press = (event: MouseEvent<HTMLDivElement>) => {
+    const title = label.current
+    const control = title?.control
+    const from = event.target as Element
+    if (!title || !control?.matches(TOGGLED) || event.defaultPrevented || title.contains(from)) return
+    const own = from.closest('.desk-list-trailing, a, button, input, select, textarea, label, [tabindex]')
+    if (own && event.currentTarget.contains(own)) return
+    control.click()
+  }
 
   const parts = (
     <>
       {drawsSomething(leading) && <span className="desk-list-leading" aria-hidden="true">{leading}</span>}
       <span className="desk-list-main">
-        {words(title, subtitle, opens ? undefined : titleId)}
+        {words(title, subtitle, opens || !drawsSomething(trailing) ? undefined : label)}
         {drawsSomething(detail) && <span className="desk-list-detail">{detail}</span>}
         {drawsSomething(trailing) && <span ref={end} className="desk-list-trailing">{trailing}</span>}
         {opens && <span className="desk-list-chevron" aria-hidden="true" />}
@@ -266,7 +287,7 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
           {parts}
         </button>
       ) : (
-        <div {...marks}>{parts}</div>
+        <div {...marks} onClick={press}>{parts}</div>
       )}
     </li>
   )

@@ -772,6 +772,7 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
   is **inset-grouped lists** (`List`): rounded cards on the recess, rows 44px at the least and split by hairlines, a quiet
   caption above a card and a note below it when the rows need one. A row that opens something is one button or link with
   a chevron at its end, a row that holds a control (a toggle) opens nothing, and a fact is a quiet label over its words.
+  A row's title names its switch or checkbox, and a press on its words presses it, as on a phone's settings screen.
   Keys as for any list (§9): one Tab stop, the arrows between what is only pressed (the rows that open something, and
   a plain button, a link, a switch or a checkbox in a row); any other control (a text field, a slider, a pop-up button,
   a disclosure, a segmented control, a control of the app's own) keeps its keys, and a Tab stop of its own.

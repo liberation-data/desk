@@ -124,8 +124,65 @@ describe('a ListRow', () => {
     ['a value', <input type="button" value="Reset" />, 'button', 'Reset'],
   ])('leaves a control named by %s named so', (_, trailing, role, name) => {
     render(<List label="Ride"><ListRow title="Bikes" trailing={trailing} /></List>)
-    expect(screen.getByRole(role).hasAttribute('aria-labelledby')).toBe(false)
     expect(screen.getByRole(role, { name })).toBeTruthy()
+  })
+
+  it.each([
+    ['its own aria-labelledby', <><span id="own">Play sounds</span><Toggle checked onChange={() => {}} /></>, 'switch', 'Play sounds'],
+    ['a TextField’s label, not doubled', <TextField label="Name" labelHidden value="Alex" onChange={() => {}} />, 'textbox', 'Name'],
+    ['a Toggle’s own label, not doubled', <Toggle checked onChange={() => {}} label="Play sounds" />, 'switch', 'Play sounds'],
+    ['a pop-up button’s label and value', <PopUpButton label="Units" labelHidden value="km" onChange={() => {}} options={[{ value: 'km', label: 'km' }]} />, 'button', 'Units km'],
+    ['its words, a button’s that isn’t a switch', <Button>Sign out</Button>, 'button', 'Sign out'],
+  ])('leaves a control named by %s', (what, trailing, role, name) => {
+    render(<List label="Ride"><ListRow title="Sounds" trailing={trailing} /></List>)
+    if (what.includes('aria-labelledby')) act(() => screen.getByRole(role).setAttribute('aria-labelledby', 'own'))
+    expect(screen.getByRole(role, { name })).toBeTruthy()
+  })
+
+  it('names a Checkbox, and a checkbox of the app’s own with no id, by the row’s title alone, not its subtitle', () => {
+    render(
+      <List label="Ride">
+        <ListRow title="Share rides" subtitle="With your club" trailing={<Checkbox checked onChange={() => {}} />} />
+        <ListRow title="Autopause" trailing={<input type="checkbox" />} />
+      </List>,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Share rides' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Autopause' })).toBeTruthy()
+  })
+
+  it('passes a press on the row’s words, its subtitle or its padding to its switch or checkbox, once; a press on the control is the control’s', async () => {
+    const user = userEvent.setup()
+    render(
+      <List label="Ride">
+        <ListRow title="Wi-Fi" subtitle="Home" leading={<svg data-testid="icon" />} trailing={<Wifi />} />
+        <ListRow title="Autopause" trailing={<input type="checkbox" />} />
+      </List>,
+    )
+    const wifi = screen.getByRole('switch', { name: 'Wi-Fi' })
+    for (const [where, on] of [[screen.getByText('Wi-Fi'), 'false'], [screen.getByText('Home'), 'true'], [screen.getByTestId('icon'), 'false'], [wifi, 'true'], [wifi.closest('.desk-list-row')!, 'false']] as const) {
+      await user.click(where)
+      expect(wifi.getAttribute('aria-checked'), where.className || where.tagName).toBe(on)
+    }
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Autopause' })
+    await user.click(screen.getByText('Autopause'))
+    expect(box.checked).toBe(true)
+  })
+
+  it('leaves a press on the words of a row whose control isn’t a switch or checkbox alone: a pop-up doesn’t open, a button isn’t pressed', async () => {
+    const user = userEvent.setup()
+    const signOut = vi.fn()
+    render(
+      <List label="Ride">
+        <ListRow title="Units" trailing={<PopUpButton label="Units" labelHidden value="km" onChange={() => {}} options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} />} />
+        <ListRow title="Account" subtitle="alex@example.com" trailing={<Button onClick={signOut}>Sign out</Button>} />
+      </List>,
+    )
+    await user.click(screen.getAllByText('Units').find(el => el.closest('.desk-list-text'))!)
+    expect(screen.getByRole('button', { name: /^Units/ }).getAttribute('aria-expanded')).not.toBe('true')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.click(screen.getByText('Account'))
+    await user.click(screen.getByText('alex@example.com'))
+    expect(signOut).not.toHaveBeenCalled()
   })
 
   it('names a select by the row’s title: its options are not its name', () => {
