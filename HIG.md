@@ -725,9 +725,10 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
 - A sidebar section may **fold under its heading** (`SidebarSection` `collapsible`) when the sidebar is long enough to
   scroll and holds sections a person may not need open, such as one per account. In a short sidebar only such a
   section folds; its main places stay in sight.
-  - The heading is the control: a click, Space or Return folds it, and Left and Right fold and unfold. Its chevron
-    shows on hover and focus in the Mac look, as a Mac's does, and always in the other looks and under touch. Each
-    folding heading is a Tab stop of its own, as a disclosure is.
+  - The heading is the control: a click, Space or Return folds it, and the arrows follow the line, as a tree's do:
+    the one towards its start folds and the one towards its end unfolds, Left and Right, swapped in right to left. Its
+    chevron shows on hover and focus in the Mac look, as a Mac's does, and always in the other looks and under touch.
+    Each folding heading is a Tab stop of its own, as a disclosure is.
   - A folded heading may carry a short **summary** of what is folded away: a count or a state, never a control. A
     count is said in words too: "3 unread".
   - Folding never moves the choice. A folded section over the chosen place marks its heading as holding it, in the

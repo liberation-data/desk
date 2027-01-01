@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, R
 import { TEXT_SCALE_TOKEN } from '../core/scheme.js'
 import { THEME_CHANGE } from '../core/themeChange.js'
 import { recalled, remember as keep, useStorageScope } from './context.js'
+import { readsRightToLeft } from './direction.js'
 import { observeSize } from './place.js'
 
 /*
@@ -246,7 +247,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
    * own layout, so it follows a `dir` changed since it drew; one above the other is never mirrored.
    */
   const forward = () =>
-    (at === 'start') !== (!vertical && root.current?.ownerDocument.defaultView?.getComputedStyle(root.current).direction === 'rtl')
+    (at === 'start') !== (!vertical && readsRightToLeft(root.current))
 
   /*
    * While dragging, only the variable on this element changes, so the panels follow the pointer
