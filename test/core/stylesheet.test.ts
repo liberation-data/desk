@@ -595,15 +595,31 @@ describe('an open menu of the menu bar', () => {
     expect(physical).toEqual([])
     const set = (selector: string, property: string) => placing.find(rule => rule.selectors.includes(selector))?.decls.get(property)
     // From its title's start; a status menu, at the line's far end, from its title's end.
-    expect(set('.desk-menu', 'inset-inline-start')).toBe('0')
+    expect(set('.desk-menubar .desk-menu', 'inset-inline-start')).toBe('0')
     expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-start')).toBe('auto')
     expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
   })
 
-  it('leaves a context menu to its own left and top, at the pointer, right to left as well (desk#605)', () => {
-    // A `.desk-menu` too: held at the line's start, it would have both edges right to left, and hang at the window's right.
-    const context = Object.assign(document.createElement('div'), { className: 'desk-menu desk-context-menu' })
-    expect(winner(RULES, context, 'inset-inline-start')?.decls.get('inset-inline-start')).toBe('auto')
+  it('is held at the line\'s start only in a menu bar, so a `.desk-menu` elsewhere keeps its own left and top (desk#605)', () => {
+    // A context menu is a `.desk-menu` too, in the body, at the pointer by its inline left: held at the line's start as
+    // well, it would have both edges right to left, and hang at the window's right. So would any new `.desk-menu` so placed.
+    const menu = (...path: string[]) => {
+      const outer = path.reduce<HTMLElement>((parent, className) => parent.appendChild(Object.assign(document.createElement('div'), { className })), document.body)
+      return outer.appendChild(Object.assign(document.createElement('div'), { className: 'desk-menu' }))
+    }
+    const placed = (element: Element) =>
+      ['inset-inline-start', 'inset-inline-end', 'inset', 'left', 'right'].filter(side => winner(RULES, element, side) !== undefined)
+    try {
+      const context = menu()
+      context.classList.add('desk-context-menu')
+      expect(placed(context)).toEqual([])
+      // In a bar, and in a framed bar, whose menus are drawn in its `.desk-menubar-menus`.
+      for (const bar of [menu('desk-menubar', 'desk-menubar-slot'), menu('desk-menubar', 'desk-menubar-menus', 'desk-menubar-slot')]) {
+        expect(winner(RULES, bar, 'inset-inline-start')?.decls.get('inset-inline-start')).toBe('0')
+      }
+    } finally {
+      document.body.replaceChildren()
+    }
   })
 })
 
