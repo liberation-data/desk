@@ -90,9 +90,6 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   - A host passes the apps it hosts the person's text size, never the sizes worked out from it: each app
     works out its own from the text size and its own ramp, so a phone app's touch ramp holds inside any host,
     and a host's own ramp never reaches the apps it hosts.
-  - Motion is the host's: a host passes its duration tokens (`--desk-duration-*`) to the apps it hosts, so
-    they move in step with the shell. These are base tokens, not sizes worked out from another, so passing
-    them keeps the rule above.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
@@ -190,6 +187,9 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   at most for a window. They are tokens: `--desk-duration-feedback` (120ms), `--desk-duration-appear` (200ms) and
   `--desk-duration-screen` (300ms); an app's own motion reads them, so it moves as Desk does. One easing curve:
   `--desk-ease`.
+- Motion is the host's: a host passes its duration tokens (`--desk-duration-*`) to the apps it hosts, so
+  they move in step with the shell. They are set, not worked out from another token as the type ramp's
+  steps are (Typography), so they cross.
 - When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
   120 ms or less. The one exception is a wait's indicator (`Spinner`): it may keep a slow opacity pulse that moves
   nothing, because a ring that simply stops looks like a view that has stopped. Nothing else loops under reduced motion.
