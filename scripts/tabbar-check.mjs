@@ -140,6 +140,9 @@ const scoped = [
   { name: 'a window on an open fold, with another', width: 841, height: 701, insets: NONE, expect: 'rail' },
   { name: 'a window on an open fold, with another, layout=bar', width: 841, height: 701, insets: NONE, query: 'layout=bar', expect: 'bar' },
   { name: 'a window on a phone, with another, the bar in a hidden view', width: 393, height: 852, insets: PHONE, query: 'hide=1', expect: 'none' },
+  // The toasts at the line's end, clear of a notch on that side only (desk#655): the right, then the left in right to left.
+  { name: 'a window on a phone on its side, with another, the notch on the right', width: 852, height: 393, insets: { top: 0, bottom: 21, left: 0, right: 59 }, expect: 'rail' },
+  { name: 'a window on a phone on its side, with another, the notch on the left, right to left', width: 852, height: 393, insets: { top: 0, bottom: 21, left: 59, right: 0 }, query: 'dir=rtl', expect: 'rail' },
 ]
 for (const run of scoped) {
   await page.setViewport({ width: run.width, height: run.height })
@@ -168,6 +171,11 @@ for (const run of scoped) {
     if (!kept) found.push(`the stage's scroll-padding is ${under}px at the end, ${beside}px at the start`)
     const toast = document.querySelector('.desk-toasts').getBoundingClientRect()
     const rest = innerHeight - Math.max(0, insets.bottom) - 16
+    // At the line's end (desk#655): the right, or the left in right to left, 16px in from the safe area on that side.
+    const rtl = getComputedStyle(document.documentElement).direction === 'rtl'
+    const off = rtl ? toast.left : innerWidth - toast.right
+    const due = 16 + (rtl ? insets.left : insets.right)
+    if (Math.abs(off - due) > 0.5) found.push(`toasts ${off}px from the ${rtl ? 'left' : 'right'}, not ${due}`)
     if (expect === 'none') {
       for (const name of ['--desk-tab-bar-room', '--desk-tab-bar-room-start']) if (length(name, own) !== 0) found.push(`${name} is ${length(name, own)}px in its window with no bar drawn`)
       if (Math.abs(toast.bottom - rest) > 0.5) found.push(`toast's foot at ${toast.bottom}, not ${rest}, with no bar drawn`)
