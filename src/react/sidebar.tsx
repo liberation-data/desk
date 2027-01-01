@@ -36,7 +36,8 @@ export interface SidebarSection {
   readonly items: readonly SidebarItem[]
   /**
    * The section folds away under its heading, which becomes a disclosure button: a click, Space or Return toggles it,
-   * and with the heading focused Left folds and Right unfolds. Needs a `label`. Default false.
+   * and with the heading focused Left folds and Right unfolds, swapped where the heading reads right to left. Needs a
+   * `label`. Default false.
    */
   readonly collapsible?: boolean
   /** Folded, when the app holds the state; with it, the section folds only when told, and asks by `onCollapsedChange`. */
@@ -174,8 +175,7 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                         event.preventDefault()
                         // Towards the line's start folds, as a tree's keys do: Right in right to left, read at the heading.
-                        const fold = readsRightToLeft(event.currentTarget) ? 'ArrowRight' : 'ArrowLeft'
-                        setFolded(section, event.key === fold)
+                        setFolded(section, (event.key === 'ArrowLeft') !== readsRightToLeft(event.currentTarget))
                       }}
                     >
                       <span className="desk-sidebar-fold-label" dir="auto">{breakingAddresses(section.label)}</span>
