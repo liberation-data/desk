@@ -59,9 +59,18 @@ function px(value: string, at: Element = document.documentElement): number {
 /** The value of `name` the cascade gives `element`, outside any at-rule, as written. */
 const value = (element: Element, name: string) => winner(plain, element, name)?.decls.get(name)
 
-/** The side of `property` (padding, margin) the cascade gives `element`, from its longhand or its shorthand. */
+/** Each physical side's logical name and axis, left to right and top to bottom, as jsdom's page is. */
+const LOGICAL: Record<Side, [axis: 'block' | 'inline', edge: 'start' | 'end']> = {
+  top: ['block', 'start'], right: ['inline', 'end'], bottom: ['block', 'end'], left: ['inline', 'start'],
+}
+
+/**
+ * The side of `property` (padding, margin) the cascade gives `element`, from its longhand or its shorthand, physical or
+ * logical (`padding-block-end`, `padding-block`), read left to right.
+ */
 function side(element: Element, property: string, at: Side): number {
-  const names = [property, `${property}-${at}`]
+  const [axis, edge] = LOGICAL[at]
+  const names = [property, `${property}-${at}`, `${property}-${axis}`, `${property}-${axis}-${edge}`]
   const set = plain.flatMap(rule =>
     [...rule.decls.keys()].flatMap((name, index) =>
       names.includes(name)
@@ -71,7 +80,7 @@ function side(element: Element, property: string, at: Side): number {
   )
   const won = set.reduce<(typeof set)[number] | undefined>((best, next) => (!best || beats(next, best) ? next : best), undefined)
   if (!won) return 0
-  if (won.name !== property) return px(won.value, element)
+  if (won.name !== property && won.name !== `${property}-${axis}`) return px(won.value, element)
   // Top-level spaces split a shorthand; those inside calc() do not.
   const parts: string[] = []
   let depth = 0
@@ -84,6 +93,10 @@ function side(element: Element, property: string, at: Side): number {
     } else part += ch
   }
   if (part) parts.push(part)
+  if (won.name !== property) {
+    const [start, end = start] = parts
+    return px((edge === 'start' ? start : end)!, element)
+  }
   const [top, right = top, bottom = top, left = right] = parts
   return px({ top, right, bottom, left }[at]!, element)
 }
@@ -265,6 +278,43 @@ describe('the safe area (#608)', () => {
       window('inbox').append(desk)
       expect(value(stage, 'background')).toBe('var(--desk-surface)')
       desk.remove()
+    })
+
+    describe('a bottom sheet (desk#612)', () => {
+      it('over a bare window stands on the window\'s foot, which is the safe rect: above the home bar, not padded by it again', () => {
+        phone(PORTRAIT)
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true}
+              renderWindow={() => <Sheet open placement="bottom" onDismiss={() => {}} title="Send?" />} />
+          </DeskProvider>,
+        )
+        const scrim = document.querySelector('[data-desk-window="inbox"] > .desk-sheet-scrim')!
+        const sheet = scrim.querySelector('.desk-sheet')!
+        expect(sides(scrim, 'padding')).toEqual({ top: 16, right: 0, bottom: 0, left: 0 })
+        expect(sides(sheet, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
+        // The stage keeps the window off the home bar, and dims its band with the scrim, as under any sheet.
+        expect(sides(document.querySelector('.desk-stage')!, 'padding').bottom).toBe(50 + 34)
+      })
+
+      it('with no window, the desk\'s, runs its surface to the foot of the page and keeps what it holds above the home bar', () => {
+        phone(PORTRAIT)
+        render(<DeskProvider desk={createDesk()}><Sheet open placement="bottom" onDismiss={() => {}} title="Send?" /></DeskProvider>)
+        const scrim = document.querySelector('.desk-sheet-scrim[data-level="desk"]')!
+        const sheet = scrim.querySelector('.desk-sheet')!
+        // Clear of the notch at the top, should it be tall; none kept at its sides or foot.
+        expect(sides(scrim, 'padding')).toEqual({ top: 16 + 47, right: 0, bottom: 0, left: 0 })
+        expect(sides(sheet, 'padding')).toEqual({ top: 16, right: 16, bottom: 16 + 34, left: 16 })
+        cleanup()
+        // With no safe area, as on a desktop, only its own padding.
+        phone({ top: 0, right: 0, bottom: 0, left: 0 })
+        render(<DeskProvider desk={createDesk()}><Sheet open placement="bottom" onDismiss={() => {}} title="Send?" /></DeskProvider>)
+        const still = document.querySelector('.desk-sheet-scrim[data-level="desk"]')!
+        expect(sides(still, 'padding')).toEqual({ top: 16, right: 0, bottom: 0, left: 0 })
+        expect(sides(still.querySelector('.desk-sheet')!, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
+      })
     })
 
     describe('beside an overlay dock', () => {
