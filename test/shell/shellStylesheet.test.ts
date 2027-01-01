@@ -351,6 +351,21 @@ describe('the overview’s tiles', () => {
     expect(Number(/^calc\(100% \+ (\d+)px\)$/.exec(title.decls.get('top') ?? '')?.[1])).toBeGreaterThan(reach)
   })
 
+  /*
+   * desk#573: the zoom writes --desk-overview-depth on each tile every frame, and the shadow, as big as the tile and
+   * under its picture, fades in by it. Drawn into the tile's own layer, that fade redrew the whole tile every frame;
+   * and an SVG blur, as the mask, is redrawn at the tile's size each time, about a second's work for a software
+   * renderer. On a layer of its own, with a bitmap mask, the tile is drawn once and the frames only move it.
+   */
+  it('fade each shadow in on a layer of its own, masked by a picture and not an SVG filter, so a zoom frame never redraws the tile', () => {
+    const shadow = find(['.desk-overview-shadow'])[0]!.decls
+    expect(shadow.get('opacity')).toBe('var(--desk-overview-depth, 0)')
+    expect(shadow.get('will-change')).toBe('opacity')
+    const mask = shadow.get('-webkit-mask-box-image') ?? ''
+    expect(mask).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/]+=*"\) /)
+    expect(CSS).not.toMatch(/feGaussianBlur/)
+  })
+
   it('keep a title to its box, which the overview sets to the part of the tile in view', () => {
     const title = find(['.desk-overview-title'])[0]!
     expect(title.decls.get('overflow')).toBe('hidden')
