@@ -148,6 +148,24 @@ describe('TabBar', () => {
       expect(screen.getByRole('button', { name: 'Réception', description: '250 non lus' })).toBeTruthy()
     })
 
+    it('gives a whole number for a count that has a fraction, to countLabel and alone', () => {
+      const countLabel = vi.fn((count: number) => `${count} unread`)
+      render(
+        <TabBar
+          label="Mail"
+          value="a"
+          onChange={() => {}}
+          items={[
+            { id: 'a', label: 'Inbox', icon, count: 2.7, countLabel },
+            { id: 'b', label: 'Junk', icon, count: 4.2 },
+          ]}
+        />,
+      )
+      expect(countLabel).toHaveBeenCalledWith(2)
+      expect(screen.getByRole('button', { name: 'Inbox', description: '2 unread' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Junk', description: '4' }).querySelector('.desk-tab-bar-badge')?.textContent).toBe('4')
+    })
+
     it('asks for no words where nothing is counted', () => {
       const countLabel = vi.fn((count: number) => `${count} unread`)
       render(<TabBar label="Mail" value="a" onChange={() => {}} items={[{ id: 'a', label: 'Inbox', icon, count: 0, countLabel }]} />)

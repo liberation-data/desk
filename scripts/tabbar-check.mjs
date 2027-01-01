@@ -160,6 +160,12 @@ for (const run of scoped) {
     const other = document.querySelector('#other .desk-body')
     for (const [where, el] of [['the other window', other], ['the page', document.body]])
       for (const name of ['--desk-tab-bar-room', '--desk-tab-bar-room-start']) if (length(name, el) !== 0) found.push(`${name} is ${length(name, el)}px in ${where}`)
+    // The stage holds the windows and scrolls them on a narrow screen: its own scroll-padding, as the token isn't its.
+    const stage = getComputedStyle(document.querySelector('.desk-stage'))
+    const under = parseFloat(stage.scrollPaddingBlockEnd) || 0
+    const beside = parseFloat(stage.scrollPaddingInlineStart) || 0
+    const kept = expect === 'bar' ? under > 0 && beside === 0 : expect === 'rail' ? under === 0 && beside > 0 : under === 0 && beside === 0
+    if (!kept) found.push(`the stage's scroll-padding is ${under}px at the end, ${beside}px at the start`)
     const toast = document.querySelector('.desk-toasts').getBoundingClientRect()
     const rest = innerHeight - Math.max(0, insets.bottom) - 16
     if (expect === 'none') {
