@@ -397,3 +397,45 @@ describe('the overview’s titles', () => {
     expect(row[4]!.scale).toBeCloseTo(OVERVIEW_SCALE)
   })
 })
+
+// In a page that reads right to left the row mirrors (desk#606), as the switcher above it does: the first workspace at the right.
+describe('the row in right to left', () => {
+  it('mirrors every tile along the row, the first workspace at the right, and nothing else', () => {
+    const W = 1000
+    for (const count of [2, 3, 6]) {
+      for (const pose of [overview(0), overview(1), desktop(1), poseAt(planZoom(overview(0), { ...desktop(1), fog: 1 }, false, count), 120)]) {
+        const ltr = overviewTiles(count, pose, W)
+        const rtl = overviewTiles(count, pose, W, true)
+        rtl.forEach((place, i) => {
+          const where = `${count} tiles, tile ${i}`
+          expect(place.x, where).toBe(-ltr[i]!.x || 0)
+          expect([place.z, place.scale, place.opacity, place.layer], where).toEqual([ltr[i]!.z, ltr[i]!.scale, ltr[i]!.opacity, ltr[i]!.layer])
+        })
+      }
+      // Whole in the overview, the first workspace is the rightmost tile and the last the leftmost.
+      const row = overviewTiles(count, overview(0), W, true).map(p => p.x)
+      expect(row[0], `${count} tiles`).toBe(Math.max(...row))
+      expect(row.at(-1), `${count} tiles`).toBe(Math.min(...row))
+    }
+  })
+
+  it('mirrors each title with its tile, so it still keeps to the part that shows', () => {
+    // A long row, whose end tiles run off the edges: their titles are the ones kept in.
+    const ltr = overviewTiles(6, overview(0), 1000)
+    const rtl = overviewTiles(6, overview(0), 1000, true)
+    expect(ltr.some(p => p.title === null)).toBe(true)
+    expect(ltr.some(p => p.title && Math.abs(p.title.left - p.title.right) > 1)).toBe(true)
+    rtl.forEach((place, i) => {
+      const t = ltr[i]!.title
+      if (!t) return expect(place.title).toBeNull()
+      expect(place.title!.left).toBeCloseTo(t.right)
+      expect(place.title!.right).toBeCloseTo(t.left)
+      expect(place.title!.scale).toBeCloseTo(t.scale)
+    })
+  })
+
+  it('leaves left to right as it was, with the direction given or not', () => {
+    expect(overviewTiles(3, overview(0), 1000, false)).toEqual(overviewTiles(3, overview(0), 1000))
+    expect(overviewTiles(3, overview(0), 1000)[0]!.x).toBeLessThan(0)
+  })
+})

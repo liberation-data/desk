@@ -286,15 +286,22 @@
   outline: none;
 }
 
+/* Hung from its title's start, the side the line reads from: mirrored where the page reads right to left (desk#605). In a
+   bar only: a `.desk-menu` elsewhere, a context menu say, is placed by its own left and top, and held at the line's start too
+   it would have both edges right to left, and stretch or hang at the window's right. */
+.desk-menubar .desk-menu {
+  inset-inline-start: 0;
+}
+
+/* From its title's end: a status menu sits at the line's far end, so it opens back along the line and stays on screen. */
 .desk-menubar-slot[data-align="end"] .desk-menu {
-  left: auto;
-  right: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 .desk-menu {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
   box-sizing: border-box;
   min-width: 220px;
   max-width: min(360px, calc(100vw - 24px));
@@ -326,9 +333,9 @@
   align-items: baseline;
   gap: 6px;
   min-height: 24px;
-  padding: 2px 10px 2px 4px;
-  /* Less the menu's own padding, at its least (looks.css). */
-  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
+  /* From the line's start, so mirrored right to left (desk#605); its end less the menu's own padding, at its least (looks.css). */
+  padding: 2px 0;
+  padding-inline: 4px calc(var(--desk-scroll-room) - 4px);
   border-radius: 5px;
   cursor: default;
 }
@@ -382,7 +389,7 @@
 }
 
 .desk-menu-shortcut {
-  margin-left: 18px;
+  margin-inline-start: 18px;
   font-family: var(--desk-font);
   letter-spacing: .04em;
 }
@@ -422,8 +429,9 @@
 }
 
 .desk-menu-header {
-  padding: 5px 10px 2px 24px;
-  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
+  /* In line with the labels, past a row's mark. */
+  padding: 5px 0 2px;
+  padding-inline: 24px calc(var(--desk-scroll-room) - 4px);
   font-size: var(--desk-text-caption);
   font-weight: 600;
   color: var(--desk-muted);

@@ -47,6 +47,8 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  */
 
 const params = new URLSearchParams(location.search)
+// `?dir=rtl`: the page reads right to left, as a host's in Arabic or Hebrew does.
+if (params.get('dir') === 'rtl') document.documentElement.dir = 'rtl'
 const draws = params.get('draws') === '1'
 const deskApps = params.get('app') === 'desk'
 if (deskApps) void import('../../../src/css/windows.css')
@@ -229,6 +231,8 @@ function Host() {
       current: () => order(at.current),
       width: () => widthOf.current,
       reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+      // The page's direction, as a host reads its shell page's: right to left, the next workspace is on the left.
+      rightToLeft: () => getComputedStyle(document.documentElement).direction === 'rtl',
       clock: pageClock(),
       frame: setFrame,
       arrive: index => {

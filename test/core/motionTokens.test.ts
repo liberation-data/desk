@@ -87,6 +87,7 @@ const INLINE: Record<string, string> = {
   'windows button.desk-widget reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
   'controls .desk-tab reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
   'controls .desk-list-row reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
+  'overlays .desk-sheet[data-placement="bottom"] reduced animation-duration': 'min(feedback, 120ms): a bottom sheet’s fade in place of its rise under reduced motion, held at the HIG’s cap whatever an app sets the token to (desk#612)',
 }
 
 describe('the durations of Desk’s own motion', () => {

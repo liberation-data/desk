@@ -172,6 +172,9 @@
   --desk-badge: #ef4444;
   --desk-badge-ink: #ffffff;
   --desk-widget-width: 200px;
+  /* A sheet's and an alert's width, held to their window's. Read too by the home-bar band under a bottom sheet (windows.css),
+     so set it on the stage or above for the two to agree. */
+  --desk-sheet-width: 440px;
   /* Room the stage leaves at the bottom for something of the app's own. An overlay dock makes its own. */
   --desk-inset-bottom: 0px;
   /* The room a Mac's own window controls take over a bare window (Desktop's `frame`); none anywhere else. */
@@ -184,6 +187,16 @@
   --desk-safe-right: env(safe-area-inset-right, 0px);
   --desk-safe-bottom: env(safe-area-inset-bottom, 0px);
   --desk-safe-left: env(safe-area-inset-left, 0px);
+  /* An open folding phone's hinge, set by the host, as --desk-safe-* are by the browser (desk#613): in px from the
+     viewport's top left, as the Viewport Segments API and Jetpack WindowManager give it. --desk-fold-left and
+     --desk-fold-width for a hinge running top to bottom (the panes side by side), --desk-fold-top and
+     --desk-fold-height for one across (one above the other); 0px wide where the screen folds with no gap. Unset
+     (initial) while there is no hinge: a desktop, a phone that doesn't fold, or one folded shut. A `<Split fold>`
+     meets it. */
+  --desk-fold-left: initial;
+  --desk-fold-width: initial;
+  --desk-fold-top: initial;
+  --desk-fold-height: initial;
   /* An overview of workspaces: tiles over a radial haze from fog to its far edge, in the theme's own
      colours. The ground with a trace of the accent, moved toward mid grey so it reads as haze rather
      than as the desktop; the far edge darker; the tiles' shadow a tint, not a box-shadow. */
@@ -203,8 +216,15 @@
  * fixed height is multiplied by the text size alone, and these steps were kept small enough that each still holds its
  * line at 150% (test/react/touchType.test.tsx). After `:root`'s, at no specificity either, so an app's own rule for a
  * step still wins.
+ *
+ * The two control heights follow the text here (desk#629): a phone's 44 and 34, times the text size, where the desk's
+ * are 28 and 22 at every size. At body 17 times 150% a 28px button's words filled it edge to edge; at 66 they have a
+ * phone's room round them. Every control drawn at a control height takes it (buttons, fields, pop-up buttons,
+ * segments, token fields, chips, disclosures), and so do a toolbar and a pane's title band, which hold one.
  */
 :where([data-type-ramp="touch"]) {
+  --desk-control-height: calc(44px * var(--desk-text-scale));
+  --desk-control-height-small: calc(34px * var(--desk-text-scale));
   --desk-text-caption: calc(13px * var(--desk-text-scale));
   --desk-text-small: calc(15px * var(--desk-text-scale));
   --desk-text-body: calc(17px * var(--desk-text-scale));

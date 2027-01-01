@@ -145,15 +145,33 @@
  *   refresh (#580): in core, watching a trackpad and a touch screen for a pull (pull.ts), whose run
  *   tracking the swipe now shares; in react, usePull and Pane's `pull`; in css, the gap, its spinner and reduced motion's
  *   (34.2, 106.1 and 19.7 measured, from 32.6, 105.0 and 19.4).
+ * `css` went from 20.7 to 22.0 on 2027-01-01 with the bottom sheet (#612): Sheet's placement="bottom" at its window's
+ *   foot, its top corners, its rise and reduced motion's fade, and a bare window's home-bar band in its surface under it
+ *   (21.0 measured with --desk-sheet-width; 21.0 + 1).
  * `react` went from 107.1 to 107.7 on 2026-12-31 as what its placing and layers do without React moved to files of its
  *   own (follow, layerStack), for `references` to use in a page that has none: the same code, compressed as four files
  *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).
  * `react` went from 107.1 to 108.2 on 2027-01-01 with Left and Right following the line in MenuBar and the Dock (#603):
  *   the bar's keys, an open menu's and roveFocus read through lineKey (107.13 measured; 107.13 + 1, rounded up).
+ * `react` needed no raise on 2027-01-02 for a one-line composer field the control height under the touch ramp (#629):
+ *   its auto-grow counts the padding and border of a border-box field, and fits under the budget #613 set (109.2
+ *   measured with #644, #649 and #613).
+ * `css` went from 20.7 to 21.8 on 2027-01-01 with an open menu placed by the line's start and end (#605), so it is
+ *   mirrored right to left: `inset-inline-start`/`-end` where `left`/`right` were (20.71 measured, from 20.70; 20.71 + 1,
+ *   rounded up).
+ * `react` went from 108.2 to 109.5 and `css` from 20.7 to 22.2 on 2027-01-01 with Split's `fixed`, `gap` and `fold`
+ *   (#613): in react, the edge that doesn't move and the split measuring its own place in the viewport; in css, the
+ *   fixed edge, the gap strip, and the tracks from the fold tokens in both directions and orientations, each falling
+ *   back to the split's own while the host sets none or the hinge is outside the split (108.5 and 21.2 measured; + 1).
+ * `react` and `css` needed no raise on 2027-01-02 for the toasts' words read from live regions that stay (#649): the
+ *   two regions, each toast's message text followed into one, and the visually hidden block that holds them fit under
+ *   the budgets #613 set (109.1 and 21.5 measured with both).
  * `react` went from 108.2 to 111 and `css` from 20.7 to 22.5 on 2027-01-02 with List, ListRow and ListFact (#616), a
  *   phone's inset-grouped list: in react, its rows, the one tab stop kept through rows coming and going, the arrows
  *   between its rows and controls, and a control named by its row; in css, the card, the rows and hairlines, the
  *   chevron, the states and forced colours' (109.96 and 21.48 measured; + 1, rounded up).
+ *   `react` again to 112.7 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
+ *   merges): 111.7 measured, + 1.
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -186,7 +204,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 111, css: 22.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 112.7, css: 22.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
