@@ -496,16 +496,21 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
+/** A toast as held: `shown` counts each show, so one replaced, even with the same words, is read again (desk#649). */
+type ShownToast = Toast & { readonly shown: number }
+
 /** Holds the toasts shown with `useToast` and reads their words out from live regions, so they are heard without taking focus. */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
-  const [toasts, setToasts] = useState<readonly Toast[]>([])
+  const [toasts, setToasts] = useState<readonly ShownToast[]>([])
   const counter = useRef(0)
+  const shows = useRef(0)
 
   const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), [])
   const show = useCallback((toast: ToastInput) => {
     const id = toast.id ?? `toast-${(counter.current += 1)}`
+    const shown = { ...toast, id, shown: (shows.current += 1) }
     // Replaced where it stands: moved to the end, it would jump in the stack and drop the focus held in it.
-    setToasts(list => (list.some(t => t.id === id) ? list.map(t => (t.id === id ? { ...toast, id } : t)) : [...list, { ...toast, id }]))
+    setToasts(list => (list.some(t => t.id === id) ? list.map(t => (t.id === id ? shown : t)) : [...list, shown]))
     return id
   }, [])
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss])
@@ -536,7 +541,7 @@ const TOAST_NEWS_MS = 150
  * to a screen reader, and the words may go unread. They hold only the words, so Undo and Dismiss aren't read with
  * them; the toasts themselves aren't live, and keep their buttons to reach and press.
  */
-function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; readonly onDismiss: (id: string) => void }) {
+function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly ShownToast[]; readonly onDismiss: (id: string) => void }) {
   // In the page only after mounting (nothing on the server, or to hydrate), and taking words a moment later.
   const [mounted, setMounted] = useState(false)
   const [heard, setHeard] = useState(false)
@@ -551,9 +556,10 @@ function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; 
       {heard &&
         toasts
           .filter(toast => (toast.tone === 'bad') === assertive)
-          // Each is read whole as it comes or changes, not only the part of it that changed.
+          // Each is read whole as it comes, not only the part of it that changed; keyed by the show, a toast replaced
+          // comes as a new entry, so a second "Saved" is heard as the first was.
           .map(toast => (
-            <div key={toast.id} aria-atomic="true">
+            <div key={toast.shown} aria-atomic="true">
               {toast.message}
             </div>
           ))}

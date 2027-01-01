@@ -2048,6 +2048,58 @@ describe('Toasts read out (#649)', () => {
       vi.useRealTimers()
     }
   })
+
+  /** The entry holding these words in a live region (what a screen reader is told came). */
+  const entryFor = (words: string) =>
+    [...document.querySelectorAll<HTMLElement>('[aria-live] > [aria-atomic="true"]')].find(e => e.textContent === words)
+
+  it('reads a toast replaced with the same words again: a second "Saved" after a second save is heard', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ id: 'save', message: 'Saved' })
+      const first = entryFor('Saved')
+      expect(first).toBeTruthy()
+      show({ id: 'save', message: 'Saved' })
+      const second = entryFor('Saved')
+      // A new entry, so the region reads it as it comes; the same node with the same words is read by nothing.
+      expect(second).toBeTruthy()
+      expect(second).not.toBe(first)
+      expect(first?.isConnected).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a burst in the order it came, each once, and lets a dismissed toast\'s words go', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'One saved', duration: 0 })
+      show({ message: 'Two saved', duration: 0 })
+      const third = (api as ReturnType<typeof useToast>)
+      let id = ''
+      act(() => { id = third.show({ message: 'Three saved', duration: 0 }) })
+      const polite = document.querySelector('[aria-live="polite"]') as HTMLElement
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved', 'Three saved'])
+      act(() => third.dismiss(id))
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves no timer behind when it goes before its live regions take words', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = render(<ToastProvider><Grab /></ToastProvider>)
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('Layers stacked on a popover', () => {

@@ -1152,8 +1152,11 @@ the app and is for what cannot be undone; Cancel comes before the action, and a 
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. Its words are read out from two live regions that stay in the page from before the first toast, each a
 `role="status"` for good: polite for neutral and ok, assertive for bad, so one that turns bad in place is read at once
-and never changes role. They hold only the words, not Undo or Dismiss; the toast you see isn't live (in a test, find
-it by `.desk-toast`, not by role). An **action sheet** is for one thing that can be done several ways, or a destructive choice that
+and never changes role. They hold only the words, not Undo or Dismiss, and take them 150 ms after the provider mounts
+(a toast shown sooner waits that long; later ones don't); each show is read, a toast replaced with the same words
+too. The toast you see has no role any more, so an app's test that found it by `getByRole('status')` or
+`getByRole('alert')` finds it by `.desk-toast` now, and its words are in the page twice (`getByText` finds both:
+look within the `.desk-toast`). An **action sheet** is for one thing that can be done several ways, or a destructive choice that
 deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
 when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of

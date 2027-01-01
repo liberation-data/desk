@@ -859,7 +859,8 @@ All share one layer stack: Escape dismisses the topmost. Popover, Sheet, Alert a
 but never into a window that has gone behind another: the focus stays with the window in front.
 A toast pauses while the pointer or focus is on it. Its words are read from two live regions that stay in the page,
 each `role="status"` for good: `aria-live="polite"` for neutral and ok, `"assertive"` for bad (a tone change moves the
-words, never the role); only the words, not its buttons. The visible `.desk-toast` has no role.
+words, never the role); only the words, not its buttons, and each show is read, the same words again too. The visible
+`.desk-toast` has no role: find it in a test by that class, and its words within it (they are in the regions too).
 A button that overrides, deletes or grants access is never `intent="default"`: mark it destructive, or make the safe choice the default.
 
 ### Conversation
