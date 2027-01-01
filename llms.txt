@@ -819,7 +819,8 @@ among them included.
 
 Right-to-left: TokenField (tokens, suggestions, typed text), PopUpButton, Sidebar (items, headings),
 Outline and Table string cells take each label's own direction (`dir="auto"`). A Table `render` returning an
-element, and a Sidebar `summary`, mark their own.
+element, and a Sidebar `summary`, mark their own. The caret of a Disclosure and of a folding Sidebar heading points
+left while folded in a right-to-left page (`:dir(rtl)`, so a `dir="rtl"` subtree counts), and down when open either way.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
 sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single
