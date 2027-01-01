@@ -599,6 +599,12 @@ describe('an open menu of the menu bar', () => {
     expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-start')).toBe('auto')
     expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
   })
+
+  it('leaves a context menu to its own left and top, at the pointer, right to left as well (desk#605)', () => {
+    // A `.desk-menu` too: held at the line's start, it would have both edges right to left, and hang at the window's right.
+    const context = Object.assign(document.createElement('div'), { className: 'desk-menu desk-context-menu' })
+    expect(winner(RULES, context, 'inset-inline-start')?.decls.get('inset-inline-start')).toBe('auto')
+  })
 })
 
 describe('an active menu row', () => {

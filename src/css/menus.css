@@ -286,6 +286,12 @@
   outline: none;
 }
 
+/* At the pointer, by its own left and top: held at the line's start as `.desk-menu` is, it would hang at the window's right
+   edge where the page reads right to left. Both classes, to beat `.desk-menu` further down. */
+.desk-menu.desk-context-menu {
+  inset-inline-start: auto;
+}
+
 /* From its title's end: a status menu sits at the line's far end, so it opens back along the line and stays on screen. */
 .desk-menubar-slot[data-align="end"] .desk-menu {
   inset-inline-start: auto;
