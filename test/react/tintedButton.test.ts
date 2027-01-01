@@ -26,6 +26,9 @@ const ACCENTS = [
   '#5b57f5', '#2f7ff0', '#0a84ff', '#007aff', '#34c47a', '#22c55e', '#10b981', '#14b8a6', '#06b6d4', '#84cc16', '#f0b429', '#ffcc00',
   '#ef6b63', '#e11d48', '#8b5cf6', '#ec4899', '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3', '#0000ff', '#3b00ff',
 ]
+/* Near-black, a monochrome brand's: on dark the focus ring itself is under 3:1 for these (tokens.css), so the words and edge
+   lift it. */
+const NEAR_BLACK = ['#000000', '#111111', '#18181b', '#0f172a']
 
 type Tokens = Map<string, string>
 const root = tokens.find(rule => rule.opened.join() === ':root' && rule.at.length === 0)!
@@ -60,6 +63,11 @@ function resolve(text: string, t: Tokens, accent: string, supports = true): Rgb 
     '--desk-surface': () => hex(value(t, '--desk-surface')),
     '--desk-ink': () => hex(value(t, '--desk-ink')),
   }
+  // The ring with its lightness held up off a dark ground: the scope's mark floor and a step.
+  if (text === 'oklch(from var(--desk-focus-ring) max(l, calc(var(--desk-mark-floor) + .08)) c h)') {
+    const [l, c, h] = oklch(ring(t, accent, supports))
+    return fromOklch(Math.max(l, Number(value(t, '--desk-mark-floor')) + 0.08), c, h)
+  }
   const token = /^var\((--[\w-]+)\)$/.exec(text)?.[1]
   if (token) return named[token]?.() ?? (() => { throw new Error(`no value for ${text}`) })()
   // An app's input Desk never sets (--desk-control-edge): its fallback.
@@ -90,12 +98,13 @@ const computed = (state: string, name: string, supports = true) =>
   ?? last(TINTED, name, supports) ?? last('.desk-button', name, supports)
 
 const STATES = ['rest', 'hover', 'active']
-const rows = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t, grounds }) => ACCENTS.flatMap(accent => STATES.map(state => {
+const rows = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t, grounds }) => [...ACCENTS, ...NEAR_BLACK].flatMap(accent => STATES.map(state => {
   const fill = resolve(computed(state, 'background', supports)!, t, accent, supports)
   const words = resolve(computed(state, 'color', supports)!, t, accent, supports)!
   const edge = resolve(computed(state, 'border-color', supports) ?? /^\S+ \S+ (.+)$/.exec(computed(state, 'border', supports)!)![1]!, t, accent, supports)
   const under = grounds.map(g => ground(t, g, hex(accent)))
   return {
+    accent,
     at: `${name}, ${accent}, ${state}${supports ? '' : ', without relative colour'}`,
     words: fill ? contrast(words, fill) : 0,
     boundary: Math.min(...under.map(g => contrast(edge ?? fill ?? g, g))),
@@ -118,7 +127,7 @@ describe('the tinted button (#610)', () => {
   })
 
   it('keeps its words 4.5:1 or more on its fill, at rest, hovered and pressed, in every scope and for any accent', () => {
-    expect(rows.length).toBe(2 * SCOPES.length * ACCENTS.length * STATES.length)
+    expect(rows.length).toBe(2 * SCOPES.length * (ACCENTS.length + NEAR_BLACK.length) * STATES.length)
     expect(rows.filter(row => row.words < 4.5).map(row => `${row.at}: ${row.words.toFixed(2)}`)).toEqual([])
   })
 
@@ -130,7 +139,8 @@ describe('the tinted button (#610)', () => {
 
   it('keeps the focus ring 3:1 or more on every ground it is drawn on', () => {
     // Without relative colour the ring is the bare accent, a bright one under 3:1 on light: tokens.css's fallback, not this button's.
-    expect(rows.filter(row => row.supports && row.ring < 3).map(row => `${row.at}: ${row.ring.toFixed(2)}`)).toEqual([])
+    // A near-black accent's ring on dark is under 3:1 too, on every control: tokens.css's, not this button's.
+    expect(rows.filter(row => row.supports && !NEAR_BLACK.includes(row.accent) && row.ring < 3).map(row => `${row.at}: ${row.ring.toFixed(2)}`)).toEqual([])
   })
 
   it('deepens its tint on hover and more pressed, and keeps its edge as at rest', () => {
