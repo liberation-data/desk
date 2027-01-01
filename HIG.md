@@ -739,6 +739,8 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 - A phone app's two to five main places, each a whole screen, are a **tab bar** (`TabBar`): at the bottom, clear of the
   home bar, and a rail at the side when the window is wide. Not tabs, which switch a view inside one screen; not a
   `Sidebar`, for more places or places in sections beside the content; not the dock, which switches windows and apps.
+  On a desktop layout (a Desk window on a pointer device) the same places are a `Sidebar`: the rail is for a phone on
+  its side, an open fold or a tablet.
 - A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
   (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, as a
   selection list marks its row, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under

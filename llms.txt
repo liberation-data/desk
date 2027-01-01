@@ -696,6 +696,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // switches the view below; a segmented control chooses
                                                   // selected: a label-wide indicator that slides; each label keeps its bold width
 <TabBar label items={{id,label,icon,badge?: number,badgeLabel?: string}[]} value onChange rail?: boolean />  // desk#617: a phone app's 2–5 main places
+// the rail is for a phone on its side, an open fold or a tablet; on a desktop layout (a Desk window, a pointer) use Sidebar for the same places
                                                   // a fixed glass capsule at the bottom, clear of the home bar (--desk-safe-*, worked out on the root);
                                                   // from 600px wide a rail at the inline start (media query); rail true/false forces it
                                                   // nav[aria-label] > ul > li > button, current aria-current="page" (navigation, not tabs: no tabpanel);

@@ -314,6 +314,8 @@ A phone app's two to five main places, in a capsule of glass floating over the c
 bar and the screen's sides; from 600px wide (Material's line between a compact window and a medium one: an open folding
 phone, a tablet, a phone on its side) a rail at the inline start, its labels under the icons, on the right in a
 right-to-left page. It is a media query, no script: `rail` fixes either way (`true` a rail at any width, `false` a bar).
+The rail is for a phone on its side, an open fold or a tablet: on a desktop layout, a Desk window on a pointer device,
+the same places are a `Sidebar`.
 It is navigation, as `Sidebar` is, not tabs: each place is a whole screen, not a view under a strip, so it is a `<nav>`
 named by `label` with a list of buttons, the current one `aria-current="page"`. Choosing the current place again calls
 `onChange` again, so an app can take that screen back to its top. It is one tab stop, on the current place; the arrows

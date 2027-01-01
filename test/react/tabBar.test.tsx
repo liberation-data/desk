@@ -292,6 +292,9 @@ describe('TabBar\'s stylesheet', () => {
   it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {
     expect(decl('.desk-tab-bar-item[aria-current="page"]', 'background')).toBe('color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface))')
     expect(decl('.desk-tab-bar-item[aria-current="page"]', 'font-weight')).toBe('600')
+    // The rest regular, as a tab's: the pill can all but vanish on glass over some content, so the weight's step is
+    // what is left besides the icon's colour, and medium is for emphasis in running text (HIG §2 Typography).
+    expect(decl('.desk-tab-bar-item', 'font-weight')).toBe('400')
   })
 
   it('is the opaque surface where the person asks for less transparency, and Canvas in a forced palette', () => {

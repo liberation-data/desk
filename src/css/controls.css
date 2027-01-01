@@ -2490,7 +2490,8 @@
   color: var(--desk-ink);
   font-family: inherit;
   font-size: var(--desk-text-caption);
-  font-weight: 500;
+  /* Regular, the current place semibold, as a tab's label (HIG §2 Typography): the pill can all but vanish on glass. */
+  font-weight: 400;
   line-height: 1.25;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

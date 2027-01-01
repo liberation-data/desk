@@ -56,7 +56,7 @@ const entry: CatalogEntry = {
       note: 'A count is read after the name: “Outbox, 120 waiting to send”. Past 99 it shows 99+.',
       examples: [
         { caption: 'On a phone: a bar at the bottom', view: () => <Places /> },
-        { caption: 'On a wide window: a rail at the inline start', view: () => <Places rail height={330} /> },
+        { caption: 'On a phone on its side, an open fold or a tablet: a rail at the inline start (a desktop window uses a Sidebar)', view: () => <Places rail height={330} /> },
       ],
     },
     empty: { none: 'A tab bar always has its places: an app with none to switch between has no tab bar.' },
