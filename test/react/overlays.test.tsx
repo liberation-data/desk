@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, onDesk, perform } from '../../src/core/index.js'
@@ -1782,15 +1782,17 @@ describe('Toast', () => {
     )
   }
   const mount = () => render(<ToastProvider><Harness /></ToastProvider>)
+  /** The toast itself, as seen: its words are read from live regions beside it (#649). */
+  const shown = () => document.querySelector<HTMLElement>('.desk-toast')
 
   it('announces without interrupting, and offers Undo', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    const toast = screen.getByRole('status')
+    const toast = shown() as HTMLElement
     expect(within(toast).getByText('Ride deleted')).toBeTruthy()
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     expect(screen.getByText('undone')).toBeTruthy()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(shown()).toBeNull()
   })
 
   it('goes away on its own', () => {
@@ -1798,9 +1800,9 @@ describe('Toast', () => {
     try {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -1811,12 +1813,12 @@ describe('Toast', () => {
     try {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      fireEvent.pointerEnter(screen.getByRole('status'))
+      fireEvent.pointerEnter(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
-      fireEvent.pointerLeave(screen.getByRole('status'))
+      expect(shown()).toBeTruthy()
+      fireEvent.pointerLeave(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -1828,10 +1830,10 @@ describe('Toast', () => {
       mount()
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
       act(() => screen.getByRole('button', { name: 'Undo' }).focus())
-      fireEvent.pointerEnter(screen.getByRole('status'))
-      fireEvent.pointerLeave(screen.getByRole('status'))
+      fireEvent.pointerEnter(shown() as HTMLElement)
+      fireEvent.pointerLeave(shown() as HTMLElement)
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
@@ -1841,12 +1843,15 @@ describe('Toast', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(shown()).toBeNull()
   })
 })
 
 describe('Toasts shown through the API', () => {
   let api: ReturnType<typeof useToast> | null = null
+  const shown = () => document.querySelector<HTMLElement>('.desk-toast')
+  /** What the toasts on screen say (their words are in the live regions too, #649). */
+  const says = () => [...document.querySelectorAll('.desk-toast-message')].map(m => m.textContent)
   function Grab() {
     api = useToast()
     return null
@@ -1865,29 +1870,30 @@ describe('Toasts shown through the API', () => {
       act(() => vi.advanceTimersByTime(4000))
       show({ message: 'Route saved' })
       act(() => vi.advanceTimersByTime(2000))
-      expect(screen.queryByText('Ride saved')).toBeNull()
-      expect(screen.getByText('Route saved')).toBeTruthy()
+      expect(says()).not.toContain('Ride saved')
+      expect(says()).toContain('Route saved')
       act(() => vi.advanceTimersByTime(4000))
-      expect(screen.queryByText('Route saved')).toBeNull()
+      expect(says()).not.toContain('Route saved')
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('says a failure as an alert, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
+  it('says a failure assertively, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
     vi.useFakeTimers()
     try {
       render(<ToastProvider><Grab /></ToastProvider>)
+      act(() => vi.advanceTimersByTime(1000))
       show({ message: 'Upload failed', tone: 'bad' })
-      expect(screen.getByRole('alert').textContent).toContain('Upload failed')
+      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe('Upload failed')
       const id = show({ id: 'sync', message: 'Syncing…', duration: 0 })
       expect(id).toBe('sync')
       show({ id: 'sync', message: 'Synced', duration: 0 })
-      expect(screen.queryByText('Syncing…')).toBeNull()
+      expect(says()).not.toContain('Syncing…')
       act(() => vi.advanceTimersByTime(60000))
-      expect(screen.getByText('Synced')).toBeTruthy()
+      expect(says()).toContain('Synced')
       act(() => (api as ReturnType<typeof useToast>).dismiss('sync'))
-      expect(screen.queryByText('Synced')).toBeNull()
+      expect(says()).not.toContain('Synced')
     } finally {
       vi.useRealTimers()
     }
@@ -1912,10 +1918,10 @@ describe('Toasts shown through the API', () => {
       show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
       act(() => screen.getByRole('button', { name: 'Undo' }).focus())
       act(() => vi.advanceTimersByTime(20000))
-      expect(screen.getByRole('status')).toBeTruthy()
+      expect(shown()).toBeTruthy()
       act(() => screen.getByRole('button', { name: 'Undo' }).blur())
       act(() => vi.advanceTimersByTime(6000))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(shown()).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -2006,6 +2012,25 @@ describe('Toasts read out (#649)', () => {
       expect(liveFor('Ride noted')?.getAttribute('aria-live')).toBe('polite')
       expect(liveFor('Ride saved')?.getAttribute('aria-live')).toBe('polite')
       expect(liveFor('Upload failed')?.getAttribute('aria-live')).toBe('assertive')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a toast shown as the app starts, once its live regions have been in the page a moment', () => {
+    vi.useFakeTimers()
+    try {
+      function Starting() {
+        const toast = useToast()
+        useEffect(() => { toast.show({ message: 'Rides synced' }) }, [toast])
+        return null
+      }
+      render(<ToastProvider><Starting /></ToastProvider>)
+      const before = regions()
+      expect(before.length).toBeGreaterThan(0)
+      expect(before.map(r => r.textContent).join('')).toBe('')
+      act(() => vi.advanceTimersByTime(200))
+      expect(before).toContain(liveFor('Rides synced'))
     } finally {
       vi.useRealTimers()
     }

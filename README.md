@@ -1150,7 +1150,10 @@ it would be the first stop (no field before it), focus starts on Cancel, so Retu
 the focus, and Return there presses only the default button. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
-it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
+it. Its words are read out from two live regions that stay in the page from before the first toast, each a
+`role="status"` for good: polite for neutral and ok, assertive for bad, so one that turns bad in place is read at once
+and never changes role. They hold only the words, not Undo or Dismiss; the toast you see isn't live (in a test, find
+it by `.desk-toast`, not by role). An **action sheet** is for one thing that can be done several ways, or a destructive choice that
 deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
 when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of

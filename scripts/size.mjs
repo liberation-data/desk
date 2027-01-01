@@ -150,6 +150,8 @@
  *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).
  * `react` went from 107.1 to 108.2 on 2027-01-01 with Left and Right following the line in MenuBar and the Dock (#603):
  *   the bar's keys, an open menu's and roveFocus read through lineKey (107.13 measured; 107.13 + 1, rounded up).
+ * `css` went from 20.7 to 21.8 on 2027-01-02 with the toasts' words read from live regions that stay (#649): the
+ *   visually hidden block that holds them (20.71 measured, over by 7 bytes after a trim; 20.71 + 1, rounded up).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -182,7 +184,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 21.8, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

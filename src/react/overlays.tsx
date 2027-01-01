@@ -496,7 +496,7 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
-/** Holds the toasts shown with `useToast` and draws them as live regions, so they are heard without taking focus. */
+/** Holds the toasts shown with `useToast` and reads their words out from live regions, so they are heard without taking focus. */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const [toasts, setToasts] = useState<readonly Toast[]>([])
   const counter = useRef(0)
@@ -525,14 +525,54 @@ export function useToast(): ToastApi {
   return api
 }
 
+/** How long the live regions are in the page before they take words: long enough to be known to a screen reader. */
+const TOAST_NEWS_MS = 150
+
+/*
+ * The words are read from two live regions that stay in the page from before the first toast (desk#649), not from
+ * the toasts: a region reads its changes, not what it held when it arrived, so a toast that was its own region could
+ * go unread as it came. Each is a `status` for good, polite for neutral and ok, assertive for bad: a toast that turns
+ * bad in place moves its words to the assertive one, where a role changed in place (status to alert) is a new element
+ * to a screen reader, and the words may go unread. They hold only the words, so Undo and Dismiss aren't read with
+ * them; the toasts themselves aren't live, and keep their buttons to reach and press.
+ */
 function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; readonly onDismiss: (id: string) => void }) {
-  if (!toasts.length) return null
+  // In the page only after mounting (nothing on the server, or to hydrate), and taking words a moment later.
+  const [mounted, setMounted] = useState(false)
+  const [heard, setHeard] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+    const timer = setTimeout(() => setHeard(true), TOAST_NEWS_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!mounted) return null
+  const news = (assertive: boolean) => (
+    <div role="status" aria-live={assertive ? 'assertive' : 'polite'} aria-atomic="false">
+      {heard &&
+        toasts
+          .filter(toast => (toast.tone === 'bad') === assertive)
+          // Each is read whole as it comes or changes, not only the part of it that changed.
+          .map(toast => (
+            <div key={toast.id} aria-atomic="true">
+              {toast.message}
+            </div>
+          ))}
+    </div>
+  )
   return createPortal(
-    <div className="desk-toasts">
-      {toasts.map(toast => (
-        <ToastView key={toast.id} toast={toast} onDismiss={onDismiss} />
-      ))}
-    </div>,
+    <>
+      <div className="desk-toast-news">
+        {news(false)}
+        {news(true)}
+      </div>
+      {toasts.length > 0 && (
+        <div className="desk-toasts">
+          {toasts.map(toast => (
+            <ToastView key={toast.id} toast={toast} onDismiss={onDismiss} />
+          ))}
+        </div>
+      )}
+    </>,
     document.body,
   )
 }
@@ -556,7 +596,6 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
     <div
       className="desk-toast"
       data-tone={toast.tone ?? 'neutral'}
-      role={toast.tone === 'bad' ? 'alert' : 'status'}
       // Reading it, or reaching for Undo, should not start the clock against you.
       onPointerEnter={() => setPointer(true)}
       onPointerLeave={() => setPointer(false)}

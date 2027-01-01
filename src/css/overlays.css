@@ -264,6 +264,18 @@
   max-width: min(420px, calc(100vw - 32px));
 }
 
+/* The toasts' words, read out from live regions that stay in the page; seen in the toasts themselves. */
+.desk-toast-news {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .desk-toast {
   display: flex;
   align-items: center;
