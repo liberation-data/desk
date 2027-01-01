@@ -877,6 +877,9 @@ From least to most interrupting — use the least that works:
   taking the time (`Loading`'s `slow`). Work that genuinely has steps has them named, in order —
   that is what `Checklist` is.
 - Never interrupt with an alert for something that could be a badge.
+- **What stays true goes beside what it is about** (`Banner`): "Last read at 9:12. Trying again" above a list whose
+  readings may be old. A toast is for something that finished, and goes; a lamp (`Led`) is a colour beside words that
+  name it; a banner is those words, in the content, for as long as they are true, with at most one action.
 - **A desk sheet is for what has no window yet.** Once there is a window the task belongs to, use that
   window's sheet, which leaves the rest of the desk free. A desk sheet holds the same parts (a title,
   a few fields, Cancel and the default button), stays short, and gives focus back to the dock item or

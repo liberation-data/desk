@@ -764,6 +764,35 @@ lamp on white looks switched off. A lamp stays bright on both grounds; on a ligh
 (`--desk-led-rim`), because the glow that makes it look lit on a dark one (`--desk-led-glow`) has nothing to
 glow against.
 
+## Banners
+
+```tsx
+import { Banner, Button } from '@liberation-data/desk/react'
+
+<Banner tone="warn" busy>Last read at 9:12. Trying again</Banner>        // above a list whose readings may be old
+<Banner tone="bad" action={<Button size="small" onClick={retry}>Try again</Button>}>
+  Couldn’t reach the cellar sensor. Check that it is switched on.
+</Banner>
+<Banner>Readings are from the garage sensor, every five minutes.</Banner>  // info, the default
+```
+
+A status that stays in the content, beside what it qualifies, for as long as it is true. A toast says something
+finished and goes away; a lamp (`Led`) is a colour that words beside it name; a banner is those words. It runs the
+full width of its container, its words no wider than the measure, and short of room its action goes under them.
+
+- **Tones:** `info` (the default), `warn` and `bad`, Desk's status names. There is no `ok`: that things are fine
+  needs no line that stays. Each tone is its status token (`--desk-warn`, `--desk-bad`; info is the ink) in the
+  edge, a pale fill over the surface and a mark, never colour alone: Desk's info icon, a "!" in a ring for warn and
+  on a filled disc for bad (the failed task's mark: Desk has no warning icon). The words are ink.
+- **Read out when it changes.** Its words are a live region that stays in the page, a polite `role="status"` for
+  info and warn and an `alert` for bad, as a toast's and a failed task's error are. A live region reads its changes,
+  not what it held when it arrived, so keep one banner and change its words or tone, rather than mounting a new one
+  each time. The mark, the spinner and the action are outside it, so a change reads the news, not "Try again".
+- **`busy`** shows the spinner's ring after the words while something is being done about it; the words say what.
+- **`action`** is one button, what the person can do about it. Leave it out where trying again can't help, and say
+  what to do instead (HIG.md §8, "No Try again where trying again can't help").
+- A look changes only its radius, a step inside the window's. Forced colours keep its edge and the mark's shape.
+
 ## Page dots
 
 ```tsx

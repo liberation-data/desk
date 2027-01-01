@@ -770,6 +770,20 @@ The colour is named for what it looks like; what it means is the app's to say, i
 never the only thing carrying a state. Its colours are `--desk-led-*`, bright on both grounds, not the
 `--desk-ok`/`--desk-warn`/`--desk-bad` text tokens, which are dark on a light ground and look switched off.
 
+### Banners
+
+```tsx
+<Banner tone?={'info'|'warn'|'bad'} busy? action?={<Button size="small">Try again</Button>} className?>
+  Last read at 9:12. Trying again
+</Banner>
+```
+
+A status that stays in the content beside what it qualifies, for as long as it is true (not a toast, which goes;
+not a lamp, which is colour). Full width of its container; tokens only. Its words are a live region that stays in
+the page: `role="status"` for info and warn, `role="alert"` for bad, so change its words or tone rather than
+mounting a new one, as words it mounts holding may not be read out. The mark (the info icon; "!" in a ring for
+warn, on a disc for bad), the spinner's ring (`busy`) and the action sit outside that region.
+
 ### Page dots
 
 ```tsx
