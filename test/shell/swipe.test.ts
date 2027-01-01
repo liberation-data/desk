@@ -23,7 +23,7 @@ function manualClock() {
 
 const g = (phase: AppGesture['phase'], delta: number, velocity?: number): AppGesture => ({ type: 'swipe', phase, delta, ...(velocity === undefined ? {} : { velocity }) })
 
-function setup({ current = 1, count = 3, reduced = false } = {}) {
+function setup({ current = 1, count = 3, reduced = false, rtl = false } = {}) {
   const m = manualClock()
   const frames: SlideFrame[] = []
   const arrived: number[] = []
@@ -33,6 +33,7 @@ function setup({ current = 1, count = 3, reduced = false } = {}) {
     current: () => at,
     width: () => 1000,
     reducedMotion: () => reduced,
+    ...(rtl ? { rightToLeft: () => true } : {}),
     clock: m.clock,
     frame: f => frames.push(f),
     arrive: i => arrived.push((at = i)),
@@ -496,5 +497,68 @@ describe('the controller, driven at random', () => {
 
   it('keeps its invariants over thousands of sequences', async () => {
     for (let seed = 1; seed <= 3000; seed++) await drive(seed, 60)
+  })
+})
+
+// Right to left the workspaces run the other way (desk#606): the next one is on the left. The desktops still follow the
+// fingers: a swipe's delta moves them the same way on screen in either direction, so moving them right brings in the one
+// on the left, which is the next workspace there and the previous one here.
+describe('the controller in right to left', () => {
+  it('still moves the desktops with the fingers, toward the workspace on that side: the next is on the left', () => {
+    const { c, last } = setup({ rtl: true })
+    c.gesture(g('begin', 0))
+    // The same delta as left to right's first case: the desktops move 300 px left, as the fingers did, bringing in the one on the right, the previous.
+    c.gesture(g('move', 300))
+    expect(last()).toEqual({ from: 1, to: 0, progress: 0.3, offsets: { leaving: -300, arriving: 700 } })
+    // The other way: right, bringing in the next one from the left.
+    c.gesture(g('move', -200))
+    expect(last()).toMatchObject({ from: 1, to: 2, progress: 0.2, offsets: { leaving: 200, arriving: -800 } })
+  })
+
+  it('goes on to the next workspace past half way to the right, and lands there with it in place', async () => {
+    const { c, m, arrived, last } = setup({ rtl: true })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -600))
+    c.gesture(g('end', -600, 0))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([2])
+    expect(last()).toMatchObject({ from: 1, to: 2, progress: 1, offsets: { leaving: 1000, arriving: 0 } })
+  })
+
+  it('goes with a flick the way the fingers went: a flick to the left is the previous workspace', async () => {
+    const { c, m, arrived } = setup({ rtl: true })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 150))
+    c.gesture(g('end', 150, 900))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([0])
+  })
+
+  it('gives only a little past the last workspace, which is at the left end', () => {
+    const { c, last } = setup({ rtl: true, current: 2 })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -500))
+    expect(last().to).toBe(2)
+    expect(last().offsets.leaving).toBeGreaterThan(0)
+    expect(last().offsets.leaving).toBeLessThan(150)
+  })
+
+  it('slides to the next workspace for a key from the left, the leaving one going out to the right', async () => {
+    const { c, m, arrived, frames } = setup({ rtl: true })
+    c.slideTo(2)
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([2])
+    const mid = frames.find(f => f.progress > 0.2 && f.progress < 0.8)!
+    expect(mid.offsets.leaving).toBeGreaterThan(0)
+    expect(mid.offsets.arriving).toBeLessThan(0)
+  })
+
+  it('leaves left to right as it was when the host says so', () => {
+    const m = manualClock()
+    const frames: SlideFrame[] = []
+    const c = createSwipeController({ count: () => 3, current: () => 1, width: () => 1000, rightToLeft: () => false, clock: m.clock, frame: f => frames.push(f), arrive: () => {} })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 300))
+    expect(frames.at(-1)).toEqual({ from: 1, to: 2, progress: 0.3, offsets: { leaving: -300, arriving: 700 } })
   })
 })

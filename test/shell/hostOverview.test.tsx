@@ -1253,3 +1253,70 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(view.onArrive).not.toHaveBeenCalled()
   })
 })
+
+// In a page that reads right to left the row mirrors (desk#606), as the switcher above it does: the first workspace at
+// the right, and Left and Right follow the line. The overview's own layer says which way it reads.
+describe('the overview in right to left', () => {
+  const xOf = (tile: HTMLElement) => Number(/translate3d\((-?[\d.]+)px/.exec(tile.style.transform)?.[1])
+  const opened = async () => {
+    mount({ kind: 'open' })
+    await isOpen()
+  }
+  const inPage = async (page: 'rtl' | 'ltr', body: 'rtl' | 'ltr' | null, check: () => Promise<void>) => {
+    document.documentElement.dir = page
+    if (body) document.body.dir = body
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    try {
+      await check()
+    } finally {
+      document.documentElement.removeAttribute('dir')
+      document.body.removeAttribute('dir')
+      vi.restoreAllMocks()
+    }
+  }
+
+  it('puts the first workspace at the right and the last at the left', () =>
+    inPage('rtl', null, async () => {
+      await opened()
+      const [notes, garage, mail] = tilesOf().map(xOf)
+      expect(notes).toBeGreaterThan(garage!)
+      expect(garage).toBeGreaterThan(mail!)
+      expect(tilesOf().map(t => t.style.transform)).toEqual(
+        overviewTiles(3, { zoom: 1, centre: 0, fog: 1, opacity: 1 }, 1000, true).map(p => `translate3d(${p.x}px, 0, ${p.z}px) scale(${p.scale})`),
+      )
+    }))
+
+  it('steps to the next workspace on Left and back on Right', () =>
+    inPage('rtl', null, async () => {
+      await opened()
+      const tiles = tilesOf()
+      fireEvent.keyDown(tiles[0]!, { key: 'ArrowLeft' })
+      expect(document.activeElement).toBe(tiles[1])
+      fireEvent.keyDown(tiles[1]!, { key: 'ArrowLeft' })
+      expect(document.activeElement).toBe(tiles[2])
+      fireEvent.keyDown(tiles[2]!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(tiles[1])
+    }))
+
+  it('reads left to right inside a left-to-right part of a right-to-left page: its own layer rules', () =>
+    inPage('rtl', 'ltr', async () => {
+      await opened()
+      const tiles = tilesOf()
+      expect(xOf(tiles[0]!)).toBeLessThan(xOf(tiles[2]!))
+      fireEvent.keyDown(tiles[0]!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(tiles[1])
+      fireEvent.keyDown(tiles[1]!, { key: 'ArrowLeft' })
+      expect(document.activeElement).toBe(tiles[0])
+    }))
+
+  it('leaves left to right as it was', () =>
+    inPage('ltr', null, async () => {
+      await opened()
+      expect(tilesOf().map(t => t.style.transform)).toEqual(
+        overviewTiles(3, { zoom: 1, centre: 0, fog: 1, opacity: 1 }, 1000).map(p => `translate3d(${p.x}px, 0, ${p.z}px) scale(${p.scale})`),
+      )
+      expect(xOf(tilesOf()[0]!)).toBeLessThan(0)
+      fireEvent.keyDown(tilesOf()[0]!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(tilesOf()[1])
+    }))
+})
