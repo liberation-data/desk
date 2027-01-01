@@ -172,6 +172,13 @@
   /* The room a Mac's own window controls take over a bare window (Desktop's `frame`); none anywhere else. */
   --desk-host-controls-width: 0px;
   --desk-host-bar-height: 0px;
+  /* The screen's safe area: what a phone's notch, Dynamic Island, home bar and rounded corners take of the page's
+     edges, once the page runs under them (viewport-fit=cover). The fullscreen layout keeps its content clear of it;
+     none on a desktop, nor without viewport-fit=cover. */
+  --desk-safe-top: env(safe-area-inset-top, 0px);
+  --desk-safe-right: env(safe-area-inset-right, 0px);
+  --desk-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --desk-safe-left: env(safe-area-inset-left, 0px);
   /* An overview of workspaces: tiles over a radial haze from fog to its far edge, in the theme's own
      colours. The ground with a trace of the accent, moved toward mid grey so it reads as haze rather
      than as the desktop; the far edge darker; the tiles' shadow a tint, not a box-shadow. */

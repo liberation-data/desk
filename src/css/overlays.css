@@ -255,8 +255,9 @@
 .desk-toasts {
   position: fixed;
   z-index: 1500;
-  right: var(--desk-space-4);
-  bottom: var(--desk-space-4);
+  /* Clear of a phone's home bar and, on its side, its notch (--desk-safe-*, #608); none on a desktop. */
+  right: calc(var(--desk-space-4) + var(--desk-safe-right));
+  bottom: calc(var(--desk-space-4) + var(--desk-safe-bottom));
   display: flex;
   flex-direction: column;
   gap: var(--desk-space-2);
