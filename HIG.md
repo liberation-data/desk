@@ -680,6 +680,8 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 - **It gives nobody access.** What it names is looked up as whoever reads it. Say plainly when it is gone, or not theirs
   to see.
 - A reference is whole: Backspace takes all of it, and one Undo brings back the same one, also where two have one name.
+- **Moving words keeps what they name.** A copy, a cut or a drag back into its own field keeps its references. Into
+  another field it is words, unless the app knows the two share whose keys they are (`scope`).
 - What a click on one shows, Alt+Enter shows from the keyboard.
 - Say what the signs do in the field's placeholder: "@ to ask someone, # to name something".
 

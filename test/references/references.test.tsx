@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { StrictMode, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { announcePerform } from '../../src/core/commands.js'
 import { assistList, setAssistField, undoAssistField } from '../../src/assist/index.js'
 import { Composer, Popover, Sheet } from '../../src/react/index.js'
@@ -761,7 +761,16 @@ describe('what the page does with its own field', () => {
     const onChange = vi.fn()
     const references = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange, addresses: addresses?.(), scope: scope() }))
     input.focus()
-    return { input, onChange, references, end: () => (references.detach(), input.remove()) }
+    let ended = false
+    const end = () => {
+      if (ended) return
+      ended = true
+      references.detach()
+      input.remove()
+    }
+    // Let go of where a test fails too: a field still attached hears the window's keys.
+    onTestFinished(end)
+    return { input, onChange, references, end }
   }
 
   it('keeps what it says describes the field later on, and only adds the names', () => {
@@ -813,7 +822,9 @@ describe('what the page does with its own field', () => {
 
   it.each([
     ['one account’s', 'account-a', 'account-b', 1],
-    ['a page’s that says nothing of whose its keys are', undefined, undefined, 1],
+    ['its own, where the page says nothing of whose its keys are', undefined, undefined, 2],
+    ['its own, with a blank scope', '', '', 2],
+    ['its own, given a scope since', undefined, 'account-a', 1],
     ['its own', 'account-a', 'account-a', 2],
   ])('takes a key from a field of %s only where the two have the same scope', (_, from, to, keys) => {
     let scope = from
@@ -831,7 +842,7 @@ describe('what the page does with its own field', () => {
     end()
   })
 
-  it('drags a name within a field that says nothing of whose its keys are as its words', () => {
+  it('drags a name within a field that says nothing of whose its keys are, and it is still one', () => {
     const { input, onChange, end } = withReference(undefined, () => undefined)
     const dataTransfer = clipboard()
     input.setSelectionRange(4, 16)
@@ -840,8 +851,62 @@ describe('what the page does with its own field', () => {
     input.setSelectionRange(5, 5)
     fireEvent(input, Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
     if (input.dispatchEvent(before('insertFromDrop', '#Fix the bug'))) fireEvent.input(input, { target: { value: 'See  #Fix the bug' }, inputType: 'insertFromDrop' })
-    expect([input.value, onChange.mock.lastCall![0]]).toEqual(['See  #Fix the bug', 'See  #Fix the bug'])
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual(['See  #Fix the bug', `See  ${writeReference({ ...FIX, sign: '#' })}`])
     end()
+  })
+
+  it.each([
+    ['says nothing of whose its keys are', undefined],
+    ['has a blank scope', ''],
+    ['has a scope of spaces alone', '  '],
+  ])('gives another field that %s a copy’s words only', (_, scope) => {
+    const one = withReference(undefined, () => scope)
+    const clipboardData = clipboard()
+    one.input.setSelectionRange(0, one.input.value.length)
+    fireEvent.copy(one.input, { clipboardData })
+    one.end()
+    const other = document.body.appendChild(document.createElement('textarea'))
+    const onChange = vi.fn()
+    const references = attachReferences(other, '', () => ({ lookup: known, onChange, scope }))
+    onTestFinished(() => (references.detach(), other.remove()))
+    other.focus()
+    fireEvent.paste(other, { clipboardData })
+    if (other.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(other, { target: { value: 'See #Fix the bug ' }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toBe('See #Fix the bug ')
+  })
+
+  it('forgets a field let go of as where a copy is from, so the field attached again takes its words only', () => {
+    const input = document.body.appendChild(document.createElement('textarea'))
+    const first = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange: () => {} }))
+    input.focus()
+    const clipboardData = clipboard()
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.copy(input, { clipboardData })
+    first.detach()
+    const onChange = vi.fn()
+    const again = attachReferences(input, '', () => ({ lookup: known, onChange }))
+    onTestFinished(() => (again.detach(), input.remove()))
+    fireEvent.paste(input, { clipboardData })
+    if (input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(input, { target: { value: 'See #Fix the bug ' }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toBe('See #Fix the bug ')
+  })
+
+  it('gives what its box needs, for a field of the page’s own', () => {
+    function Brief() {
+      const [value, setValue] = useState(`See ${writeReference(FIX)}`)
+      const box = useReferences({ value, onChange: setValue, lookup: known })
+      return (
+        <div {...box.wrapper} data-testid="box">
+          <textarea aria-label="Brief" ref={box.ref} value={box.text} onChange={box.onText} />
+        </div>
+      )
+    }
+    const { unmount } = render(<Brief />)
+    const box = screen.getByTestId('box')
+    const [className, children] = [box.className, [...box.children].map(one => one.className || one.tagName)]
+    unmount()
+    expect(className).toBe('desk-reference-field')
+    expect(children).toEqual(['TEXTAREA', 'desk-reference-marks', 'desk-reference-said', 'desk-reference-said'])
   })
 
   it('leaves each attribute the page has given it since as the page left it', () => {

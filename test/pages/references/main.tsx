@@ -18,7 +18,7 @@ declare global {
     /** A one-line field with references, in `place`: a shadow root, say. */
     another: (place: ParentNode) => ReferenceHandle
     /** References in `field`, with these people. */
-    attach: (field: HTMLTextAreaElement, addresses: Reference[]) => ReferenceHandle
+    attach: (field: HTMLTextAreaElement, addresses: Reference[], onInspect?: (reference: Reference, mark: Element) => void) => ReferenceHandle
   }
 }
 
@@ -95,7 +95,7 @@ function Brief() {
   values.brief = value
   const references = useReferences({ value, onChange: setValue, lookup, addresses, scope: 'page' })
   return (
-    <div className="desk-reference-field">
+    <div {...references.wrapper}>
       <textarea aria-label="Brief" className="desk-input" maxLength={2000} style={{ height: 96, width: 340 }} ref={references.ref} value={references.text} onChange={references.onText} />
     </div>
   )
@@ -138,4 +138,4 @@ window.another = place => {
   place.append(boxed(field))
   return attachReferences(field, '', () => ({ scope: 'other', lookup, addresses, onChange: value => (values.another = value) }))
 }
-window.attach = (field, addresses) => attachReferences(field, '', () => ({ lookup, addresses, onChange: () => {} }))
+window.attach = (field, addresses, onInspect) => attachReferences(field, '', () => ({ lookup, addresses, onInspect, onChange: () => {} }))

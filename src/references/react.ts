@@ -25,7 +25,11 @@ export interface ReferenceField<F extends ReferenceInput> {
   readonly onText: () => void
   /** Types a sign at the caret, as a button for it does, and opens its list. For a handler: React can't draw it at once from an effect. */
   readonly start: (sign: ReferenceSign) => void
+  /** For the box the field stands in alone, where its marks are laid: `<div {...field.wrapper}>`. A `Composer` has its own. */
+  readonly wrapper: { readonly className: string }
 }
+
+const wrapper = { className: 'desk-reference-field' } as const
 
 const heard = () => {}
 
@@ -54,5 +58,5 @@ export function useReferences<F extends ReferenceInput = ReferenceInput>(options
   const { value } = options
   useLayoutEffect(() => handle.current?.set(value), [value])
   const start = useCallback((sign: ReferenceSign) => handle.current?.start(sign), [])
-  return { ref, text: plainText(value), onText: heard, start }
+  return { ref, text: plainText(value), onText: heard, start, wrapper }
 }

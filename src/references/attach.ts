@@ -47,11 +47,11 @@ export interface ReferenceOptions {
   readonly onChange: (value: string) => void
   /**
    * Whose keys these are: an account's or a workspace's id, say. What is copied, cut or dragged from one field to another
-   * keeps its `#` references where both have the same one. Without it only the words go, as a key may name something else
-   * in the other.
+   * keeps its `#` references where both have the same one. Without it, or blank, only the words go, as a key may name
+   * something else in the other; back into its own field they are kept.
    */
   readonly scope?: string | undefined
-  /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`. */
+  /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`: the field itself where it has no box of its own to show marks in. */
   readonly onInspect?: ((reference: Reference, mark: Element) => void) | undefined
 }
 
@@ -86,10 +86,11 @@ const TYPE = [
 
 /**
  * What a copy is known by where it is pasted, beside its words. Any page or app can read a clipboard, and a key means
- * something only where it is from, so what the copy names stays in this page, and in its `scope`.
+ * something only where it is from, so what the copy names stays in this page, and in its `scope`, or in the field it is
+ * `from` where there is none.
  */
 const CARRIED = 'application/x-desk-references'
-let carrying: { readonly as: string; readonly value: string; readonly scope: string } | undefined
+let carrying: { readonly as: string; readonly value: string; readonly scope: string; from?: ReferenceInput | undefined } | undefined
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -286,10 +287,16 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (put(next)) goOn(inputType)
   }
 
-  /** What a paste or a drop brings from a field of the same scope, its references written out. */
+  /** What a paste or a drop brings from this field, or one of the same scope, its references written out. */
   let brought = ''
 
-  /** Copies, cuts or drags the references too, for a field of the same scope; any other place gets their names. A cut takes each it touches whole. */
+  /** Whose keys these are, '' for nobody's: a blank scope, spaces alone too, is none. */
+  const scopeOf = () => {
+    const { scope = '' } = options()
+    return scope.trim() ? scope : ''
+  }
+
+  /** Copies, cuts or drags the references too, for this field or one of the same scope; any other place gets their names. A cut takes each it touches whole. */
   function onCarry(event: ClipboardEvent | DragEvent) {
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
     const cut = event.type === 'cut' && writable()
@@ -297,9 +304,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const part = partOf(draft, all)
     if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
     data.setData('text/plain', part.text)
-    const { scope } = options()
-    carrying = scope === undefined ? undefined : { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope }
-    if (carrying) data.setData(CARRIED, carrying.as)
+    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope: scopeOf(), from: field }
+    data.setData(CARRIED, carrying.as)
     if (event.type === 'dragstart') return
     event.preventDefault()
     if (!cut) return
@@ -309,7 +315,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function onBring(event: ClipboardEvent | DragEvent) {
     const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
-    brought = carrying && as === carrying.as && carrying.scope === options().scope ? carrying.value : ''
+    const scope = scopeOf()
+    // A blank scope is none: back in its own field a key is as it was, and no other field knows whose it is.
+    brought = carrying && as === carrying.as && carrying.scope === scope && (!!scope || carrying.from === field) ? carrying.value : ''
     // The browser types it as soon as this is heard.
     setTimeout(() => (brought = ''))
   }
@@ -502,8 +510,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   /** Where the marks were last placed, and in what type. */
   let placed = ''
   let frame: number | undefined
-  /** It was said that the field has no box of its own. */
+  /** The field has no box of its own, so its marks would be left behind: none are shown. */
   let alone = false
+  /** That was said, once. */
+  let saidAlone = false
   /** Placed again with the marks, where the list is open. */
   let placeList: (() => void) | undefined
 
@@ -512,10 +522,13 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     stand()
     if (!marks.firstChild) return
     // Asked of the marks: a table cell is the field's own offset parent, positioned or not. The page's body is anybody's.
-    const box = alone ? null : marks.offsetParent
-    if (box && (box !== field.parentElement || (box === document.body && getComputedStyle(box).position === 'static'))) {
-      alone = true
-      console.error('desk: a field with references needs a box of its own around it, with `position: relative`, or its marks are left behind as it moves', field)
+    // Asked each time, as the page may give it a box later. Unseen, they still find the caret for `reveal`.
+    const box = marks.offsetParent
+    alone = !!box && (box !== field.parentElement || (box === document.body && getComputedStyle(box).position === 'static'))
+    marks.style.visibility = alone ? 'hidden' : ''
+    if (alone && !saidAlone) {
+      saidAlone = true
+      console.error('desk: a field with references needs a box of its own around it, with `position: relative`, or its marks would be left behind as it moves, so none are shown', field)
     }
     const type = getComputedStyle(field)
     let [left, top, width, height] = [field.clientLeft, field.clientTop, field.clientWidth, field.clientHeight]
@@ -707,7 +720,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       panel.showPopover()
     } else panel.removeAttribute('popover')
     panel.dir = getComputedStyle(field).direction
-    const anchor = () => marks.querySelector<HTMLElement>('.desk-reference-sign') ?? field
+    const anchor = () => (alone ? null : marks.querySelector<HTMLElement>('.desk-reference-sign')) ?? field
     // On the side it opened on for as long as it is open: one that grew would jump over the text otherwise.
     const place = () => placePopover(anchor(), panel, panel.dataset.side === 'above' ? 'above' : 'below', panel.dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
     placeList = place
@@ -818,7 +831,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const [mark, reference] = [...marked].find(([, { at, end }]) => on(at, end, caret)) ?? []
     if (!mark || !reference) return false
     const { sign, kind, name, key } = reference
-    options().onInspect?.({ sign, kind, name, key }, mark)
+    // With no marks shown, what is said of one is said beside the field.
+    options().onInspect?.({ sign, kind, name, key }, alone ? field : mark)
     return true
   }
 
@@ -896,6 +910,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       listening.forEach(stop => stop())
       for (const one of sizes) one.disconnect()
       describe(false)
+      // Its copy is only words now, for any field but one of its scope.
+      if (carrying?.from === field) carrying.from = undefined
       marks.remove()
       said.remove()
       names.remove()

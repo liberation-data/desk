@@ -3400,7 +3400,7 @@ The value is Markdown you can keep and send anywhere text goes, each reference a
 `Ask [@Sam Sample](ref:person/p-17) about [#Q3 plan](ref:file/f-9)`. `referencesIn(value)` finds them, `plainText(value)`
 gives the words alone, for a title or a notification, and `writeReference(reference)` writes one, or throws a `RangeError`
 for one no value can hold. What stands in code is an example, not a reference, as in any Markdown reader, and the draft
-shows the same: put a reference in backticks and its mark goes. Two rules keep it safe:
+shows the same: put a reference in backticks and its mark goes. Two rules keep it safe, and one thing follows from them:
 
 - **A reference is words, not access.** Anybody can type or paste one. Look its key up under the reader's own access each
   time it is used, and say so when it names nothing they may see.
@@ -3408,9 +3408,12 @@ shows the same: put a reference in backticks and its mark goes. Two rules keep i
   name in `addresses`. An app whose `@` starts something should also show whom before it is sent, and send them apart
   from the text: a link in a document or an answer is only a link.
   The value is yours, so its links are kept as they are: text somebody else wrote goes in by `plainText`.
+- **Pasted text can bring in `#` keys.** Markdown pasted as text, `[#Q3 plan](ref:file/f-9)`, comes in as that reference,
+  whoever wrote it. There is no option to turn this off, so a field that takes text from people or places you don't
+  trust holds keys they chose: look each up under the reader's access, as above.
 
 It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
-`value` and `onChange`, and put it in a box of its own, `<div className="desk-reference-field">`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
+`value` and `onChange`, and put it in a box of its own, `<div {...box.wrapper}>` (`className="desk-reference-field"`). `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
 say what it is now, and Alt+Enter with the caret in it. In a page without React, `attachReferences(field, value, () => ({
 lookup, onChange }))` from `@liberation-data/desk/references` does the same, and returns `set`, `start` and `detach`: that
 entry loads no package at all. An input has to be of type `text`, `search` or `tel`.
@@ -3418,8 +3421,10 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
 and leaves the words as words. Copying, cutting and dragging carry the names, as words. They carry the `#` references
-themselves to another of these fields in the same page only where both were given the same `scope`: whose keys they are, the id of an
-account or a workspace, say. Without one a copy is its words, since a key may name something else in the other field. A key never
+themselves back into their own field, and to another of these fields in the same page only where both were given the same
+`scope`: whose keys they are, the id of an account or a workspace, say. Without one, or with a blank one, a copy into
+another field is its words, since a key may name something else there; a field whose scope has changed since the copy is
+another field. A key never
 goes on the clipboard, where any page could read it. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
 another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
@@ -3429,10 +3434,14 @@ The marks are laid in the box the field stands in, so whatever moves the field m
 watched: a field with references costs a busy page nothing. They are laid again as the field's own text, size or padding
 changes, and as it scrolls. So that box has to be the field's alone and its positioned ancestor: a `Composer` has one,
 `desk-reference-field` makes one, as wide as its place, and any element with `position: relative` is one. For a field in a
-component's slot it is the component's host. Move, place or zoom the box, not the field
-in it. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
+component's slot it is the component's host. A field without one works as ever, references and all, but shows no
+marks, which would be left behind, and says so once in the console; `onInspect` is then given the field. Move, place or
+zoom the box, not the field in it: a field of its own `position: fixed` or `absolute`, or `transform`, leaves its marks behind. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
 and so is a field put in another box without letting go of it.
 In a shadow root the stylesheets have to be there too, and in the page, where the list is.
+In a modal `<dialog>` the list is a popover in the top layer, so the dialog's transform and overflow don't reach it.
+Safari before 17 has no popovers: there the list is in the dialog, and a dialog that is transformed or clips its
+overflow can move or cut it.
 The field is one of the same document, not a frame's.
 
 ## Sounds

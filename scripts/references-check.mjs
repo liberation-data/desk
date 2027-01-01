@@ -389,6 +389,120 @@ const idle = await page.evaluate(async () => {
 })
 check('a page busy beside a field costs it nothing', Object.values(idle).every(({ frames, looks }) => frames === 0 && looks === 0), idle)
 
+/**
+ * Counts in the page what the marks could ask for while `during` runs: a frame, a timer, or the field's type. The check's own
+ * waits go by what was there before.
+ */
+const counted = during => page.evaluate(async during => {
+  const own = { requestAnimationFrame, setTimeout, setInterval, getComputedStyle }
+  const count = { frames: 0, timers: 0, looks: 0 }
+  const wait = ms => new Promise(done => own.setTimeout.call(window, done, ms))
+  const frame = () => new Promise(done => own.requestAnimationFrame.call(window, done))
+  window.requestAnimationFrame = to => (count.frames++, own.requestAnimationFrame.call(window, to))
+  window.setTimeout = (...of) => (count.timers++, own.setTimeout.call(window, ...of))
+  window.setInterval = (...of) => (count.timers++, own.setInterval.call(window, ...of))
+  window.getComputedStyle = (...of) => (count.looks++, own.getComputedStyle.call(window, ...of))
+  try {
+    const result = await new Function('wait', 'frame', `return (${during})(wait, frame)`)(wait, frame)
+    return { ...count, result }
+  } finally {
+    Object.assign(window, own)
+  }
+}, during.toString())
+
+// And for as long as nothing moves, nothing is asked: no frame, no timer, and not its type, whoever is in it.
+for (const focused of [true, false]) {
+  await page.$eval('#plain input', (field, focused) => (focused ? field.focus() : field.blur()), focused)
+  await new Promise(done => setTimeout(done, 300))
+  const still = await counted(wait => wait(1500))
+  check(`a field left as it is asks for no frame, no timer and not its type${focused ? '' : ', nobody in it'}`, still.frames + still.timers + still.looks === 0, still)
+}
+
+// What moves it is no work at all: the marks stand in what moves with it, on its words in every frame.
+await clear('Ask')
+await type('@reviewer ')
+await page.$eval('#plain input', field => field.blur())
+await settle()
+const onWords = () => page.evaluate(() => {
+  const field = document.querySelector('#plain input')
+  const [a, b] = [field.getBoundingClientRect(), field.nextElementSibling.querySelector('.desk-reference-mark').getBoundingClientRect()]
+  return [b.left - a.left, b.top - a.top]
+})
+const standing = await onWords()
+for (const [what, move] of [
+  ['a row put before it', async (wait, frame) => {
+    const row = Object.assign(document.createElement('div'), { id: 'moving', style: 'height: 30px' })
+    document.getElementById('plain').prepend(row)
+    await frame()
+  }],
+  ['a transition, in every frame', async (wait, frame) => {
+    const row = document.getElementById('moving')
+    const field = document.querySelector('#plain input')
+    const at = () => {
+      const [a, b] = [field.getBoundingClientRect(), field.nextElementSibling.querySelector('.desk-reference-mark').getBoundingClientRect()]
+      return [b.left - a.left, b.top - a.top]
+    }
+    const first = at()
+    row.style.transition = 'height .3s linear'
+    row.style.height = '80px'
+    let most = 0
+    for (let i = 0; i < 24; i++) {
+      await frame()
+      most = Math.max(most, ...at().map((one, i) => Math.abs(one - first[i])))
+    }
+    return most
+  }],
+  ['a look of :has()', async (wait, frame) => {
+    const place = document.getElementById('plain')
+    place.prepend(Object.assign(document.createElement('style'), { id: 'has', textContent: '#plain:has(.warned) { padding-top: 60px }' }))
+    document.getElementById('moving').className = 'warned'
+    await frame()
+  }],
+]) {
+  const moved = await counted(move)
+  const now = await onWords()
+  check(`the marks go with a field moved by ${what}, at no cost`, moved.frames + moved.timers + moved.looks === 0 && (moved.result ?? 0) <= 1 && Math.abs(now[0] - standing[0]) <= 1 && Math.abs(now[1] - standing[1]) <= 1, { ...moved, standing, now })
+}
+await page.evaluate(() => ['moving', 'has'].forEach(id => document.getElementById(id).remove()))
+
+// A look of :has() that gives it more room inside, its size the same: its words move, and the marks with them.
+const padded = await page.$eval('#plain input', async field => {
+  const frame = () => new Promise(requestAnimationFrame)
+  const sheet = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '#plain input { box-sizing: border-box; width: 200px; height: 30px } #plain:has(.warned) input { padding-left: 40px }' }))
+  await frame()
+  const warning = document.getElementById('plain').appendChild(Object.assign(document.createElement('p'), { className: 'warned' }))
+  await frame()
+  await frame()
+  const type = getComputedStyle(field)
+  const off = field.nextElementSibling.querySelector('.desk-reference-mark').getBoundingClientRect().left - field.getBoundingClientRect().left - parseFloat(type.borderLeftWidth) - parseFloat(type.paddingLeft)
+  const shifted = parseFloat(type.paddingLeft)
+  warning.remove()
+  sheet.remove()
+  await frame()
+  return [shifted, off]
+})
+check('the marks go with words a look of :has() moves inside the field', padded[0] === 40 && Math.abs(padded[1]) <= 1, padded)
+
+// A field not shown costs nothing, whatever goes on around it, and has its marks on its words once it is shown.
+await page.$eval('#plain input', field => (field.style.display = 'none'))
+await new Promise(done => setTimeout(done, 300))
+const unseen = await counted(async (wait, frame) => {
+  const place = document.getElementById('plain')
+  for (let i = 0; i < 20; i++) {
+    place.dataset.step = String(i)
+    place.prepend(Object.assign(document.createElement('p'), { textContent: `Step ${i}` }))
+    await frame()
+  }
+  for (const one of place.querySelectorAll('p')) one.remove()
+  delete place.dataset.step
+  await wait(1200)
+})
+check('a field not shown costs nothing', unseen.frames + unseen.timers + unseen.looks === 0, unseen)
+await page.$eval('#plain input', field => (field.style.display = ''))
+await settle()
+const shownOn = await onWords()
+check('and its marks are on its words once it is shown', Math.abs(shownOn[0] - standing[0]) <= 1 && Math.abs(shownOn[1] - standing[1]) <= 1, [standing, shownOn])
+
 // What its marks are laid out by is the field's own: its size, and its padding, which a class beside its box can change. A
 // type that leaves it its size is seen as somebody comes to it.
 await clear('Brief')
@@ -758,12 +872,32 @@ const boxless = await page.evaluate(() => {
     const field = Object.assign(document.createElement('input'), {})
     ;(where ? place.querySelector(where) : document.body).append(field)
     const from = said.length
-    const one = window.attach(field, [])
-    one.set('[@Reviewer](ref:agent/reviewer) ')
+    let inspected
+    const one = window.attach(field, [], (_, at) => (inspected = at))
+    one.set('[@Reviewer](ref:agent/reviewer) and more')
+    const marks = field.nextElementSibling
+    // Its marks would be somewhere else: none are shown, and what is said of one is said of the field.
+    const shown = getComputedStyle(marks).visibility === 'visible'
+    field.setSelectionRange(3, 3)
+    field.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // And a button's sign still has the field scrolled to its caret.
+    field.style.width = '60px'
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
+    field.scrollLeft = 0
+    one.start('#')
+    const scrolled = field.scrollLeft > 0
+    // Its list stands by the field, not by a sign no one sees.
+    const panel = document.querySelector('.desk-reference-panel')
+    const listAt = panel ? Math.round(panel.getBoundingClientRect().left - field.getBoundingClientRect().left) : undefined
+    // Given a box of its own later, it shows its marks from the next time they are laid, and says nothing more.
+    if (where) field.parentElement.style.position = 'relative'
+    field.dispatchEvent(new Event('scroll'))
+    const later = getComputedStyle(marks).visibility === 'visible'
     one.detach()
     field.remove()
     place.remove()
-    return said.length - from
+    return [said.length - from, shown, inspected === field ? 'field' : inspected?.className, scrolled, listAt, later]
   }
   const all = {
     static: ask('<p></p>', 'p'), body: ask(''), cell: ask('<table><tr><td></td></tr></table>', 'td'),
@@ -772,7 +906,13 @@ const boxless = await page.evaluate(() => {
   console.error = error
   return all
 })
-check('a field with no box of its own is said to have none, once', boxless.static === 1 && boxless.body === 1 && boxless.cell === 1 && boxless.own === 0 && boxless.placed === 0, boxless)
+const alone = ['static', 'body', 'cell']
+check('a field with no box of its own is said to have none, once', alone.every(one => boxless[one][0] === 1) && boxless.own[0] === 0 && boxless.placed[0] === 0, boxless)
+check('and shows no marks, where they would be left behind', alone.every(one => !boxless[one][1]) && boxless.own[1] && boxless.placed[1], boxless)
+check('and gives the field for the reference asked about', alone.every(one => boxless[one][2] === 'field') && boxless.own[2] === 'desk-reference-mark', boxless)
+check('and is still scrolled to its caret', Object.values(boxless).every(one => one[3]), boxless)
+check('and has its list by the field', alone.every(one => Math.abs(boxless[one][4]) <= 1) && boxless.own[4] > 10 && boxless.placed[4] > 10, boxless)
+check('and shows them once it is given a box', boxless.static[5] && boxless.cell[5] && !boxless.body[5] && boxless.own[5] && boxless.placed[5] && boxless.static[0] === 1, boxless)
 
 const errors = await page.evaluate(() => window.errors ?? [])
 check('the page hears of no error', errors.length === 0, [...new Set(errors)])
