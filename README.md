@@ -550,7 +550,8 @@ import { Button, SegmentedControl, TextField, Toggle } from '@liberation-data/de
 
 Each control carries its own behaviour and accessibility; the look comes only from tokens, and there are few
 style props on purpose. `intent="default"` marks the one action a view leads with. A segmented control is one
-tab stop whose arrow keys move the selection past disabled options, and Home and End go to the first and last.
+tab stop whose arrow keys move the selection past disabled options (Left and Right along the line, swapped under
+`dir="rtl"`), and Home and End go to the first and last.
 Two to five options is best; a filter row may have more, and those that don't fit scroll sideways, the
 selection kept in view. An option whose label is shorthand, "Chat (6)", says something fuller with
 `accessibleLabel`, "Chat, 6 matches". Its selection is a raised thumb, lighter
@@ -558,7 +559,8 @@ than the track on a dark ground and on a light one, which slides to the option c
 thing: a segmented control chooses a value and what it governs stays on screen, while tabs switch the view
 beneath them, which sits in a panel the selected tab names. The selected tab is marked by an indicator the
 width of its label, which slides to the tab chosen (not under reduced motion), and by its label in ink and bold;
-each label keeps its bold width, so choosing a tab never moves the row. `actions` puts controls for the whole window,
+each label keeps its bold width, so choosing a tab never moves the row. Left and Right step along the strip as it
+reads, swapped under `dir="rtl"`; Home and End go to the first and last tab. `actions` puts controls for the whole window,
 such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
 can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
 which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
@@ -615,7 +617,8 @@ a pale fill that keeps the label and × at 4.5:1 in light and dark for any hue; 
 or focused one shows Desk's own selected fill and focus ring, and a forced palette, a colour the browser can't read or
 a browser without relative colour leaves the chip's own surface.
 Backspace at the start of the text selects the token before it
-and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's
+and a second removes it; the arrows move between tokens and the text (Left and Right along the line, swapped under
+`dir="rtl"`), Shift with them (or a press on the field's
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
@@ -1042,8 +1045,9 @@ const ACCOUNTS = accounts.map(account => ({
 
 An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
-row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
-child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
+row. It is a tree to the keyboard: up and down through the rows, the arrow towards the line's start out to the
+parent and the one towards its end in to the first child (Left and Right, swapped under `dir="rtl"`, read at the
+outline). Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
 hierarchy cannot indent itself out of the list. A row is one line, cut with an ellipsis and whole on hover.
 When what is on show runs past the chosen row — a page that holds three headings — name the others in
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
@@ -2713,7 +2717,7 @@ that owns several menus and panels, as the dock, can hand over from one to the n
 
 A Finder's icons, in rows that follow the window's width. A click selects and a double-click opens;
 `openOn="single"` opens on one click, for a launcher. Arrows move through the grid (up and down by however
-many fit in a row), Home and End go to the ends, typing a name jumps to it (the same letter again moves on to the next one it starts),
+many fit in a row; Left and Right along the line, as the rows run right to left under `dir="rtl"`), Home and End go to the ends, typing a name jumps to it (the same letter again moves on to the next one it starts),
 Return opens, and the Menu key
 opens the item's context menu. With `drag`, an icon can be carried to a drop target such as the dock.
 
