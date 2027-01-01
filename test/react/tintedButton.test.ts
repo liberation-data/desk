@@ -13,6 +13,8 @@ import { parse, splitTop } from '../stylesheet.js'
  * - The words are 4.5:1 or more on the fill, at rest, hovered and pressed.
  * - Its boundary is 3:1 or more on every ground it stands on: the fill is pale, under 3:1, so it carries an edge.
  * - The focus ring, 2px out on the ground, is 3:1 or more there.
+ *
+ * Both with relative colour and without it, where the ring is the accent with the white alone, uncapped (tokens.css).
  */
 
 const tokens = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }])
@@ -41,19 +43,20 @@ const SCOPES = [
 const ground = (t: Tokens, name: string, accent: Rgb) =>
   name === 'page' ? mix(accent, hex(value(t, '--desk-page')), parseFloat(value(t, '--desk-page-tint')) / 100) : hex(value(t, name))
 
-/** The focus ring (tokens.css): the accent held at the link's OKLCH lightness cap, with the scope's white mixed in. */
-const ring = (t: Tokens, accent: string): Rgb => {
+/** The focus ring (tokens.css): the accent held at the link's OKLCH lightness cap, with the scope's white mixed in; without relative colour, not held. */
+const ring = (t: Tokens, accent: string, supports = true): Rgb => {
   const [l, c, h] = oklch(hex(accent))
-  return mixOklab(fromOklch(Math.min(l, Number(value(t, '--desk-link-cap'))), c, h), hex('#ffffff'), 1 - parseFloat(value(t, '--desk-link-white')) / 100)
+  const cap = supports ? Number(value(t, '--desk-link-cap')) : 1
+  return mixOklab(fromOklch(Math.min(l, cap), c, h), hex('#ffffff'), 1 - parseFloat(value(t, '--desk-link-white')) / 100)
 }
 
 /** A colour the rules write, in a scope, for an accent: a token, or a color-mix in srgb of two (nested ones too). */
-function resolve(text: string, t: Tokens, accent: string): Rgb | null {
+function resolve(text: string, t: Tokens, accent: string, supports = true): Rgb | null {
   text = text.trim()
   if (text === 'transparent') return null
   const named: Record<string, () => Rgb> = {
     '--desk-accent': () => hex(accent),
-    '--desk-focus-ring': () => ring(t, accent),
+    '--desk-focus-ring': () => ring(t, accent, supports),
     '--desk-surface': () => hex(value(t, '--desk-surface')),
     '--desk-ink': () => hex(value(t, '--desk-ink')),
   }
@@ -63,46 +66,50 @@ function resolve(text: string, t: Tokens, accent: string): Rgb | null {
   if (mixed) {
     const [a, b] = splitTop(mixed[1]!).map(arg => { const m = /^([\s\S]+?)(?: (\d+)%)?$/.exec(arg)!; return { colour: m[1]!, share: m[2] ? Number(m[2]) / 100 : undefined } })
     const share = a!.share ?? (b!.share === undefined ? 0.5 : 1 - b!.share)
-    return mix(resolve(a!.colour, t, accent)!, resolve(b!.colour, t, accent)!, share)
+    return mix(resolve(a!.colour, t, accent, supports)!, resolve(b!.colour, t, accent, supports)!, share)
   }
   throw new Error(`can't read ${text}`)
 }
 
-/** What a state ends with, as the cascade picks it: the state's own rule, else the intent's. */
-const declared = (state: string, name: string) => {
-  const last = (selector: string) => controls.filter(rule => rule.at.length === 0 && rule.opened.includes(selector) && rule.decls.has(name)).at(-1)?.decls.get(name)
+/** What a state ends with, as the cascade picks it: the state's own rule, else the intent's; with `supports`, the @supports rules read too. */
+const declared = (state: string, name: string, supports = true) => {
+  const last = (selector: string) => controls.filter(rule => rule.at.every(at => supports && at.startsWith('@supports')) && rule.opened.includes(selector) && rule.decls.has(name)).at(-1)?.decls.get(name)
   return (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`)) ?? last(TINTED)
 }
 
+/** The plain button's edge, which a tinted one keeps where it declares none of its own (HIG §6, controlEdge.test.ts). */
+const PLAIN_EDGE = 'color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))'
+
 const STATES = ['rest', 'hover', 'active']
-const rows = SCOPES.flatMap(({ name, t, grounds }) => ACCENTS.flatMap(accent => STATES.map(state => {
-  const fill = resolve(declared(state, 'background') ?? 'transparent', t, accent)
-  const words = resolve(declared(state, 'color') ?? 'var(--desk-ink)', t, accent)!
-  const edge = resolve(declared(state, 'border-color') ?? 'transparent', t, accent)
+const rows = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t, grounds }) => ACCENTS.flatMap(accent => STATES.map(state => {
+  const fill = resolve(declared(state, 'background', supports) ?? 'transparent', t, accent, supports)
+  const words = resolve(declared(state, 'color', supports) ?? 'var(--desk-ink)', t, accent, supports)!
+  const edge = resolve(declared(state, 'border-color', supports) ?? PLAIN_EDGE, t, accent, supports)
   const under = grounds.map(g => ground(t, g, hex(accent)))
   return {
-    at: `${name}, ${accent}, ${state}`,
+    at: `${name}, ${accent}, ${state}${supports ? '' : ', without relative colour'}`,
     words: fill ? contrast(words, fill) : 0,
     boundary: Math.min(...under.map(g => contrast(edge ?? fill ?? g, g))),
-    ring: Math.min(...under.map(g => contrast(ring(t, accent), g))),
+    ring: Math.min(...under.map(g => contrast(ring(t, accent, supports), g))),
     fillAlone: fill ? Math.min(...under.map(g => contrast(fill, g))) : 1,
+    supports,
   }
-})))
+}))))
 
 describe('the tinted button (#610)', () => {
   it('is an intent of its own, filled from the accent and the surface, with no literal colour', () => {
-    const rule = controls.find(r => r.at.length === 0 && r.opened.includes(TINTED) && r.decls.has('background'))
-    expect(rule, TINTED).toBeDefined()
     for (const name of ['background', 'color', 'border-color']) {
-      expect(rule!.decls.get(name), name).toBeDefined()
-      expect(rule!.decls.get(name), name).not.toMatch(/#|rgb\(|oklch\(\d/)
+      expect(declared('rest', name), name).toBeDefined()
+      expect(declared('rest', name), name).not.toMatch(/#|rgb\(|oklch\(\d/)
     }
-    expect(rule!.decls.get('background')).toContain('var(--desk-accent)')
-    expect(rule!.decls.get('background')).toContain('var(--desk-surface)')
+    expect(declared('rest', 'background')).toContain('var(--desk-accent)')
+    expect(declared('rest', 'background')).toContain('var(--desk-surface)')
+    // Without relative colour it keeps the plain button's words and edge: the bare accent is too light for either.
+    expect([declared('rest', 'color', false), declared('rest', 'border-color', false)]).toEqual([undefined, undefined])
   })
 
   it('keeps its words 4.5:1 or more on its fill, at rest, hovered and pressed, in every scope and for any accent', () => {
-    expect(rows.length).toBe(SCOPES.length * ACCENTS.length * STATES.length)
+    expect(rows.length).toBe(2 * SCOPES.length * ACCENTS.length * STATES.length)
     expect(rows.filter(row => row.words < 4.5).map(row => `${row.at}: ${row.words.toFixed(2)}`)).toEqual([])
   })
 
@@ -113,7 +120,8 @@ describe('the tinted button (#610)', () => {
   })
 
   it('keeps the focus ring 3:1 or more on every ground it is drawn on', () => {
-    expect(rows.filter(row => row.ring < 3).map(row => `${row.at}: ${row.ring.toFixed(2)}`)).toEqual([])
+    // Without relative colour the ring is the bare accent, a bright one under 3:1 on light: tokens.css's fallback, not this button's.
+    expect(rows.filter(row => row.supports && row.ring < 3).map(row => `${row.at}: ${row.ring.toFixed(2)}`)).toEqual([])
   })
 
   it('deepens its tint on hover and more pressed, and keeps its edge as at rest', () => {
@@ -132,7 +140,7 @@ describe('the tinted button (#610)', () => {
 
   it('keeps its own edge when disabled, dimmed as every button is', () => {
     const disabled = controls.filter(rule => rule.opened.includes('.desk-button:disabled') && rule.decls.has('border-color')).at(-1)!
-    const tinted = controls.find(rule => rule.at.length === 0 && rule.opened.includes(TINTED) && rule.decls.has('border-color'))!
+    const tinted = controls.find(rule => rule.opened.includes(TINTED) && rule.decls.has('border-color'))!
     expect(tinted.order).toBeGreaterThan(disabled.order)
   })
 
