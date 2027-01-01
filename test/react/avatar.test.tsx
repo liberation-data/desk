@@ -35,9 +35,22 @@ describe('avatarInitials', () => {
   it('splits on anything that isn’t a letter, spaces at either end and between included', () => {
     expect(avatarInitials('  Alex   Rivera  ')).toBe('AR')
     expect(avatarInitials('alex-rivera')).toBe('AR')
-    expect(avatarInitials('Sam (ops)')).toBe('SO')
     expect(avatarInitials('2 Sam')).toBe('S')
     expect(avatarInitials('🚀 Sam Lee')).toBe('SL')
+  })
+
+  it('skips what is in brackets, a note on the name rather than a part of it (desk#614)', () => {
+    expect(avatarInitials('Sam (ops)')).toBe('S')
+    expect(avatarInitials('Alex Rivera (design)')).toBe('AR')
+    expect(avatarInitials('[bot] Build')).toBe('B')
+    expect(avatarInitials('Alex {away} Rivera')).toBe('AR')
+    // Full-width brackets, as a Chinese or Japanese keyboard types them.
+    expect(avatarInitials('Sam（ops）')).toBe('S')
+    expect(avatarInitials('［bot］ Build')).toBe('B')
+    expect(avatarInitials('Alex ｛away｝ Rivera')).toBe('AR')
+    // Nothing outside the brackets: what is in them, rather than a question mark.
+    expect(avatarInitials('(ops)')).toBe('O')
+    expect(avatarInitials('[build bot]')).toBe('BB')
   })
 
   it('upper-cases, keeping a letter that grows when upper-cased as it is', () => {
@@ -124,13 +137,26 @@ describe('Avatar', () => {
     expect(avatar(render(<Avatar name="Alex Rivera" seed="Alex Rivera" />).container).dataset.hue).toBe(hue)
   })
 
-  it('gives two people of one name different hues by their seeds', () => {
-    // Seeds that differ in their last character always land on different hues (the hash's last step is a
-    // multiplication by an odd number, one to one on the last three bits).
-    const one = avatar(render(<Avatar name="Alex" seed="contact-1" />).container).dataset.hue
+  const hueOf = (seed: string) => {
+    const hue = avatar(render(<Avatar name="Alex" seed={seed} />).container).dataset.hue
     cleanup()
-    const two = avatar(render(<Avatar name="Alex" seed="contact-2" />).container).dataset.hue
-    expect(one).not.toBe(two)
+    return hue
+  }
+
+  it('gives two people of one name different hues by their seeds', () => {
+    expect(hueOf('contact-1')).not.toBe(hueOf('contact-2'))
+  })
+
+  it('keeps a seed’s hue from one version to the next: a person’s colour doesn’t change on an update', () => {
+    expect(['', 'a', 'Alex', 'Alex Rivera', 'Sam Lee', 'contact-1', 'contact-2', 'Build bot 2'].map(hueOf)).toEqual(['4', '4', '2', '6', '1', '5', '2', '5'])
+  })
+
+  it('chooses by every bit of the seed, so ids a step of eight apart don’t share a hue', () => {
+    // A hash read by its low three bits alone would give every one of these the same hue: their characters agree there.
+    expect(new Set(['a', 'i', 'q', 'y'].map(hueOf)).size).toBeGreaterThan(1)
+    expect(new Set(['contact-1', 'contact-9', 'contact-A', 'contact-I', 'contact-Q'].map(hueOf)).size).toBeGreaterThan(1)
+    // Spread over all eight.
+    expect(new Set(Array.from({ length: 64 }, (_, n) => hueOf(`contact-${n}`))).size).toBe(8)
   })
 
   it('wears the app’s own colours as custom properties on itself, over the tone and the seed', () => {
@@ -205,6 +231,35 @@ describe('Avatar', () => {
     }
   })
 
+  it('draws two letters of a joining script apart, a zero-width non-joiner between them, where its initials stay two letters', () => {
+    // Arabic's letters join: drawn side by side, سل would be one joined word, not two initials.
+    expect(avatarInitials('سارة لي')).toBe('سل')
+    const { container, rerender } = render(<Avatar name="سارة لي" />)
+    expect(shown(container)).toBe('س\u200cل')
+    rerender(<Avatar name="ܫܡܥܘܢ ܟܐܦܐ" />)
+    expect(shown(container)).toBe('ܫ\u200cܟ')
+    // Scripts that don't join are drawn as they are.
+    rerender(<Avatar name="נועה לוי" />)
+    expect(shown(container)).toBe('נל')
+    rerender(<Avatar name="Alex Rivera" />)
+    expect(shown(container)).toBe('AR')
+    // One letter has nothing to join.
+    rerender(<Avatar name="سارة" />)
+    expect(shown(container)).toBe('س')
+  })
+
+  it('shows the picture over the app’s own content once it loads, and that content until then and if it fails', () => {
+    const { container, rerender } = render(<Avatar name="Build bot 2" kind="agent" src="https://example.org/a.png">BT</Avatar>)
+    expect(shown(container)).toBe('BT')
+    expect(container.querySelector('img')?.hasAttribute('data-loaded')).toBe(false)
+    fireEvent.load(container.querySelector('img')!)
+    expect(container.querySelector('img')?.hasAttribute('data-loaded')).toBe(true)
+    rerender(<Avatar name="Build bot 2" kind="agent" src="https://example.org/b.png">BT</Avatar>)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(shown(container)).toBe('BT')
+  })
+
   it('keeps the class an app gives it', () => {
     const { container } = render(<Avatar name="Alex Rivera" className="mail-sender" />)
     expect(avatar(container).classList.contains('mail-sender')).toBe(true)
@@ -265,7 +320,7 @@ describe('Avatar’s stylesheet', () => {
     expect(decl('.desk-avatar', 'block-size')).toBe('var(--desk-avatar-size)')
   })
 
-  it('sets its initials in the system font, semibold, on one line, about 0.4 of its size from the type scale', () => {
+  it('sets its initials in the system font, semibold, on one line, from the type scale: caption, small and title by size', () => {
     expect(decl('.desk-avatar', 'font-family')).toBe('var(--desk-font)')
     expect(decl('.desk-avatar', 'font-weight')).toBe('600')
     expect(decl('.desk-avatar', 'white-space')).toBe('nowrap')

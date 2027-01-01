@@ -2202,7 +2202,7 @@
  * WHO, AT A GLANCE (`Avatar`, desk#614): a person's circle or an agent's rounded square, holding initials, an app's own
  * mark or a picture. Content, not chrome, so no look changes it: a person's mark reads the same in every look. Its size
  * is 24, 32 or 44px at the default text size and times the text size, as a control that holds text is (HIG.md §2), and
- * its initials are from the type scale at about 0.4 of it, so they are never cropped at 150% or on the touch ramp.
+ * its initials are from the type scale (caption, small, title), so they keep their share of it at 150%.
  *
  * Its fill and ink are the app's own (--desk-avatar-background, --desk-avatar-foreground, set on it by the component)
  * over the tone's or the hue's (--desk-avatar-fill, --desk-avatar-ink), so one rule paints them all and a forced palette

@@ -967,20 +967,24 @@ shape. A picture of someone, never a control: for something to press, put it in 
   Where the name is written beside it (a row, a TokenField suggestion), `decorative` hides it altogether
   (`aria-hidden`), so the name is read once.
 - **Initials** (`avatarInitials(name)`, exported for an app's own use): the first letter of each of the first two words,
-  split on anything that isn't a letter, upper-cased. One word gives one letter ("Alex" → "A"); an address is read by
-  its part before the @ ("alex.rivera@example.org" → "AR"); a Chinese, Japanese or Korean name gives its first character
-  ("山田太郎" → "山"); a letter keeps its combining marks; a letter that upper-cases to two (ß) stays as it is. Where no
-  letter is left (an emoji, a number) it is "?", never empty. Their own direction (`dir="auto"`), so a right-to-left
-  name's letters are in its order.
+  split on anything that isn't a letter, upper-cased. What is in brackets, round, square or curly (full-width too), is
+  a note on the name and skipped ("Sam (ops)" → "S", "[bot] Build" → "B"), unless nothing else is left ("(ops)" → "O").
+  One word gives one letter ("Alex" → "A"); an address is read by its part before the @ ("alex.rivera@example.org" →
+  "AR"); a Chinese, Japanese or Korean name gives its first character ("山田太郎" → "山"); a letter keeps its combining
+  marks; a letter that upper-cases to two (ß) stays as it is. Where no letter is left (an emoji, a number) it is "?",
+  never empty. Their own direction (`dir="auto"`), so a right-to-left name's letters are in its order. Two letters of a
+  joining script (Arabic, Syriac, N'Ko, Mongolian and others) are drawn with a zero-width non-joiner between them, so
+  they read as two initials rather than one joined word; `avatarInitials` returns the two letters alone.
 - **`children`** replace the initials: an app's own letters (as its server computes them) or mark (an SVG fills the
   shape, in the avatar's ink as `currentColor`). Drawn in the shape at the initials' size, and hidden from the reader too.
-- **`src`**: a picture's URL (a `data:` URL too), over the initials once it has loaded, cropped to the shape. Until
-  then the initials show, and for good if it fails, so there is never a broken image; a new `src` starts again. It is
+- **`src`**: a picture's URL (a `data:` URL too), over the initials (or `children`) once it has loaded, cropped to the
+  shape. Until then the initials show, and for good if it fails, so there is never a broken image; a new `src` starts again. It is
   `loading="lazy"`, `decoding="async"` and `referrerPolicy="no-referrer"`, with `alt=""`: the avatar's name says who.
 - **The fill.** `tone`: `neutral` (a quiet fill of the ink, with ink), `accent` (the accent under white, as the default
   button), `ok` and `bad` (`--desk-ok-fill` and `--desk-bad-fill` under white). Without a tone, one of eight hues
   (`--desk-avatar-1` … `--desk-avatar-8`, under `--desk-on-avatar`) chosen by a stable hash of `seed`, the name unless
-  given: pass the person's id, and two people called Alex differ. Each tone and hue holds its letters at 4.5:1 or more,
+  given: pass the person's id, and two people called Alex differ. A seed keeps its hue from one version of Desk to the
+  next. Each tone and hue holds its letters at 4.5:1 or more,
   light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
 - **`background` and `foreground`**: an app's own colours (an agent's chosen look), any CSS colours, over the tone and
   the hue. They are set on the avatar as `--desk-avatar-background` and `--desk-avatar-foreground`; their contrast is
@@ -988,8 +992,8 @@ shape. A picture of someone, never a control: for something to press, put it in 
 - **A tone is never a state by itself.** "Needs you" or "Working" is said in words beside it (HIG.md §2, never colour
   alone); there is no status dot.
 - **Sizes**: `small`, `regular` (the default) and `large`, 24, 32 and 44px at the default text size, and times the
-  person's text size, as a control that holds text is; the letters are from the type scale at about 0.4 of the size
-  (caption, small and title), so they are never cropped at 150% or on the touch ramp. `small` fits a TokenField
+  person's text size, as a control that holds text is; the letters are from the type scale (caption, small and title:
+  12, 13 and 18 at the default text size), so they keep their share of it at 150%. `small` fits a TokenField
   suggestion's slot, which grows with the text too; `large` is a phone's 44px row.
 - The same in every look: an avatar is content, not chrome. Forced colours drop the fill and keep the shape with a
   line. It is laid out in logical properties and is not drawn while `hidden`.
