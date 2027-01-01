@@ -74,8 +74,8 @@ describe('Sheet placement="bottom" (desk#612)', () => {
     expect(value(scrim, 'padding-block-end')).toBe('0')
     // Room above it, as a centred sheet keeps, so a tall one stops short of the window's top.
     expect(value(scrim, 'padding-block-start')).toBe('var(--desk-space-4)')
-    // A centred sheet's width: the window's on a phone, 440 at most on a wide one.
-    expect(value(sheet, 'width')).toBe('min(440px, 100%)')
+    // A centred sheet's width: the window's on a phone, --desk-sheet-width (440px) at most on a wide one.
+    expect(value(sheet, 'width')).toBe('min(var(--desk-sheet-width), 100%)')
   })
 
   it('rounds its top corners with the radius an action sheet has, and squares the two on the window\'s foot', () => {

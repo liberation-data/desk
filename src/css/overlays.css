@@ -75,7 +75,7 @@
 .desk-sheet,
 .desk-alert {
   box-sizing: border-box;
-  width: min(440px, 100%);
+  width: min(var(--desk-sheet-width), 100%);
   padding: var(--desk-space-4);
   border: 1px solid var(--desk-rule);
   border-radius: 14px;

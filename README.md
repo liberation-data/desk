@@ -1147,7 +1147,7 @@ and blocks only that window — it renders inside it, so the rest of the desk st
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. With
 `placement="bottom"` it is a touch confirm instead (HIG.md §3): a title, a sentence and one prominent button, rising from
-the window's foot (the page's, for a desk sheet) where a thumb reaches it, as wide as the window up to a sheet's width and
+the window's foot (the page's, for a desk sheet) where a thumb reaches it, as wide as the window up to a sheet's width (`--desk-sheet-width`, 440px) and
 centred on a wide one, its top corners rounded. It keeps clear of a phone's home bar as a window does, and a press on its
 scrim dismisses it, as Escape does; focus, Return and everything else are a sheet's. Under reduced motion it fades
 rather than rises. Without `placement` a sheet is centred, and only Cancel or Escape closes it. Return

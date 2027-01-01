@@ -285,7 +285,7 @@ describe('the safe area (#608)', () => {
       // The sheet's surface, with its side lines (its 1px border in --desk-rule) running on down to the screen's foot.
       const SHEET_FOOT = 'linear-gradient(to right, var(--desk-rule) 1px, var(--desk-surface) 0 calc(100% - 1px), var(--desk-rule) 0)'
       const FOOT_BOX = {
-        size: 'min(440px, 100% - var(--desk-safe-left) - var(--desk-safe-right)) var(--desk-safe-bottom)',
+        size: 'min(var(--desk-sheet-width), 100% - var(--desk-safe-left) - var(--desk-safe-right)) var(--desk-safe-bottom)',
         position: 'calc(50% + (var(--desk-safe-left) - var(--desk-safe-right)) / 2) 100%',
         repeat: 'no-repeat',
       }
@@ -329,9 +329,32 @@ describe('the safe area (#608)', () => {
         expect(value(stage, 'background-color')).toBe(DIM)
         expect(value(stage, 'animation')).toBe('desk-bands-dim .16s var(--desk-ease)')
         expect(foot(stage)).toEqual({ image: SHEET_FOOT, ...FOOT_BOX })
-        // As wide as the sheet is, the window's width up to a sheet's (the 440 its own width is held to), centred on the
-        // window, not the screen, should the two sides' insets differ.
-        expect(value(sheet, 'width')).toBe('min(440px, 100%)')
+        // As wide as the sheet is, the window's width up to a sheet's, centred on the window, not the screen, should the
+        // two sides' insets differ.
+        expect(value(sheet, 'width')).toBe('min(var(--desk-sheet-width), 100%)')
+      })
+
+      it('has its band follow a width the app gives sheets, and its side lines the sheet\'s own border', () => {
+        phone(PORTRAIT)
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true}
+              renderWindow={() => <Sheet open placement="bottom" onDismiss={() => {}} title="Send?" />} />
+          </DeskProvider>,
+        )
+        const stage = document.querySelector('.desk-stage')!
+        const sheet = document.querySelector('[data-desk-window="inbox"] .desk-sheet')!
+        // What each is held to before the window's own width: the first term of its min().
+        const cap = (element: Element, declared: string) => px(declared.match(/^min\(((?:var\([^()]*\)|[^,])+),/)![1]!, element)
+        const widths = () => [cap(sheet, value(sheet, 'width')!), cap(stage, value(stage, 'background-size')!)]
+        expect(widths()).toEqual([440, 440])
+        document.documentElement.style.setProperty('--desk-sheet-width', '320px')
+        expect(widths()).toEqual([320, 320])
+        // The lines at the band's sides are the sheet's border, in its width and colour.
+        const [, width, colour] = value(sheet, 'border')!.match(/^(\S+) solid (.+)$/)!
+        expect(SHEET_FOOT).toBe(`linear-gradient(to right, ${colour} ${width}, var(--desk-surface) 0 calc(100% - ${width}), ${colour} 0)`)
       })
 
       it('over a centred sheet keeps the band under it its own, the rest of the bands dimmed twice as the window is', () => {

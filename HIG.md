@@ -869,7 +869,7 @@ From least to most interrupting — use the least that works:
 | **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window or over the whole desk, or an alert opens that wasn't asked from it (or is up as it opens) |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's; and keys typed in it reach nothing it covers |
-| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
+| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred (at the page's foot, a touch confirm, §3), it blocks the whole desk until it is done |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
 - Progress: a spinner (`Spinner`, or `Loading` for a view with nothing else on it yet) for under

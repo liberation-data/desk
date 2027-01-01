@@ -167,14 +167,14 @@
 
 /*
  * A bottom sheet over it (Sheet's placement="bottom", desk#612) stands on the window's foot, just above the home bar:
- * the band under it is the sheet's, its surface and its side lines at its width (min(440px, the window's), centred on
- * the window), so the sheet runs to the screen's foot as a phone's does. The rest of the bands dim, and fade, as under
+ * the band under it is the sheet's, its surface and its side lines (its border) at its width (--desk-sheet-width, held to
+ * the window's, centred on the window), so the sheet runs to the screen's foot as a phone's does. The rest of the bands dim, and fade, as under
  * any sheet, once or twice by the rules above: these set only the image, so over a centred sheet it is the same. Under
  * a sheet opened over it, its band dims as it does, by that sheet's scrim. A forced palette drops the image: Canvas.
  */
 .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim[data-placement="bottom"]:not([data-level="desk"])) {
   background-image: linear-gradient(to right, var(--desk-rule) 1px, var(--desk-surface) 0 calc(100% - 1px), var(--desk-rule) 0);
-  background-size: min(440px, 100% - var(--desk-safe-left) - var(--desk-safe-right)) var(--desk-safe-bottom);
+  background-size: min(var(--desk-sheet-width), 100% - var(--desk-safe-left) - var(--desk-safe-right)) var(--desk-safe-bottom);
   background-position: calc(50% + (var(--desk-safe-left) - var(--desk-safe-right)) / 2) 100%;
   background-repeat: no-repeat;
 }
