@@ -173,9 +173,9 @@ export interface HostOverviewProps {
    */
   readonly keysHint?: SwitchKeys | null
   /**
-   * The switching keys (HostShell's `keys`), which keep working while it is open (#276): ← and → move the highlight
-   * from workspace to workspace, as plain arrows do, and letting go of the modifiers goes to the highlighted one; ↑
-   * again closes it, there (back where it was opened, if the person didn't move). The platform's defaults when left
+   * The switching keys (HostShell's `keys`), which keep working while it is open (#276): ← moves the highlight to the
+   * previous workspace and → to the next (in right to left too, unlike plain arrows, desk#658), and letting go of the
+   * modifiers goes to the highlighted one; ↑ again closes it, there (back where it was opened, if the person didn't move). The platform's defaults when left
    * out, as HostShell's; none with null. HostShell passes on the keys it hears on the same page, whatever these are.
    */
   readonly keys?: SwitchKeys | null

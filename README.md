@@ -2585,7 +2585,8 @@ and does what the overlay says:
   from assistive tech while it is open (`aria-modal`). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
   pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
   it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
-  with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
+  with their modifiers still held: ← moves the focus to the previous workspace and → to the next (in right to left
+  too, unlike the plain arrows, #658), and letting go of the modifiers
   goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
   it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).
   An arrow with Ctrl, Alt, ⌘ or Shift is never a plain one. They are `keys`, the platform's defaults when left

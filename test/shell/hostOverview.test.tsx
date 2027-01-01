@@ -1308,6 +1308,16 @@ describe('the overview in right to left', () => {
       expect(document.activeElement).toBe(tiles[1])
     }))
 
+  it('keeps Home on the first workspace, now at the right, and End on the last: the list’s order, not the line’s', () =>
+    inPage('rtl', null, async () => {
+      await opened()
+      const tiles = tilesOf()
+      fireEvent.keyDown(tiles[0]!, { key: 'End' })
+      expect(document.activeElement).toBe(tiles[2])
+      fireEvent.keyDown(tiles[2]!, { key: 'Home' })
+      expect(document.activeElement).toBe(tiles[0])
+    }))
+
   it('reads left to right inside a left-to-right part of a right-to-left page: its own layer rules', () =>
     inPage('rtl', 'ltr', async () => {
       await opened()

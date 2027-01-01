@@ -419,6 +419,21 @@ describe('the row in right to left', () => {
     }
   })
 
+  it('mirrors each title with its tile, so it still keeps to the part that shows', () => {
+    // A long row, whose end tiles run off the edges: their titles are the ones kept in.
+    const ltr = overviewTiles(6, overview(0), 1000)
+    const rtl = overviewTiles(6, overview(0), 1000, true)
+    expect(ltr.some(p => p.title === null)).toBe(true)
+    expect(ltr.some(p => p.title && Math.abs(p.title.left - p.title.right) > 1)).toBe(true)
+    rtl.forEach((place, i) => {
+      const t = ltr[i]!.title
+      if (!t) return expect(place.title).toBeNull()
+      expect(place.title!.left).toBeCloseTo(t.right)
+      expect(place.title!.right).toBeCloseTo(t.left)
+      expect(place.title!.scale).toBeCloseTo(t.scale)
+    })
+  })
+
   it('leaves left to right as it was, with the direction given or not', () => {
     expect(overviewTiles(3, overview(0), 1000, false)).toEqual(overviewTiles(3, overview(0), 1000))
     expect(overviewTiles(3, overview(0), 1000)[0]!.x).toBeLessThan(0)
