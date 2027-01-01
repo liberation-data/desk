@@ -395,6 +395,42 @@ describe('TokenField: tokens', () => {
     expect(value()).toBe(fullText(ADA))
   })
 
+  // The tokens lie along the line before the text (desk#601): in right to left they are to its right.
+  it('in right to left, Right goes from the text to the last token and on back, and Left forward and on to the text', async () => {
+    const user = userEvent.setup()
+    render(<div dir="rtl"><Harness initial={[ADA, ALAN, GRACE]} /></div>)
+    await user.click(field())
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(token('Grace'))
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(token('Alan'))
+    await user.keyboard('{Home}')
+    expect(document.activeElement).toBe(token('Ada'))
+    // Home and End are the first token and the text, in either direction.
+    await user.keyboard('{End}')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(token('Grace'))
+    await user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{ArrowRight}{Shift>}{ArrowRight}{/Shift}')
+    expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([false, true, true])
+  })
+
+  it('reads the direction in the field, so a left-to-right one in a right-to-left page steps back with Left', async () => {
+    const user = userEvent.setup()
+    render(<div dir="rtl"><div dir="ltr"><Harness initial={[ADA, ALAN]} /></div></div>)
+    await user.click(field())
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(token('Alan'))
+    await user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(token('Ada'))
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(document.activeElement).toBe(field())
+  })
+
   it('selects several with Shift+click', async () => {
     const { user } = mount({ initial: [ADA, ALAN, GRACE] })
     await user.click(token('Ada'))
