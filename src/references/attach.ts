@@ -1,9 +1,9 @@
 import { WILL_PERFORM } from '../core/commands.js'
-import { followAnchor, openedFrom, placePopover } from '../react/follow.js'
+import { followAnchor, openedFrom, placePopover, shadowOf } from '../react/follow.js'
 import { openLayer } from '../react/layerStack.js'
 import { activeIn, CLOSED, next, returnIn, shownIn } from './list.js'
 import type { ListEvent, ListState, ReferenceAnswer, ReferenceChoice } from './list.js'
-import { addressedAt, addressedIn, canWrite, draftOf, edited, goesOn, inserted, saysMore, soughtAt, valueOf, wholeOf, withNames } from './text.js'
+import { addressedAt, addressedIn, canWrite, draftOf, edited, goesOn, inserted, partOf, saysMore, soughtAt, valueOf, wholeOf, withNames } from './text.js'
 import type { Draft, Edited, PlacedReference, Reference, ReferenceSign, Sought, Span } from './text.js'
 
 /*
@@ -62,6 +62,10 @@ const TEXT_TYPES = ['text', 'search', 'tel']
 const MOST_KEPT = 2_000_000
 /** How long an answer may take before the list says it is looking: most come before that would be read. */
 const SLOW = 400
+/** How long until it says that none is coming, and Return is the field's again. An answer after that is still shown. */
+const TOO_SLOW = 6000
+/** How often a field nobody is in is looked at, for whether its marks still lie over its words. */
+const IDLE = 200
 /** What deletes to one side of the caret, no further than the word there. */
 const BACK = ['deleteContentBackward', 'deleteWordBackward']
 const FORWARD = ['deleteContentForward', 'deleteWordForward']
@@ -69,8 +73,12 @@ const FORWARD = ['deleteContentForward', 'deleteWordForward']
 /** What of the field's type its marks are drawn in, so each stands exactly over its words. */
 const TYPE = [
   'direction', 'fontFamily', 'fontSize', 'fontStretch', 'fontStyle', 'fontVariant', 'fontWeight', 'letterSpacing', 'lineHeight',
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'tabSize', 'textAlign', 'textIndent', 'textTransform', 'wordSpacing',
+  'overflowWrap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'tabSize', 'textAlign', 'textIndent', 'textTransform',
+  'unicodeBidi', 'whiteSpace', 'wordBreak', 'wordSpacing', 'zoom',
 ] as const
+
+/** What a copy holds its references as, beside its words. Only what a paste would take from a link anyway is taken from it. */
+const CARRIED = 'application/x-desk-references'
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -82,7 +90,27 @@ const make = (name: string, className: string) => {
   return element
 }
 
-const counted = (count: number) => (count === 0 ? 'No suggestions' : count === 1 ? '1 suggestion' : `${count} suggestions`)
+/**
+ * How far the field stands from the place its marks are laid in. Where it is zoomed, the browser measures from whatever
+ * around it isn't zoomed alike, which holds no marks unless it is a place itself: then on from there. One taken out of the
+ * page's flow says itself where it is, in the same place as its marks.
+ */
+function offset(field: HTMLElement, type: CSSStyleDeclaration): readonly [number, number] {
+  const zoom = field.currentCSSZoom ?? 1
+  let [x, y] = [field.offsetLeft, field.offsetTop]
+  if (zoom === 1) return [x, y]
+  if (/^(fixed|absolute)$/.test(type.position)) return [parseFloat(type.left) + parseFloat(type.marginLeft), parseFloat(type.top) + parseFloat(type.marginTop)]
+  for (let one = field.offsetParent; one instanceof HTMLElement && one !== one.ownerDocument.body; one = one.offsetParent) {
+    const { position, transform } = getComputedStyle(one)
+    if (position !== 'static' || transform !== 'none') break
+    const by = (one.currentCSSZoom ?? 1) / zoom
+    x += (one.offsetLeft + one.clientLeft) * by
+    y += (one.offsetTop + one.clientTop) * by
+  }
+  return [x, y]
+}
+
+const counted = (count: number) => (count === 1 ? '1 suggestion' : `${count} suggestions`)
 
 export function attachReferences(field: ReferenceInput, value: string, options: () => ReferenceOptions): ReferenceHandle {
   const oneLine = field.localName === 'input'
@@ -105,8 +133,11 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   let held = false
   /** The draft an input method began in, while it is composing: its words aren't words yet. */
   let composing: Draft | undefined
+  /** It is being ended here, for a row that was pressed: what it puts in after would undo the choice. */
+  let ending = false
   /** The answer looked for is taking long. */
   let slow: ReturnType<typeof setTimeout> | true | undefined
+  let tooSlow: ReturnType<typeof setTimeout> | undefined
   let gone = false
 
   /**
@@ -123,8 +154,11 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   marks.dataset.field = oneLine ? 'line' : 'lines'
   const said = make('span', 'desk-reference-said')
   said.setAttribute('role', 'status')
-  field.after(marks, said)
-  const own = new Map(['autocomplete', 'aria-autocomplete', 'aria-controls', 'aria-activedescendant', 'aria-keyshortcuts'].map(name => [name, field.getAttribute(name)]))
+  const names = make('span', 'desk-reference-said')
+  names.id = `${id}-names`
+  names.hidden = true
+  field.after(marks, said, names)
+  const own = new Map(['role', 'autocomplete', 'aria-autocomplete', 'aria-controls', 'aria-activedescendant', 'aria-describedby', 'aria-expanded', 'aria-haspopup', 'aria-keyshortcuts'].map(name => [name, field.getAttribute(name)]))
   /** An attribute of the field's while it has references: what the page gave it once there is nothing to say. */
   const name = (attribute: string, to?: string) => {
     const said = to ?? own.get(attribute)
@@ -133,6 +167,13 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
   name('aria-autocomplete', 'list')
   name('autocomplete', 'off')
+  // A text area has no such role to take: what its list holds is said instead.
+  const combobox = oneLine && !own.get('role')
+  if (combobox) {
+    name('role', 'combobox')
+    name('aria-haspopup', 'listbox')
+    name('aria-expanded', 'false')
+  }
   if (options().onInspect) name('aria-keyshortcuts', [own.get('aria-keyshortcuts'), 'Alt+Enter'].filter(Boolean).join(' '))
   /** In a shadow root the document knows only its host as active. */
   const active = () => (field.getRootNode() as Document | ShadowRoot).activeElement === field
@@ -206,13 +247,14 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const { inputType, data } = event
     if (!event.cancelable || event.isComposing || composing) return
     let next: Edited | undefined
-    if (inputType.startsWith('delete')) {
+    // A drag takes what was selected, as what it carries is no more.
+    if (inputType.startsWith('delete') && inputType !== 'deleteByDrag') {
       const one = from < to ? over : BACK.includes(inputType) ? { from: from - 1, to } : FORWARD.includes(inputType) ? { from, to: to + 1 } : over
       const all = wholeOf(draft, one)
       if (all.from !== one.from || all.to !== one.to || (from === to && draft.references.some(({ at, end }) => at === all.from && end === all.to)))
         next = edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all)
     } else {
-      const put = inputType === 'insertText' || isPaste(inputType) ? (data ?? event.dataTransfer?.getData('text/plain'))?.replace(/\r\n?/g, '\n') : undefined
+      const put = inputType === 'insertText' || isPaste(inputType) ? (carried || (data ?? event.dataTransfer?.getData('text/plain')))?.replace(/\r\n?/g, '\n') : undefined
       if (put && !(oneLine && put.includes('\n'))) {
         const text = draft.text.slice(0, from) + put + draft.text.slice(to)
         next = made(text, from + put.length, inputType)
@@ -222,6 +264,30 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (!next) return
     event.preventDefault()
     if (put(next)) goOn(inputType)
+  }
+
+  /** What a paste or a drop brings from a field like this one, its references written out. */
+  let carried = ''
+
+  /** Copies, cuts or drags the references too, for a field like this one; any other place gets their names. A cut takes each it touches whole. */
+  function onCarry(event: ClipboardEvent | DragEvent) {
+    const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+    const cut = event.type === 'cut' && writable()
+    const all = cut ? wholeOf(draft, selected()) : selected()
+    const part = partOf(draft, all)
+    if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
+    data.setData('text/plain', part.text)
+    data.setData(CARRIED, valueOf(part))
+    if (event.type === 'dragstart') return
+    event.preventDefault()
+    over = selected()
+    if (cut && put(edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all))) leave()
+  }
+
+  function onBring(event: ClipboardEvent | DragEvent) {
+    carried = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED) ?? ''
+    // The browser types it as soon as this is heard.
+    setTimeout(() => (carried = ''))
   }
 
   /** Whether the field takes as much: less than it holds always, as from the person's own hands. */
@@ -245,7 +311,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const more = 'from' in to && !script && !history && !isComposing && to.draft.text !== field.value
     const goes = more ? put(to) : change(to, was ? 'old' : 'new')
     over = undefined
-    // An input method's words aren't words yet.
+    // An input method's words aren't words yet, but a phone's are for the list: it composes every one.
+    if (goes && isComposing) tell({ on: 'typed', sought: soughtNow() })
     if (!goes || isComposing) return
     // A script in a field nobody is in, its Undo too, looks for nobody.
     if ((script || history) && !active()) leave()
@@ -342,7 +409,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     else document.execCommand?.('delete')
     if (putting && !gone) {
       field.setRangeText(words, from, was.length - rest, 'end')
-      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }))
+      field.dispatchEvent(new (globalThis.InputEvent ?? Event)('input', { bubbles: true, inputType: 'insertReplacementText' }))
     }
     putting = undefined
     over = undefined
@@ -379,6 +446,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function drawMarks(all = false) {
     const sought = seekingIn(state)
+    // The field's text reads the same with a name in it or the words alone, so which are names is its description.
+    const linked = draft.references.map(({ sign, name }) => sign + name).join(', ')
+    if (names.textContent !== linked) names.textContent = linked && `Linked: ${linked}`
+    name('aria-describedby', linked ? [own.get('aria-describedby'), names.id].filter(Boolean).join(' ') : undefined)
     marks.replaceChildren()
     marked.clear()
     if (!draft.references.length && !sought && !all) return
@@ -398,37 +469,19 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     fit()
   }
 
-  /** What the marks are placed in, and the field is measured from; none while it isn't shown. */
-  let place: Element | null = null
+  /** Where the marks were last placed, and in what type. */
+  let placed = ''
+  let following = false
+  /** Placed again with the marks, where the list is open. */
+  let placeList: (() => void) | undefined
   const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => fit())
-  const rows = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(watch)
 
-  /** Watches all that can move the field in its place: each element beside it, and beside what it is in, out to there. */
-  function watch() {
-    sizes?.disconnect()
-    rows?.disconnect()
-    place = field.offsetParent
-    sizes?.observe(field)
-    for (let at: Element | null = place && field; at && at !== place; at = at.parentElement) {
-      const parent = at.parentElement
-      if (!parent) break
-      sizes?.observe(parent)
-      rows?.observe(parent, { childList: true })
-      // What floats over the page, the list and the marks too, moves nothing.
-      for (const beside of parent.children) if (!/^(absolute|fixed)$/.test(getComputedStyle(beside).position)) sizes?.observe(beside)
-    }
-    fit()
-  }
-
+  /** Lays the marks over the field's text, and goes on doing so. */
   function fit() {
-    if (field.offsetParent !== place) {
-      // Shown, or put elsewhere, since: what is around it is another, and watched from the next frame on.
-      place = field.offsetParent
-      requestAnimationFrame(() => gone || watch())
-    }
+    // Put in another place, or in one at last: its marks go with it.
+    if (marks.parentNode !== field.parentNode) field.after(marks, said, names)
     if (!marks.firstChild) return
     const type = getComputedStyle(field)
-    for (const name of TYPE) marks.style[name] = type[name]
     let [left, top, width, height] = [field.clientLeft, field.clientTop, field.clientWidth, field.clientHeight]
     if (oneLine) {
       // An input's words scroll inside its padding, in the middle of its box, however tall that is. Browsers don't agree
@@ -438,16 +491,44 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       top = inset('Top')
       width = field.offsetWidth - left - inset('Right')
       height = field.offsetHeight - top - inset('Bottom')
-      marks.style.padding = '0'
-      marks.style.lineHeight = `${height}px`
     }
+    // A zoomed border is part of a pixel wide, which `clientLeft` rounds. A scroll bar on that side is in it too.
+    if (!oneLine && field.currentCSSZoom !== 1) {
+      left += parseFloat(type.borderLeftWidth) - Math.round(parseFloat(type.borderLeftWidth)) || 0
+      top += parseFloat(type.borderTopWidth) - Math.round(parseFloat(type.borderTopWidth)) || 0
+    }
+    const style: Record<string, string> = Object.fromEntries(TYPE.map(name => [name, type[name]]))
     // Inside the field's border, and short of its scroll bar.
-    marks.style.left = `${field.offsetLeft + left}px`
-    marks.style.top = `${field.offsetTop + top}px`
-    marks.style.width = `${width}px`
-    marks.style.height = `${height}px`
+    const [x, y] = offset(field, type)
+    Object.assign(style, { left: `${x + left}px`, top: `${y + top}px`, width: `${width}px`, height: `${height}px` })
+    if (oneLine) Object.assign(style, { padding: '0', lineHeight: `${height}px`, whiteSpace: 'pre' })
+    style.position = type.position === 'fixed' ? 'fixed' : 'absolute'
+    const now = Object.values(style).join()
+    if (now !== placed) {
+      placed = now
+      Object.assign(marks.style, style)
+      for (const one of [marks, said, names]) one.slot = field.slot
+      placeList?.()
+    }
     marks.scrollTop = field.scrollTop
     marks.scrollLeft = field.scrollLeft
+    follow()
+  }
+
+  /**
+   * Looks again whether the field moved or its type changed: a margin beside it, a gap, the text size or a look can do either
+   * and nothing says so. In the next frame where the person is in it, else now and then; not while nothing is marked, nor
+   * while it isn't shown (its size says when it is).
+   */
+  function follow() {
+    if (following || gone || !field.getClientRects().length) return
+    following = true
+    const again = () => {
+      following = false
+      if (!gone) fit()
+    }
+    if (active()) requestAnimationFrame(again)
+    else setTimeout(again, IDLE)
   }
 
   /* ── The list ── */
@@ -473,6 +554,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const stop = giveUp
     giveUp = undefined
     if (slow !== true) clearTimeout(slow)
+    clearTimeout(tooSlow)
     slow = undefined
     try {
       stop?.()
@@ -481,13 +563,19 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     }
   }
 
+  function takesLong() {
+    if (slow !== true) clearTimeout(slow)
+    slow = true
+    drawList()
+  }
+
   function look({ sign, words, at }: Sought) {
     const asked = state
     let wanted = true
-    slow = setTimeout(() => {
-      slow = true
-      drawList()
-    }, SLOW)
+    slow = setTimeout(takesLong, SLOW)
+    tooSlow = setTimeout(() => {
+      if (!shownIn(state).length || state.is === 'looking') tell({ on: 'answer', answer: { choices: [], note: 'Suggestions are taking too long. Keep typing to try again.' } })
+    }, TOO_SLOW)
     let stop: ReturnType<ReferenceLookup> = undefined
     giveUp = () => {
       wanted = false
@@ -495,7 +583,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     }
     const answer = (to: ReferenceAnswer) => {
       if (!wanted) return
-      if (!to.more && slow !== true) clearTimeout(slow)
+      if (!to.more) {
+        if (slow !== true) clearTimeout(slow)
+        clearTimeout(tooSlow)
+      }
       tell({ on: 'answer', answer: to })
     }
     try {
@@ -523,15 +614,21 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     // Kept while the next letters' choices are looked for, as the choices are.
     if (answer || !choices.length) path.textContent = answer?.within?.join(' › ') ?? ''
     path.hidden = !path.textContent
-    note.textContent = answer?.note ?? (looking ? (slow === true ? 'Looking…' : '') : choices.length ? '' : 'No matches.')
+    note.textContent = answer?.note ?? (looking ? (slow === true ? 'Looking…' : '') : choices.length ? '' : 'No matches. Keep typing, or press Escape to close this.')
     note.hidden = !note.textContent
-    const saying = !open ? '' : answer && !looking ? [path.textContent, counted(choices.length), answer.note].filter(Boolean).join('. ') : note.textContent || said.textContent
+    const saying = !open ? '' : answer && !looking ? [path.textContent, choices.length ? counted(choices.length) : '', note.textContent].filter(Boolean).join('. ') : note.textContent || said.textContent
     if (said.textContent !== saying) said.textContent = saying
     if (open && !closeList) openList()
     if (!open) closeList?.()
     const at = active && open ? choices.indexOf(active) : -1
     name('aria-controls', open && choices.length ? list.id : undefined)
     name('aria-activedescendant', at < 0 ? undefined : `${id}-${at}`)
+    if (combobox) name('aria-expanded', String(open && !!choices.length))
+    // An id says nothing out of a shadow root, where the list is: the elements themselves do.
+    if (open && shadowOf(field)) {
+      field.ariaControlsElements = choices.length ? [list] : null
+      field.ariaActiveDescendantElement = list.children[at] ?? null
+    }
     list.children[at]?.scrollIntoView?.({ block: 'nearest' })
   }
 
@@ -550,24 +647,41 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (choice.detail) words.appendChild(make('span', 'desk-reference-detail')).textContent = choice.detail
     if (choice.kind) option.appendChild(make('span', 'desk-reference-kind')).textContent = choice.kind
     // The press that ends on it chooses it, as a menu's does; the panel keeps the focus in the text meanwhile.
-    option.addEventListener('click', () => state.is === 'answered' && take(state.sought, choice.insert))
+    option.addEventListener('click', () => {
+      if (state.is !== 'answered') return
+      const { sought } = state
+      if (composing) {
+        // Every browser ends it as the field loses the focus, which the choice gives back.
+        ending = true
+        field.blur()
+        if (composing) onComposed()
+        ending = false
+      }
+      take(sought, choice.insert)
+    })
     return option
   }
 
   function openList() {
     delete panel.dataset.side
-    document.body.append(panel)
+    // A modal dialog is over all of the body, and nothing out of it can be pressed.
+    const over = (one: Element): Element => {
+      const host = shadowOf(one)?.host
+      return one.closest('dialog[open]') ?? (host ? over(host) : document.body)
+    }
+    over(field).append(panel)
     panel.dir = getComputedStyle(field).direction
     const anchor = () => marks.querySelector<HTMLElement>('.desk-reference-sign') ?? field
     // On the side it opened on for as long as it is open: one that grew would jump over the text otherwise.
     const place = () => placePopover(anchor(), panel, panel.dataset.side === 'above' ? 'above' : 'below', panel.dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
+    placeList = place
     const unfollow = followAnchor({ current: panel }, place, { anchor: field, control: () => openedFrom(field), onHidden: leave, content: list })
     const closeLayer = openLayer(id, () => {
       naming = undefined
       tell({ on: 'dismiss' })
     })
     closeList = () => {
-      closeList = undefined
+      closeList = placeList = undefined
       unfollow()
       closeLayer()
       panel.remove()
@@ -580,16 +694,22 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     // In place of all that was typed for it, also what the caret went back over.
     const to = inserted(draft, at, draft.text.length - rest, choice)
     if (!fits(to)) return tell({ on: 'answer', answer: { ...(state.is === 'answered' ? state.answer : { choices: [] }), note: 'That doesn’t fit: this field takes no more.' } })
+    const { name = '', detail } = (state.is === 'answered' && state.answer.choices.find(({ insert }) => insert === choice)) || {}
     naming = undefined
     tell({ on: 'leave' })
-    if (put(to) && typeof choice === 'string' && choice.endsWith(':')) seek(true)
+    if (!put(to)) return
+    if (typeof choice === 'string' && choice.endsWith(':')) seek(true)
+    else said.textContent = `${name || (typeof choice === 'string' ? choice : choice.name)}${detail ? `, ${detail}` : ''}, added`
   }
 
   /* ── The person ── */
 
   function onKeyDown(event: KeyboardEvent) {
     // On its way to the field: this one's, before the sheet or popover around it hears the key.
-    if (event.composedPath()[0] !== field) return
+    // Out of a closed shadow root only its host is said.
+    const [at] = event.composedPath()
+    const root = shadowOf(field)
+    if (at !== field && !(root && at === root.host && root.activeElement === field)) return
     const ours = () => {
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -608,13 +728,14 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const typed = key !== 'Enter' || (state.is === 'answered' && state.moved) ? undefined : !sought ? naming : naming?.from === sought.at ? { from: sought.at, to: sought.end } : undefined
     const who = typed && addressedAt(draft, typed.from, everyone())
     const named = who?.end === typed?.to ? who : undefined
-    const whole = named && !modified && !saysMore(draft, named) && {
+    const says = !!named && saysMore(draft, named)
+    const whole = named && !modified && (sought || !says) && {
       at: named.at,
       rest: sought?.rest ?? draft.text.length - named.end,
       insert: { sign: named.sign, kind: named.kind, key: named.key, name: named.name },
     }
     // A field it fills has no room to go on from it, so with no list to say so this Return is the field's.
-    if (whole && (sought || fits(inserted(draft, whole.at, draft.text.length - whole.rest, whole.insert)))) {
+    if (whole && ((sought && !says) || fits(inserted(draft, whole.at, draft.text.length - whole.rest, whole.insert)))) {
       ours()
       held = true
       take(whole, whole.insert)
@@ -632,6 +753,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       held = key === 'Enter'
       const choice = activeIn(state)
       if (whose === 'take' && choice) take(sought, choice.insert)
+      // A press that does nothing yet says why at once.
+      else if (slow !== true) takesLong()
     } else if (key === 'Backspace' && field.selectionStart === field.selectionEnd && sought.words.endsWith(':') && state.is === 'answered' && state.answer.within?.length) {
       // Back out of the last part of a path, in one press as it was chosen.
       ours()
@@ -676,20 +799,24 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   on(window, 'keydown', onKeyDown, true)
   on(field, 'keyup', () => (held = false))
   on(field, 'focus', () => (entered = true))
-  on(field, 'blur', leave)
+  on(field, 'blur', () => ending || leave())
   // A command that acts on what the field shows, run from a menu or a shortcut, which never takes the focus.
   on(field, WILL_PERFORM, leave)
   on(field, 'click', () => inspect((at, end, caret) => at < caret && caret < end))
   on(field, 'scroll', () => fit())
+  for (const type of ['copy', 'cut', 'dragstart']) on(field, type, onCarry)
+  for (const type of ['paste', 'drop']) on(field, type, onBring)
+  // Emptied once all have heard of it, with no input event.
+  if (field.form) on(field.form, 'reset', event => setTimeout(() => !gone && !event.defaultPrevented && field.value !== draft.text && onInput(event)))
   on(document, 'selectionchange', onCaret)
   // One in a shadow root is told of only here.
   on(field, 'selectionchange', onCaret)
   on(panel, 'pointerdown', event => event.preventDefault())
   on(panel, 'mousedown', event => event.preventDefault())
   on(window, 'resize', fit)
-  watch()
+  sizes?.observe(field)
 
-  show({ draft, caret: draft.text.length })
+  show({ draft, caret: field.value === draft.text ? (field.selectionEnd ?? 0) : draft.text.length })
   keep()
   /** The value the app last gave, while the draft is still that one: written otherwise than here, it is no change. */
   let given = { value, draft }
@@ -728,9 +855,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       closeList?.()
       listening.forEach(stop => stop())
       sizes?.disconnect()
-      rows?.disconnect()
       marks.remove()
       said.remove()
+      names.remove()
       for (const attribute of own.keys()) name(attribute)
     },
   }

@@ -3344,7 +3344,7 @@ A choice brings its own sign, so `@` can offer things too, and choosing one writ
 import { Composer } from '@liberation-data/desk/react'
 import { useReferences } from '@liberation-data/desk/references/react'
 import type { ReferenceLookup } from '@liberation-data/desk/references/react'
-import '@liberation-data/desk/css/references.css'
+import '@liberation-data/desk/css/references.css'             // after desk.css, or tokens.css
 
 const lookup: ReferenceLookup = ({ sign, words, first }, show) => {
   show({ choices: known(sign, words), more: true })          // what the page has now
@@ -3358,14 +3358,20 @@ const lookup: ReferenceLookup = ({ sign, words, first }, show) => {
 
 const box = useReferences({ value: draft, onChange: setDraft, lookup, addresses: people })
 
-<Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => send(draft)} />
+<Composer
+  fieldRef={box.ref}
+  value={box.text}
+  onChange={box.onText}
+  onSubmit={() => send(draft)}                             // `draft`, not what onSubmit is given: that is the words alone
+  placeholder="@ to ask someone, # to name something"
+/>
 ```
 
 A choice is `{ id, name, kind?, detail?, insert }`. `insert` is a reference, `{ sign, kind, name, key }` with `kind` in
 small letters and `-` and `key` your own id, or plain words where the words are all there is (`'/focus'`). The lookup hears `first`, whether the
 sign starts the text, where a command goes. It is called at every letter, so wait a moment before asking a server, and
-always show an answer, if only `{ choices: [] }`: Return waits for it, and the list says it is looking where that takes long. An answer with no
-choices can say why, with `note`.
+always show an answer, if only `{ choices: [] }`. Until there is one Return does nothing, and the list says it is looking. After
+six seconds with none it says so, and Return is the field's again. An answer with no choices can say why, with `note`.
 
 Many kinds of thing fit in one list by a **path**. Offer the kinds where only the sign is typed, each with an `insert` that
 ends in `:`, as `'#memory:'`. Choosing one, or typing it, goes on with `words` of `memory:`, and the answer to that says
@@ -3373,7 +3379,8 @@ where it is with `within: ['Memories']`, shown over the choices. Backspace then 
 finding: what is chosen at its end takes its place in the text.
 
 `addresses` is everyone `@` can address, as references. One of their names in full, typed or pasted, needs no choosing: it
-becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list.
+becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list:
+nobody is guessed, and one not chosen stays words, unmarked.
 A name in code, or in a link of the text's own, stays words.
 
 The value is Markdown you can keep and send anywhere text goes, each reference a link in it:
@@ -3387,20 +3394,26 @@ shows the same: put a reference in backticks and its mark goes. Two rules keep i
 - **Text from elsewhere brings no key for `@` or `/`.** A link that is pasted shows its name, and is addressed only if it is a
   name in `addresses`. An app whose `@` starts something should also show whom before it is sent, and send them apart
   from the text: a link in a document or an answer is only a link.
+  The value is yours, so its links are kept as they are: text somebody else wrote goes in by `plainText`.
 
 It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
-`value` and `onChange`. `box.start('@')` types the sign for a button. `onInspect(reference, mark)` hears a click on one, to
+`value` and `onChange`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
 say what it is now, and Alt+Enter with the caret in it. In a page without React, `attachReferences(field, value, () => ({
 lookup, onChange }))` from `@liberation-data/desk/references` does the same, and returns `set`, `start` and `detach`: that
 entry loads no package at all. An input has to be of type `text`, `search` or `tel`.
 
-Return or Tab takes the highlighted choice, the arrows move, Escape closes the list and leaves the words as words. A name
-typed in full leaves Return to the field, once there are words beside it: alone, it goes in like any other. Tab never waits
-for an answer. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo bring it back. A
-field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a choice doesn't fit. The marks are drawn over the field and follow it as what is
-around it changes size or comes and goes. It has to share a positioned ancestor with nothing between them that scrolls: a
-`Composer` is one itself, and for another field a wrapper of its own with `position: relative` always works. In an open
-shadow root the stylesheets have to be there too, and in the page, where the list is.
+While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
+field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
+and leaves the words as words. Copying, cutting and dragging carry a `#` reference to another of these fields, and its name anywhere
+else. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
+bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
+choice doesn't fit.
+
+The marks are drawn over the field and follow it wherever it goes and whatever its type becomes: while something is marked,
+the field is looked at each frame it has the focus, and five times a second otherwise. It has to share a positioned ancestor
+with nothing between them that scrolls: a `Composer` is one itself, and for another field a wrapper of its own with
+`position: relative` always works. In a shadow root the stylesheets have to be there too, and in the page, where the list is.
+The field is one of the same document, not a frame's.
 
 ## Sounds
 
@@ -3447,7 +3460,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 107.7 (hard cap 150), css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3, references 15.5
+npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 107.7 (hard cap 150), css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome

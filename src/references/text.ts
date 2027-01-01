@@ -27,6 +27,10 @@ export interface Reference {
 export interface PlacedReference extends Reference {
   readonly at: number
   readonly end: number
+}
+
+/** One in a draft. */
+export interface Standing extends PlacedReference {
   /** Found by its name in the words, not chosen or brought: words again where they come to be a link's of the text's own. */
   readonly named?: true
 }
@@ -34,7 +38,7 @@ export interface PlacedReference extends Reference {
 /** The text a person sees, and the references standing in it, in order. */
 export interface Draft {
   readonly text: string
-  readonly references: readonly PlacedReference[]
+  readonly references: readonly Standing[]
 }
 
 /** A link's words hold any character of Markdown's own only behind a `\`. */
@@ -183,10 +187,13 @@ function changed(was: string, text: string, caret: number, over: Span | undefine
   if (over && caret >= over.from && text.length - caret === was.length - over.to
     && text.startsWith(was.slice(0, over.from)) && text.endsWith(was.slice(over.to))) return over
   // Typing, deleting and pasting change what ends at the caret, and leave all after it. Anything else (a spelling put
-  // right elsewhere) is found from both ends.
-  const after = text.length - caret <= was.length && was.endsWith(text.slice(caret)) ? text.length - caret : sharedEnd(was, text)
-  const to = was.length - after
-  return { from: sharedStart(was.slice(0, to), text.slice(0, text.length - after)), to }
+  // right elsewhere, by a script that leaves the caret) is found from both ends, which then finds less of it changed.
+  const before = (after: number): Span => ({ from: sharedStart(was.slice(0, was.length - after), text.slice(0, text.length - after)), to: was.length - after })
+  const ends = before(sharedEnd(was, text))
+  const left = text.length - caret
+  if (left > was.length || !was.endsWith(text.slice(caret))) return ends
+  const typed = before(left)
+  return ends.to - ends.from < typed.to - typed.from ? ends : typed
 }
 
 /** What a deletion from `from` up to `to` takes: all of each reference it touches. */
@@ -251,7 +258,7 @@ function settled(edit: Edited): Edited {
   }
 }
 
-const inOrder = (references: readonly PlacedReference[]) => [...references].sort((a, b) => a.at - b.at)
+const inOrder = (references: readonly Standing[]) => [...references].sort((a, b) => a.at - b.at)
 
 /** A draft with `choice`, words or a reference, in place of what stood from `from` up to `to`, and a space after it. */
 export function inserted(draft: Draft, from: number, to: number, choice: string | Reference): Edited {
@@ -529,23 +536,43 @@ const inLink = (draft: Draft, at: number) => within(markdownOf(draft).links, at)
 const NAME_GOES_ON = /^[\p{L}\p{N}_-]/u
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
+/** Everyone by their name in small letters, and how long names are, the longest first: looked up once for each `@` in a paste. */
+const books = new WeakMap<readonly Reference[], { readonly names: Map<string, Reference[]>; readonly lengths: number[] }>()
+
+function bookOf(everyone: readonly Reference[]) {
+  let book = books.get(everyone)
+  if (!book) {
+    const names = new Map<string, Reference[]>()
+    for (const one of everyone) {
+      const name = one.name.toLowerCase()
+      const others = names.get(name)
+      if (others) others.push(one)
+      else names.set(name, [one])
+    }
+    book = { names, lengths: [...new Set(everyone.map(({ name }) => name.length))].filter(Boolean).sort((a, b) => b - a) }
+    books.set(everyone, book)
+  }
+  return book
+}
+
 /** Whom the text addresses with the `@` at `at`, their name in full, the longest there; null for nobody, or two of one name. */
-export function addressedAt(draft: Draft, at: number, everyone: readonly Reference[]): PlacedReference | null {
+export function addressedAt(draft: Draft, at: number, everyone: readonly Reference[]): Standing | null {
   const { text, references } = draft
   if (text[at] !== '@' || !/^$|[\s([“‘"']/u.test(text.slice(Math.max(at - 1, 0), at))) return null
-  const named = everyone.filter(({ name }) => {
-    const end = at + 1 + name.length
-    return name && same(text.slice(at + 1, end), name) && !NAME_GOES_ON.test(text.slice(end, end + 2)) && !references.some(reference => reference.at < end && reference.end > at)
-  })
-  const longest = Math.max(...named.map(({ name }) => name.length))
-  const [who, ...others] = named.filter(({ name }) => name.length === longest)
-  if (!who || others.length) return null
-  const found = { ...who, name: text.slice(at + 1, at + 1 + longest), at, end: at + 1 + longest, named: true as const }
-  return canWrite(found) && !inCode(draft, at, at + 1) && !inLink(draft, at) ? found : null
+  const { names, lengths } = bookOf(everyone)
+  for (const length of lengths) {
+    const end = at + 1 + length
+    const who = names.get(text.slice(at + 1, end).toLowerCase())?.filter(({ name }) => name.length === length)
+    if (!who?.length || NAME_GOES_ON.test(text.slice(end, end + 2)) || references.some(reference => reference.at < end && reference.end > at)) continue
+    if (who.length > 1) return null
+    const found = { ...who[0]!, name: text.slice(at + 1, end), at, end, named: true as const }
+    return canWrite(found) && !inCode(draft, at, at + 1) && !inLink(draft, at) ? found : null
+  }
+  return null
 }
 
 /** Whether a draft holds words beside its references and `who`, being named in it. */
-export const saysMore = ({ text, references }: Draft, who: PlacedReference) =>
+export const saysMore = ({ text, references }: Draft, who: Standing) =>
   /[\p{L}\p{N}]/u.test([...references, who].reduce((left, { at, end }) => left.slice(0, at) + ' '.repeat(end - at) + left.slice(end), text))
 
 /** Whether what is typed from the `@` at `at` up to the caret may yet become a longer name. */
@@ -555,7 +582,7 @@ export const goesOn = ({ text }: Draft, at: number, caret: number, everyone: rea
 /** What an edit left, with everyone addressed by name from `from` up to `to` as references: what a paste brought. */
 export function addressedIn(edit: Edited, from: number, to: number, everyone: readonly Reference[]): Edited {
   const { draft } = edit
-  const found: PlacedReference[] = []
+  const found: Standing[] = []
   for (let at = draft.text.indexOf('@', from); at >= 0 && at < to; at = draft.text.indexOf('@', Math.max(at + 1, found.at(-1)?.end ?? 0))) {
     const who = addressedAt(draft, at, everyone)
     if (who) found.push(who)
@@ -564,10 +591,10 @@ export function addressedIn(edit: Edited, from: number, to: number, everyone: re
 }
 
 /** What an edit left, with `found` as references too: one more of them can end what was code, or start it. */
-export const withNames = (edit: Edited, found: readonly PlacedReference[]): Edited =>
+export const withNames = (edit: Edited, found: readonly Standing[]): Edited =>
   found.length ? settled({ ...edit, draft: withReferences(edit.draft, found) }) : edit
 
-const withReferences = ({ text, references }: Draft, found: readonly PlacedReference[]): Draft => ({ text, references: inOrder([...references, ...found]) })
+const withReferences = ({ text, references }: Draft, found: readonly Standing[]): Draft => ({ text, references: inOrder([...references, ...found]) })
 
 /** What is being typed after a sign, with the caret at `caret`; null when it is after none. `was` is what was, before the caret moved or another letter. */
 export function soughtAt(draft: Draft, caret: number, was?: Sought): Sought | null {
@@ -583,3 +610,9 @@ export function soughtAt(draft: Draft, caret: number, was?: Sought): Sought | nu
   const rest = text.length - caret
   return { sign: sign as ReferenceSign, words, at, end: caret, rest: was?.at === at && was.sign === sign ? Math.min(was.rest, rest) : rest }
 }
+
+/** A part of a draft, with the references that stand whole in it. */
+export const partOf = ({ text, references }: Draft, { from, to }: Span): Draft => ({
+  text: text.slice(from, to),
+  references: references.filter(({ at, end }) => at >= from && end <= to).map(reference => ({ ...reference, at: reference.at - from, end: reference.end - from })),
+})

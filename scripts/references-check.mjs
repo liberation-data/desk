@@ -7,7 +7,8 @@
  *   - the list opens by the sign, inside the window, above a field at its foot, and stays on its side as it changes;
  *   - a choice taken goes in at the caret, sends nothing, and one Undo takes it back whole, one Redo puts it in again;
  *   - the marks stay over their words as the field moves: with the window, with what is before it, with a pane that scrolls;
- *   - all of it in a shadow root too;
+ *   - in a shadow root a button's sign, the list, its place beside the field and what a screen reader is told of it, and the
+ *     marks as what is around the host moves;
  *   - Backspace takes a reference whole, a word deleted too, and one Undo brings back who stood there, of two of one name. One
  *     pasted over another of its name is one step too;
  *   - a link pasted comes in as what a person sees of it, and one Undo takes it out;
@@ -202,9 +203,11 @@ await press('Backspace')
 // Return before the answer.
 await page.evaluate(() => (window.late = 700))
 await page.keyboard.type('@web')
+const shownAs = () => page.$eval('.desk-reference-panel', one => getComputedStyle(one).visibility)
+check('a list with nothing to show yet isn’t seen', (await shownAs()) === 'hidden')
 await page.keyboard.press('Enter')
 check('Return waits for the list', (await page.evaluate(() => window.sent.length)) === 0)
-check('a list with nothing to show yet isn’t seen', (await page.$eval('.desk-reference-panel', one => getComputedStyle(one).visibility)) === 'hidden')
+check('and the list says so at once', (await shownAs()) === 'visible')
 await page.waitForFunction(() => document.querySelector('.desk-reference-note').textContent === 'Looking…')
 check('and says it is looking once that takes long', (await page.$eval('.desk-reference-panel', one => getComputedStyle(one).visibility)) === 'visible')
 await page.waitForSelector('.desk-reference-option')
@@ -221,7 +224,9 @@ check('Return sends the value', (await page.evaluate(() => window.sent.join())) 
 
 await type('Ask @reviewer')
 await press('Enter')
-check('Return after a name in full sends it, linked', (await page.evaluate(() => window.sent.at(-1))) === 'Ask [@reviewer](ref:agent/reviewer)', await page.evaluate(() => window.sent.at(-1)))
+check('Return with the list open takes the name in full', (await value('chat')) === 'Ask [@reviewer](ref:agent/reviewer) ', await value('chat'))
+await press('Enter')
+check('and the next sends it, linked', (await page.evaluate(() => window.sent.at(-1))) === 'Ask [@reviewer](ref:agent/reviewer) ', await page.evaluate(() => window.sent.at(-1)))
 
 // A path: a kind chosen shows what is in it, and only the link stays.
 await type('See #')
@@ -315,6 +320,204 @@ for (const change of ['added', 'taller', 'gone']) {
   check(`the mark goes with a field that what is before it moves (${change})`, off <= 1, off)
 }
 
+// Nor does any of this change a size: what moves the field, or sets its text otherwise, one by one, in the field and out of it.
+const followed = await page.evaluate(async () => {
+  const place = document.getElementById('plain')
+  const field = place.querySelector('input')
+  const wait = () => new Promise(done => setTimeout(done, 280))
+  const marks = field.nextElementSibling
+  const at = () => [marks.getBoundingClientRect().left - field.getBoundingClientRect().left, marks.getBoundingClientRect().top - field.getBoundingClientRect().top, getComputedStyle(marks).fontSize === getComputedStyle(field).fontSize ? 0 : 99]
+  field.before(Object.assign(document.createElement('b'), { textContent: 'To ' }))
+  const beside = field.previousSibling
+  place.style.height = '200px'
+  field.style.height = '30px'
+  await wait()
+  const first = at()
+  const off = {}
+  const look = async (what, change, back) => {
+    change()
+    await wait()
+    off[what] = Math.max(...at().map((one, i) => Math.abs(one - first[i])))
+    back()
+    await wait()
+  }
+  for (const focused of [true, false]) {
+    if (focused) field.focus()
+    else field.blur()
+    const as = what => `${what}${focused ? '' : ', nobody in it'}`
+    await look(as('words in a line with it'), () => (beside.textContent = 'To whom it may concern '), () => (beside.textContent = 'To '))
+    await look(as('a margin'), () => (beside.style.marginRight = '40px'), () => (beside.style.marginRight = ''))
+    await look(as('its own place'), () => Object.assign(field.style, { position: 'relative', top: '20px' }), () => Object.assign(field.style, { position: '', top: '' }))
+    await look(as('a border'), () => (place.style.borderTop = '30px solid'), () => (place.style.borderTop = ''))
+    await look(as('the text size'), () => (field.style.fontSize = '20px'), () => (field.style.fontSize = ''))
+  }
+  beside.remove()
+  return off
+})
+for (const [what, off] of Object.entries(followed)) check(`the mark goes with a field moved by ${what}`, off <= 1, off)
+
+const elsewhere = await page.evaluate(async () => {
+  const wait = () => new Promise(done => setTimeout(done, 280))
+  const place = document.getElementById('plain')
+  const field = place.querySelector('input')
+  const other = place.parentElement.appendChild(Object.assign(document.createElement('div'), { style: 'position: relative; padding: 9px' }))
+  other.append(field)
+  await wait()
+  const went = field.nextElementSibling?.className
+  place.append(field)
+  await wait()
+  other.remove()
+  return [went, field.nextElementSibling?.className, document.querySelectorAll('.desk-reference-marks').length]
+})
+check('the marks go with a field put elsewhere', elsewhere.slice(0, 2).every(one => one === 'desk-reference-marks'), elsewhere)
+
+// Wrapped otherwise, or each paragraph in its own direction.
+await page.$eval('[aria-label="Brief"]', one => (one.style.whiteSpace = 'pre'))
+await clear('Brief')
+await type('A line much longer than the box it is in is wide, and then some @reviewer now')
+await settle()
+check('the marks lie over lines that don’t wrap', (await misdrawn('Brief')) < 0.02, await misdrawn('Brief'))
+await page.$eval('[aria-label="Brief"]', one => ((one.style.whiteSpace = ''), (one.dir = 'auto')))
+await clear('Brief')
+await page.evaluate(() => document.execCommand('insertText', false, 'نور\n'))
+await type('Ask @reviewer now')
+check('and over paragraphs of two directions', (await misdrawn('Brief')) < 0.02, await misdrawn('Brief'))
+await page.$eval('[aria-label="Brief"]', one => one.removeAttribute('dir'))
+
+// A field drawn larger or smaller than the page, in a place that is too.
+const zoomed = await page.evaluate(async () => {
+  const wait = () => new Promise(done => setTimeout(done, 280))
+  const off = {}
+  for (const field of [document.querySelector('[aria-label="Brief"]'), document.querySelector('#plain input')]) {
+    const parent = field.parentElement
+    for (const [own, outer, position = ''] of [['1.5', ''], ['0.8', ''], ['', '1.3'], ['1.5', '1.3'], ['1.5', '', 'fixed'], ['', '1.3', 'absolute']]) {
+      Object.assign(field.style, { position, ...(position && { left: '30px', bottom: '40px' }) })
+      field.style.zoom = own
+      parent.style.zoom = outer
+      await wait()
+      const marks = parent.querySelector('.desk-reference-marks')
+      const [a, b] = [field.getBoundingClientRect(), marks.getBoundingClientRect()]
+      const border = parseFloat(getComputedStyle(field).borderLeftWidth) * (Number(own) || 1) * (Number(outer) || 1)
+      const size = one => parseFloat(getComputedStyle(one).fontSize) * (one.currentCSSZoom ?? 1)
+      const pad = parseFloat(getComputedStyle(field).paddingLeft) * (Number(own) || 1) * (Number(outer) || 1)
+      const inset = field.localName === 'input' ? Math.abs(b.left - a.left - border - pad) : Math.max(Math.abs(b.left - a.left - border), Math.abs(b.top - a.top - border))
+      off[`${field.localName} ${position} ${own || 1} in ${outer || 1}`] = Math.max(inset, Math.abs(size(marks) - size(field)), b.left < a.left - 1 || b.right > a.right + 1 || b.top < a.top - 1 || b.bottom > a.bottom + 1 ? 99 : 0)
+    }
+    Object.assign(field.style, { zoom: '', position: '', left: '', bottom: '' })
+    parent.style.zoom = ''
+  }
+  await wait()
+  return off
+})
+check('the marks are zoomed with the field', Object.values(zoomed).every(off => off <= 1), zoomed)
+await page.$eval('[aria-label="Brief"]', one => (one.style.zoom = '1.5'))
+await settle()
+check('and break its lines where it does', (await drift('Brief')) <= 1, await drift('Brief'))
+await page.$eval('[aria-label="Brief"]', one => (one.style.zoom = ''))
+
+// Hidden, moved meanwhile, and shown again.
+const shownAgain = await page.evaluate(async () => {
+  const wait = () => new Promise(done => setTimeout(done, 280))
+  const place = document.getElementById('plain')
+  const field = place.querySelector('input')
+  window.plain.set('[@Reviewer](ref:agent/reviewer) ')
+  await wait()
+  const marks = field.nextElementSibling
+  const off = () => marks.getBoundingClientRect().top - field.getBoundingClientRect().top
+  const before = off()
+  field.style.display = 'none'
+  await wait()
+  const banner = Object.assign(document.createElement('p'), { textContent: 'Not saved' })
+  place.prepend(banner)
+  field.style.display = ''
+  await wait()
+  const after = off()
+  banner.remove()
+  await wait()
+  return Math.abs(after - before)
+})
+check('the marks lie over a field shown again elsewhere', shownAgain <= 1, shownAgain)
+
+// Cut, copied and dragged: a thing named with # stays one, and what a cut takes is what it holds.
+const fix = '[#Fix the sign-in page on narrow screens](ref:task/fix-the-sign-in-page-on-narrow-screens)'
+const select = (from, to) => page.$eval('[aria-label="Brief"]', (one, from, to) => { one.focus(); one.setSelectionRange(from, to) }, from, to)
+await clear('Brief')
+await type('Look at #narrow')
+await press('Enter')
+await type('and more')
+await select(12, 50)
+await command('Cut')
+check('a cut takes the whole of what it touches', (await value('brief')) === 'Look at d more', await value('brief'))
+await press('End')
+await command('Paste')
+check('and a paste brings it all back, named', (await value('brief')) === `Look at d more${fix} an`, await value('brief'))
+await command('Undo')
+await command('Undo')
+check('and two Undos are as before', (await value('brief')) === `Look at ${fix} and more`, await value('brief'))
+await select(8, 47)
+const from = await page.$eval('.desk-reference-mark', one => { const { left, top } = document.querySelector('[aria-label="Brief"]').nextElementSibling.querySelector('.desk-reference-mark').getClientRects()[0]; return [left + 20, top + 6] })
+const box = await (await page.$('[aria-label="Brief"]')).boundingBox()
+await page.mouse.move(...from)
+await page.mouse.down()
+await page.mouse.move(from[0] + 30, from[1] + 20, { steps: 5 })
+await page.mouse.move(box.x + 60, box.y + 50, { steps: 5 })
+await page.mouse.up()
+await settle()
+check('a name dragged elsewhere is still one', (await value('brief')).includes(fix), await value('brief'))
+
+// A phone's keyboard composes every word: the list follows, and a row pressed meanwhile stays chosen.
+const input = await page.createCDPSession()
+await clear('Message')
+await input.send('Input.insertText', { text: 'Hi @' })
+for (const text of ['R', 'Re', 'Rev']) await input.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+await settle()
+await settle()
+check('the list follows a word being composed', (await options()).join() === 'Reviewer', await options())
+await page.click('.desk-reference-option')
+await settle()
+await type('now')
+check('and a row pressed meanwhile stays chosen', (await value('chat')) === 'Hi [@Reviewer](ref:agent/reviewer) now', await value('chat'))
+
+// Thousands of people, and a paste that names thousands.
+const took = await page.evaluate(() => {
+  const place = document.body.appendChild(document.createElement('div'))
+  const field = place.appendChild(document.createElement('textarea'))
+  const addresses = Array.from({ length: 5000 }, (_, i) => ({ sign: '@', kind: 'person', name: `Person ${i}`, key: `p-${i}` }))
+  const many = window.attach(field, addresses)
+  field.focus()
+  const data = new DataTransfer()
+  data.setData('text/plain', Array.from({ length: 20_000 }, (_, i) => `@nobody${i}`).join(' '))
+  const start = performance.now()
+  field.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', dataTransfer: data, bubbles: true, cancelable: true }))
+  const time = performance.now() - start
+  many.detach()
+  place.remove()
+  return time
+})
+check('a long paste is looked through at once', took < 500, took)
+
+// In a modal dialog, which is over everything else.
+await page.evaluate(() => {
+  const dialog = document.body.appendChild(document.createElement('dialog'))
+  dialog.style.cssText = 'height: 300px; width: 400px'
+  const place = dialog.appendChild(document.createElement('div'))
+  place.style.position = 'relative'
+  dialog.showModal()
+  window.inDialog = window.another(place)
+  place.querySelector('input').focus()
+})
+await type('@rev')
+check('in a modal dialog the list is over it', await page.evaluate(() => {
+  const { left, top, width, height } = document.querySelector('.desk-reference-option').getBoundingClientRect()
+  return !!document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.desk-reference-option')
+}))
+await press('Escape')
+check('and Escape closes the list, not the dialog', await page.evaluate(() => !document.querySelector('.desk-reference-panel') && document.querySelector('dialog').open))
+await page.evaluate(() => {
+  window.inDialog.detach()
+  document.querySelector('dialog').remove()
+})
+
 // A composer in a pane that scrolls, in a place further out.
 await clear('Message')
 await type('Ask @reviewer ')
@@ -331,11 +534,15 @@ check('the marks of a composer scroll with it', scrolled[0] > 0 && Math.abs(scro
 
 // In a shadow root, where the document only knows its host is active.
 await page.evaluate(() => {
-  const host = document.body.appendChild(document.createElement('div'))
-  host.style.cssText = 'position: fixed; top: 4px; right: 4px'
+  const place = document.body.appendChild(document.createElement('div'))
+  place.style.cssText = 'position: fixed; top: 4px; right: 4px; height: 200px'
+  const host = place.appendChild(document.createElement('div'))
   const root = host.attachShadow({ mode: 'open' })
   for (const style of document.querySelectorAll('style')) root.append(style.cloneNode(true))
-  window.inShadow = window.another(root)
+  const pane = root.appendChild(document.createElement('div'))
+  pane.style.cssText = 'position: relative; height: 60px; overflow: auto'
+  window.inShadow = window.another(pane)
+  pane.append(Object.assign(document.createElement('div'), { style: 'height: 200px' }))
   window.shadowField = root.querySelector('input')
   window.shadowField.focus()
 })
@@ -348,8 +555,48 @@ await settle()
 check('in a shadow root a button’s sign goes in at the caret', (await value('another')) === 'Ask @now', await value('another'))
 await type('rev')
 check('and lists what it may name', (await options()).join() === 'Reviewer', await options())
+const told = await page.evaluate(() => [window.shadowField.ariaActiveDescendantElement?.textContent, window.shadowField.ariaControlsElements?.[0]?.getAttribute('role')])
+check('and says which is highlighted, out of the shadow root', /^Reviewer/.test(told[0] ?? '') && told[1] === 'listbox', told)
+const follows = await page.evaluate(async () => {
+  const pane = window.shadowField.parentElement
+  const gap = () => document.querySelector('.desk-reference-panel').getBoundingClientRect().top - window.shadowField.getBoundingClientRect().bottom
+  const before = gap()
+  pane.scrollTop = 20
+  await new Promise(done => setTimeout(done, 100))
+  return [pane.scrollTop, before, gap()]
+})
+check('and the list goes with a pane that scrolls in it', follows[0] === 20 && Math.abs(follows[1] - follows[2]) <= 1, follows)
 for (let i = 0; i < 5; i++) await press('ArrowLeft')
 check('and the list closes as the caret leaves its words', (await options()).length === 0, await options())
+const hosted = await page.evaluate(async () => {
+  const field = window.shadowField
+  window.inShadow.set('[@Reviewer](ref:agent/reviewer) ')
+  const host = field.getRootNode().host
+  field.parentElement.style.cssText = ''
+  const wait = () => new Promise(done => setTimeout(done, 280))
+  await wait()
+  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
+  const off = () => Math.abs(middle(field.nextElementSibling.querySelector('.desk-reference-mark')) - middle(field))
+  const all = [off()]
+  const banner = Object.assign(document.createElement('p'), { textContent: 'Not saved' })
+  host.before(banner)
+  await wait()
+  all.push(off())
+  banner.style.height = '70px'
+  await wait()
+  all.push(off())
+  return all
+})
+check('and the mark goes with a field whose host is moved', hosted.every(off => off <= 1), hosted)
+await page.evaluate(() => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = host.attachShadow({ mode: 'closed' })
+  window.another(root)
+  root.querySelector('input').focus()
+})
+await type('@rev')
+await press('Enter')
+check('and in a closed one Return takes the choice', (await value('another')) === '[@Reviewer](ref:agent/reviewer) ', await value('another'))
 
 if (process.env.SHOTS) {
   const media = await page.createCDPSession()

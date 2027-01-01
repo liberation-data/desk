@@ -8,6 +8,12 @@ import { deskSheetOver, sheetCovering, subscribeSheets, WINDOW_ATTRIBUTE } from 
  * No React at run time, so the `references` entry places its list with it in a page that has none; the hook is in place.ts.
  */
 
+/** The shadow root `node` is in. Told by what it has, as a page of tests (jsdom's) may give no `ShadowRoot` to compare with. */
+export function shadowOf(node: Node | null | undefined): ShadowRoot | undefined {
+  const root = node?.getRootNode()
+  return root?.nodeType === 11 && 'host' in root ? root as ShadowRoot : undefined
+}
+
 /**
  * Calls `onResize` as `element` changes size, and returns how to stop, for an effect to return. Nothing where there
  * is no element or no ResizeObserver. Shared by what is placed or fitted again as its box changes size.
@@ -55,7 +61,10 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     if (!panel.current?.contains(event.target as Node)) place()
   }
   addEventListener('resize', place)
-  document.addEventListener('scroll', onScroll, true)
+  // A pane that scrolls in a shadow root is heard of only there.
+  const roots: Node[] = [document]
+  for (let root = shadowOf(anchor); root; root = shadowOf(root.host)) roots.push(root)
+  for (const root of roots) root.addEventListener('scroll', onScroll, true)
   const gone = (record: MutationRecord) => {
     const at = record.target as Element
     return at.hasAttribute('data-hidden') || (record.attributeName === 'data-focused' && !at.hasAttribute('data-focused'))
@@ -68,7 +77,7 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
   const sizes = observeSize(content, place)
   return () => {
     removeEventListener('resize', place)
-    document.removeEventListener('scroll', onScroll, true)
+    for (const root of roots) root.removeEventListener('scroll', onScroll, true)
     watch?.disconnect()
     sizes?.()
     sheets()

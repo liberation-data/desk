@@ -655,7 +655,9 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 
 - **The first match is highlighted, and Return takes it.** The sign has asked for the list, unlike a token field's text,
   so the common case is the sign, a few letters and Return. Nothing is taken while the list shown answers other
-  letters, and Return waits rather than send half a name. A list that takes longer says it is looking.
+  letters, and Return waits rather than send half a name, and says so at once. A list that takes longer says it is
+  looking, and one that never comes gives Return back. While the list is open Return never sends: what it does is what the
+  highlighted row says. Tab takes the choice and stays, unlike a token field's, as the sentence goes on.
 - **A name in full is enough.** Somebody typed or pasted by their whole name is addressed without choosing. Two of one
   name are told apart in the list.
 - **It looks like what it is in the text.** The name in the text's own type, on a tint and underlined, so it isn't told
@@ -667,6 +669,8 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 - **What can't be found is said, in the list**: why, and what to type instead. The text is never refused or changed.
 - **Where `@` starts work, say whose before it is sent**, each one removable. A name in a document or an answer is a link
   to look at, and starts nothing.
+- **What was chosen is said**, with what tells it apart, and the field's description lists the names in it, as its text reads
+  the same with them or with the words alone.
 - **It gives nobody access.** What it names is looked up as whoever reads it. Say plainly when it is gone, or not theirs
   to see.
 - A reference is whole: Backspace takes all of it, and one Undo brings back the same one, also where two have one name.

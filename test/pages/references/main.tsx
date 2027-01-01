@@ -4,7 +4,7 @@ import { applyThemeBasics, createDesk } from '../../../src/core/index.js'
 import { Composer, DeskProvider } from '../../../src/react/index.js'
 import { attachReferences, useReferences, writeReference } from '../../../src/references/react.js'
 import type { Look } from '../../../src/core/index.js'
-import type { ReferenceAnswer, ReferenceChoice, ReferenceHandle, ReferenceLookup } from '../../../src/references/index.js'
+import type { Reference, ReferenceAnswer, ReferenceChoice, ReferenceHandle, ReferenceLookup } from '../../../src/references/index.js'
 import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
 import '../../../src/css/conversation.css'
@@ -17,6 +17,8 @@ declare global {
     plain: ReferenceHandle
     /** A one-line field with references, in `place`: a shadow root, say. */
     another: (place: ParentNode) => ReferenceHandle
+    /** References in `field`, with these people. */
+    attach: (field: HTMLTextAreaElement, addresses: Reference[]) => ReferenceHandle
   }
 }
 
@@ -126,3 +128,4 @@ window.another = place => {
   place.append(field)
   return attachReferences(field, '', () => ({ lookup, addresses, onChange: value => (values.another = value) }))
 }
+window.attach = (field, addresses) => attachReferences(field, '', () => ({ lookup, addresses, onChange: () => {} }))

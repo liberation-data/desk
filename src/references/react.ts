@@ -23,7 +23,7 @@ export interface ReferenceField<F extends ReferenceInput> {
   readonly text: string
   /** For the field's own `onChange`, which React asks for beside `value`. What was typed arrives at `onChange` above, as a value. */
   readonly onText: () => void
-  /** Types a sign at the caret, as a button for it does, and opens its list. */
+  /** Types a sign at the caret, as a button for it does, and opens its list. For a handler: React can't draw it at once from an effect. */
   readonly start: (sign: ReferenceSign) => void
 }
 

@@ -23,7 +23,7 @@ describe('a value and what a person sees of it', () => {
   })
 
   it('leaves what only looks like a reference as words', () => {
-    for (const words of ['@Ada', '#tag', '/path', '# Title', '#640', '[Fix](ref:task/k)', '[@Fix](https://example.org/k)', '[@Fix](ref:Ta5k/k)', '[@Fix](ref:task)', '[@Fix](ref:task/%FF)', '[@Fix](ref:task/a b)', 'me@example.org', '[@two\nlines](ref:task/k)', `\`${VALUE}\``, `\`\`\`\n${VALUE}\n\`\`\``])
+    for (const words of ['@Ada', '#tag', '/path', '# Title', '#640', '[Fix](ref:task/k)', '[@Fix](https://example.org/k)', '[@Fix](ref:Ta5k/k)', '[@Fix](ref:task)', '[@Fix](ref:task/%FF)', '[@Fix](ref:task/a%0Ab)', '[@Fix](ref:task/a b)', 'me@example.org', '[@two\nlines](ref:task/k)', `\`${VALUE}\``, `\`\`\`\n${VALUE}\n\`\`\``])
       expect(referencesIn(words)).toEqual([])
     expect(referencesIn(`\`x\` and \\\` before ${VALUE}`)).toHaveLength(2)
   })
@@ -120,6 +120,7 @@ describe('editing round references', () => {
     ['right after one', 'See @Fix the bugs| with @Ada.', 'See [@Fix the bug](ref:task/k-1)s with [@Ada](ref:person/p-1).'],
     ['inside one, which is words from then on', 'See @Fix the big| bug with @Ada.', 'See @Fix the big bug with [@Ada](ref:person/p-1).'],
     ['far from the caret, as a spelling put right', '|Sea @Fix the bug with @Ada.', 'Sea [@Fix the bug](ref:task/k-1) with [@Ada](ref:person/p-1).'],
+    ['before them, by a script that leaves the caret at the end', 'Sea @Fix the bug with @Ada.|', 'Sea [@Fix the bug](ref:task/k-1) with [@Ada](ref:person/p-1).'],
   ])('keeps them as text is typed %s', (_, typed, value) => expect(after(draft, typed).value).toBe(value))
 
   it.each([

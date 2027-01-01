@@ -130,6 +130,19 @@ describe('references in a composer', () => {
     expect(fireEvent.keyDown(field(), { key: 'ArrowDown' })).toBe(false)
   })
 
+  it('opens its list in a page of tests that gives no ShadowRoot or InputEvent', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('ShadowRoot', undefined)
+    vi.stubGlobal('InputEvent', undefined)
+    try {
+      render(<Chat />)
+      await user.type(field(), '@fi{Enter}')
+      expect(value()).toBe(`${writeReference(FIX)} `)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('knows its field is the active one in a shadow root', async () => {
     const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' })
     const input = root.appendChild(document.createElement('input'))
@@ -289,22 +302,24 @@ describe('naming in full', () => {
     expect(value()).toBe(expected)
   })
 
-  it('puts a name in on Return while nothing else is said, and sends once something is', async () => {
+  it('puts a name in on Return with its list open, and sends on the next', async () => {
     const user = userEvent.setup()
     const onSend = vi.fn()
     render(<Ask onSend={onSend} />)
     await user.type(field(), '@Data{Enter}@Optimus{Enter}')
     expect([value(), onSend.mock.calls.length]).toEqual([`${DATA} [@Optimus](ref:agent/optimus) `, 0])
     await user.keyboard('look, @Data{Enter}')
+    expect([value(), onSend.mock.calls.length]).toEqual([`${DATA} [@Optimus](ref:agent/optimus) look, ${DATA} `, 0])
+    await user.keyboard('{Enter}')
     expect(onSend).toHaveBeenCalledOnce()
   })
 
-  it('sends on Return at the end of one, with whom it names', async () => {
+  it('sends on Return at the end of one whose list was put away, with whom it names', async () => {
     const user = userEvent.setup()
     const onSend = vi.fn()
     render(<Ask onSend={onSend} />)
-    await user.type(field(), 'Ask @Data{Enter}')
-    expect(onSend).toHaveBeenCalledExactlyOnceWith(`Ask ${DATA}`)
+    await user.type(field(), 'Ask @Data{Escape}{Enter}')
+    expect(onSend).toHaveBeenCalledOnce()
   })
 
   it('takes the longer one the arrows went to', async () => {
@@ -660,7 +675,83 @@ describe('looking', () => {
     await user.type(field(), '@')
     expect(screen.getByText('2 suggestions')).toBeTruthy()
     await user.keyboard('zz')
-    expect(screen.getByText('No matches.')).toBeTruthy()
+    // Seen and said in the same words.
+    expect(screen.getAllByText('No matches. Keep typing, or press Escape to close this.')).toHaveLength(2)
+  })
+
+  it('says at once that it is looking where Return has to wait, and gives Return back where no answer comes', async () => {
+    vi.useFakeTimers()
+    try {
+      const onSend = vi.fn()
+      render(<Chat onSend={onSend} lookup={() => undefined} />)
+      field().focus()
+      fireEvent.input(field(), { target: { value: 'Lunch @noon' } })
+      const panel = document.querySelector('.desk-reference-panel')!
+      expect(panel.hasAttribute('data-waiting')).toBe(true)
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      expect([panel.hasAttribute('data-waiting'), panel.querySelector('.desk-reference-note')!.textContent, onSend.mock.calls.length]).toEqual([false, 'Looking…', 0])
+      fireEvent.keyUp(field(), { key: 'Enter' })
+      act(() => void vi.advanceTimersByTime(6000))
+      expect(panel.querySelector('.desk-reference-note')!.textContent).toBe('Suggestions are taking too long. Keep typing to try again.')
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      expect(onSend).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says who was added, with what tells them apart, and describes the field by the names in it', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), '@fi{Enter}')
+    expect(document.querySelector('[role=status]')!.textContent).toMatch(/, added$/)
+    const described = document.getElementById(field().getAttribute('aria-describedby')!)!
+    expect(described.textContent).toMatch(/^Linked: [@#]/)
+    await user.clear(field())
+    expect(field().hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('ends a search that answered at once and was given up by its answer', () => {
+    const end = vi.fn()
+    const input = document.body.appendChild(document.createElement('input'))
+    const references = attachReferences(input, '', () => ({
+      onChange: () => {},
+      lookup: (_, show) => {
+        show({ choices: [] })
+        return end
+      },
+    }))
+    input.focus()
+    fireEvent.input(input, { target: { value: 'see @nobody at ' } })
+    expect(end).toHaveBeenCalledOnce()
+    references.detach()
+    input.remove()
+  })
+
+  it('reads the field again once its form is reset', async () => {
+    const form = document.body.appendChild(document.createElement('form'))
+    const input = form.appendChild(document.createElement('textarea'))
+    const onChange = vi.fn()
+    const references = attachReferences(input, `See ${writeReference(FIX)} `, () => ({ lookup: known, onChange }))
+    expect(form.querySelectorAll('.desk-reference-mark')).toHaveLength(1)
+    form.reset()
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(''))
+    expect(form.querySelectorAll('.desk-reference-mark')).toHaveLength(0)
+    references.detach()
+    form.remove()
+  })
+
+  it('is a combobox in one line, which says whether its list is open, and what the page made it once let go', async () => {
+    const input = document.body.appendChild(document.createElement('input'))
+    input.setAttribute('aria-describedby', 'hint')
+    const references = attachReferences(input, `See ${writeReference(FIX)} `, () => ({ lookup: known, onChange: () => {} }))
+    expect([input.getAttribute('role'), input.getAttribute('aria-expanded')]).toEqual(['combobox', 'false'])
+    expect(input.getAttribute('aria-describedby')).toMatch(/^hint desk-references-/)
+    await userEvent.setup().type(input, '@')
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    references.detach()
+    expect([input.getAttribute('role'), input.hasAttribute('aria-expanded'), input.getAttribute('aria-describedby')]).toEqual([null, false, 'hint'])
+    input.remove()
   })
 })
 

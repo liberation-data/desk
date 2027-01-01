@@ -945,10 +945,10 @@ parsePlain(text): Block[] (paragraphs, quotes, lists, for drawing a plain-text m
 // @ addresses somebody, # names a thing ("# Title" and "#640" are left alone), / what can be done. Shut inside code. A choice brings its own sign.
 const box = useReferences({ value, onChange: (value: string) => …, lookup, addresses?: Reference[], onInspect?(reference, mark: Element) /* a click, or Alt+Enter with the caret in it */ })   // { ref, text, onText, start('@' | '#' | '/') }
 <Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => send(value)} />   // or any <textarea>/<input>: ref, value, onChange. Send `value`, not onSubmit's text
-type ReferenceLookup = (query: { sign, words, first }, show: (answer: { choices, within?: string[] /* where in a path, over the choices */, note?, more? }) => void) => (() => void) | void   // show at least once, [] too: Return waits for it (Escape gives up), Tab doesn't. Again as more is found. Returns how to give up
+type ReferenceLookup = (query: { sign, words, first }, show: (answer: { choices, within?: string[] /* where in a path, over the choices */, note?, more? }) => void) => (() => void) | void   // show at least once, [] too: Return waits for it, six seconds at most (Escape gives up), Tab doesn't. Again as more is found. Returns how to give up
 interface ReferenceChoice { id; name; kind?; detail?; insert: Reference | string }      // string: plain words ('/focus'); one ending in ':' ('#memory:') is a part of a path, and the list goes on with words 'memory:'
 interface Reference { sign: '@' | '#' | '/'; kind (/[a-z][a-z-]*/, ≤24); name (≤180); key (your own id, ≤200, written encoded) }
-// addresses: everyone @ can address. One's name in full, typed or pasted, becomes the reference by itself; one two of them have is chosen from the list.
+// addresses: everyone @ can address. One's name in full, typed or pasted, becomes the reference by itself; one two of them have is chosen from the list. While the list is open Return takes the row, or the name typed in full, and the next Return is the field's.
 // The value is Markdown, each a link: `Ask [@Ada](ref:person/p-17) now`. Never access: resolve key under the reader's own access at each use. In code (fences, backticks, set in by 4) a link is text, for referencesIn and in the field.
 // A pasted @ or / link comes in as its words (@ then found by name in addresses), never with the key it brought. If @ starts something, show whom before sending and send them apart from the text.
 referencesIn(value): PlacedReference[] ({ …Reference, at, end }), plainText(value) (names alone), writeReference(reference) (RangeError for a blank name, or a kind or key out of bounds)
@@ -996,7 +996,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 32.9 KiB, assist 11.1, react 107.7, css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3, references 15.5; each is set at the measured size plus 1 KiB when reached. react also has a hard cap of 150 KiB that no budget may pass: near it, rarely used parts move into optional entries.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 35.2 KiB, assist 11.1, react 107.7, css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6; each is set at the measured size plus 1 KiB when reached. react also has a hard cap of 150 KiB that no budget may pass: near it, rarely used parts move into optional entries.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every
