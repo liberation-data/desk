@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { cleanup, render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TabBar } from '../../src/react/index.js'
+import type { TabBarItem } from '../../src/react/index.js'
+import { contrast, hex, mix } from '../contrast.js'
+import { inMedia, parse } from '../stylesheet.js'
+
+/*
+ * A phone app's main places (desk#617): a floating bar at the bottom, a rail at the inline start when the window is
+ * wide. Navigation between places, not tabs over one panel, so a <nav> of buttons with the current one
+ * aria-current="page", as Sidebar is; one tab stop, the arrows moving the focus, Return or Space choosing.
+ */
+
+afterEach(cleanup)
+
+const icon = <svg viewBox="0 0 24 24" />
+
+const PLACES: readonly TabBarItem[] = [
+  { id: 'inbox', label: 'Inbox', icon, badge: 3 },
+  { id: 'flagged', label: 'Flagged', icon },
+  { id: 'outbox', label: 'Outbox', icon, badge: 120, badgeLabel: '120 waiting to send' },
+  { id: 'settings', label: 'Settings', icon, badge: 0 },
+]
+
+function Mail({ initial = 'inbox', onChange = () => {}, rail }: { initial?: string; onChange?: (id: string) => void; rail?: boolean }) {
+  const [place, setPlace] = useState(initial)
+  return (
+    <TabBar
+      label="Mail"
+      items={PLACES}
+      value={place}
+      rail={rail}
+      onChange={id => {
+        setPlace(id)
+        onChange(id)
+      }}
+    />
+  )
+}
+
+const item = (name: string) => screen.getByRole('button', { name })
+const focused = () => (document.activeElement as HTMLElement | null)?.dataset.item
+
+describe('TabBar', () => {
+  it('is navigation named by its label, a list of the places, the current one marked as the page', () => {
+    render(<Mail />)
+    const nav = screen.getByRole('navigation', { name: 'Mail' })
+    expect(screen.getByRole('list').closest('nav')).toBe(nav)
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(item('Inbox').getAttribute('aria-current')).toBe('page')
+    for (const other of ['Flagged', 'Outbox', 'Settings']) expect(item(other).hasAttribute('aria-current')).toBe(false)
+    // Not tabs: there is no panel for a tab to name.
+    expect(screen.queryAllByRole('tab')).toEqual([])
+  })
+
+  it('draws each place\'s icon as a picture its name already says', () => {
+    render(<Mail />)
+    for (const button of screen.getAllByRole('button')) expect(button.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy()
+  })
+
+  it('chooses a place on a click, and says so again for the current one, which an app may take back to its top', async () => {
+    const onChange = vi.fn()
+    render(<Mail onChange={onChange} />)
+    await userEvent.click(item('Flagged'))
+    expect(onChange).toHaveBeenLastCalledWith('flagged')
+    expect(item('Flagged').getAttribute('aria-current')).toBe('page')
+    await userEvent.click(item('Flagged'))
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('is one tab stop, on the current place', () => {
+    render(<Mail initial="outbox" />)
+    expect(screen.getAllByRole('button').filter(b => b.tabIndex === 0).map(b => b.dataset.item)).toEqual(['outbox'])
+  })
+
+  it('keeps a stop on the first place when none is current', () => {
+    render(<Mail initial="nowhere" />)
+    expect(screen.getAllByRole('button').filter(b => b.tabIndex === 0).map(b => b.dataset.item)).toEqual(['inbox'])
+  })
+
+  it('moves the focus with the arrows along the bar and down the rail, without choosing, and wraps', async () => {
+    const onChange = vi.fn()
+    render(<Mail onChange={onChange} />)
+    item('Inbox').focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(focused()).toBe('flagged')
+    await userEvent.keyboard('{ArrowDown}')
+    expect(focused()).toBe('outbox')
+    await userEvent.keyboard('{ArrowUp}')
+    expect(focused()).toBe('flagged')
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(focused()).toBe('settings')
+    await userEvent.keyboard('{Home}')
+    expect(focused()).toBe('inbox')
+    await userEvent.keyboard('{End}')
+    expect(focused()).toBe('settings')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(item('Inbox').getAttribute('aria-current')).toBe('page')
+  })
+
+  it('chooses the focused place with Return or Space', async () => {
+    const onChange = vi.fn()
+    render(<Mail onChange={onChange} />)
+    item('Inbox').focus()
+    await userEvent.keyboard('{ArrowRight}{Enter}')
+    expect(onChange).toHaveBeenLastCalledWith('flagged')
+    await userEvent.keyboard('{ArrowRight} ')
+    expect(onChange).toHaveBeenLastCalledWith('outbox')
+  })
+
+  it('swaps Left and Right where the bar reads right to left; Up, Down, Home and End keep the list\'s order', async () => {
+    render(<div dir="rtl"><Mail /></div>)
+    item('Inbox').focus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(focused()).toBe('flagged')
+    await userEvent.keyboard('{ArrowRight}')
+    expect(focused()).toBe('inbox')
+    await userEvent.keyboard('{ArrowDown}')
+    expect(focused()).toBe('flagged')
+  })
+
+  it('leaves an arrow with a modifier to the host or the system', async () => {
+    render(<Mail />)
+    item('Inbox').focus()
+    await userEvent.keyboard('{Control>}{ArrowRight}{/Control}{Alt>}{ArrowDown}{/Alt}')
+    expect(focused()).toBe('inbox')
+  })
+
+  describe('a badge', () => {
+    it('shows a count over the icon, read as words after the place\'s name, which stays the name alone', () => {
+      render(<Mail />)
+      const inbox = item('Inbox')
+      expect(inbox.querySelector('.desk-tabbar-badge')?.textContent).toBe('3')
+      expect(inbox.querySelector('.desk-tabbar-badge')?.closest('[aria-hidden="true"]')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Inbox', description: '3 new' })).toBe(inbox)
+    })
+
+    it('shows 99+ past 99 and reads the whole number, in the app\'s words where it gives them', () => {
+      render(<Mail />)
+      const outbox = item('Outbox')
+      expect(outbox.querySelector('.desk-tabbar-badge')?.textContent).toBe('99+')
+      expect(screen.getByRole('button', { name: 'Outbox', description: '120 waiting to send' })).toBe(outbox)
+    })
+
+    it('is not drawn or read at 0, nor for a count that isn\'t one', () => {
+      render(
+        <TabBar
+          label="Mail"
+          value="a"
+          onChange={() => {}}
+          items={[
+            { id: 'a', label: 'Settings', icon, badge: 0 },
+            { id: 'b', label: 'Drafts', icon, badge: Number.NaN },
+            { id: 'c', label: 'Junk', icon, badge: -2 },
+          ]}
+        />,
+      )
+      for (const button of screen.getAllByRole('button')) {
+        expect(button.querySelector('.desk-tabbar-badge')).toBeNull()
+        expect(button.hasAttribute('aria-describedby')).toBe(false)
+      }
+    })
+
+    it('reads the whole number of 100 as words, 99 as itself', () => {
+      render(
+        <TabBar
+          label="Mail"
+          value="a"
+          onChange={() => {}}
+          items={[
+            { id: 'a', label: 'Inbox', icon, badge: 99 },
+            { id: 'b', label: 'Junk', icon, badge: 100 },
+          ]}
+        />,
+      )
+      expect(item('Inbox').querySelector('.desk-tabbar-badge')?.textContent).toBe('99')
+      expect(item('Junk').querySelector('.desk-tabbar-badge')?.textContent).toBe('99+')
+      expect(screen.getByRole('button', { name: 'Junk', description: '100 new' })).toBeTruthy()
+    })
+  })
+
+  describe('the rail', () => {
+    it('follows the window\'s width by itself, with no rail given', () => {
+      render(<Mail />)
+      expect(screen.getByRole('navigation').hasAttribute('data-rail')).toBe(false)
+    })
+
+    it('is forced either way by rail', () => {
+      const { unmount } = render(<Mail rail />)
+      expect(screen.getByRole('navigation').getAttribute('data-rail')).toBe('true')
+      unmount()
+      render(<Mail rail={false} />)
+      expect(screen.getByRole('navigation').getAttribute('data-rail')).toBe('false')
+    })
+  })
+})
+
+/*
+ * Its stylesheet: where it stands, when it is a rail, the room it tells content to keep, its glass and its states. Read
+ * from the rules themselves, as jsdom lays nothing out; the browser check (scripts/tabbar-check.mjs) lays it out.
+ */
+const rules = parse(['tokens', 'controls'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+const decl = (selector: string, name: string, media?: string) =>
+  rules.filter(rule => rule.opened.includes(selector) && (media ? inMedia(rule, media) : rule.at.length === 0) && rule.decls.has(name)).at(-1)?.decls.get(name)
+
+describe('TabBar\'s stylesheet', () => {
+  it('floats over the content, clear of the home bar and the screen\'s sides', () => {
+    expect(decl('.desk-tabbar', 'position')).toBe('fixed')
+    expect(decl('.desk-tabbar', 'bottom')).toContain('--desk-tabbar-inset-bottom')
+    expect(decl(':root', '--desk-tabbar-inset-bottom')).toContain('--desk-safe-bottom')
+    expect(decl(':root', '--desk-tabbar-inset-side')).toMatch(/--desk-safe-left.*--desk-safe-right|--desk-safe-right.*--desk-safe-left/)
+  })
+
+  it('becomes a rail at 600px wide unless the app says not, and is one wherever the app says so', () => {
+    expect(decl('.desk-tabbar:not([data-rail="false"])', 'inset-inline-start', '(min-width: 600px)')).toBeTruthy()
+    expect(decl('.desk-tabbar[data-rail="true"]', 'inset-inline-start')).toBeTruthy()
+  })
+
+  it('tells content the room to keep, at the bottom for the bar and at the inline start for the rail', () => {
+    expect(decl(':root', '--desk-tabbar-room')).toBe('0px')
+    expect(decl(':root', '--desk-tabbar-room-start')).toBe('0px')
+    expect(decl(':root:has(.desk-tabbar)', '--desk-tabbar-room')).toContain('--desk-tabbar-height')
+    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tabbar[data-rail="true"])')))
+    expect(rail?.decls.get('--desk-tabbar-room')).toBe('0px')
+    expect(rail?.decls.get('--desk-tabbar-room-start')).toContain('--desk-tabbar-rail-width')
+  })
+
+  it('gives every place a 44px target', () => {
+    expect(decl('.desk-tabbar-item', 'min-height')).toBe('44px')
+    expect(decl('.desk-tabbar-item', 'min-width')).toBe('44px')
+  })
+
+  it('is glass that holds its words at 4.5:1 over white and black content, light and dark', () => {
+    const opacity = parseFloat(decl(':root', '--desk-tabbar-opacity')!) / 100
+    expect(decl('.desk-tabbar', 'background')).toBe('color-mix(in srgb, var(--desk-surface) var(--desk-tabbar-opacity), transparent)')
+    for (const [surface, ink] of [['#ffffff', '#1b1f27'], ['#101828', '#e6e6e6']] as const)
+      for (const under of ['#ffffff', '#000000'])
+        expect(contrast(hex(ink), mix(hex(surface), hex(under), opacity))).toBeGreaterThanOrEqual(4.5)
+    // Words are ink, never muted, on glass (HIG §2 Materials).
+    expect(decl('.desk-tabbar-item', 'color')).toBe('var(--desk-ink)')
+  })
+
+  it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {
+    expect(decl('.desk-tabbar-item[aria-current="page"]', 'background')).toBe('color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface))')
+    expect(decl('.desk-tabbar-item[aria-current="page"]', 'font-weight')).toBe('600')
+  })
+
+  it('is the opaque surface where the person asks for less transparency, and Canvas in a forced palette', () => {
+    expect(decl('.desk-tabbar', 'background', 'prefers-reduced-transparency: reduce')).toBe('var(--desk-surface)')
+    expect(decl('.desk-tabbar', 'background', 'forced-colors: active')).toBe('Canvas')
+    expect(decl('.desk-tabbar-item[aria-current="page"]', 'background', 'forced-colors: active')).toBe('Highlight')
+  })
+
+  it('shows hover only under a fine pointer', () => {
+    const hover = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-tabbar') && s.includes(':hover')))
+    expect(hover.length).toBeGreaterThan(0)
+    for (const rule of hover) expect(inMedia(rule, '(hover: hover)')).toBe(true)
+  })
+})
