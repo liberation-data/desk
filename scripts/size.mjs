@@ -116,7 +116,9 @@
  * `shell` went to 26 on 2027-01-01 with the overview's shadow as a picture (#573): the SVG blur it was is redrawn at
  *   a tile's size on every raster, about a second's work per opening on a software renderer, so the mask is now
  *   Chrome's own drawing of it as an 80px PNG, inline (1.6 KiB, base64 that hardly compresses; 25.0 measured, + 1).
- *   It draws within 5/255 of the SVG under the tile's picture and 2/255 round it; a 160px one, 2 KiB more, within 2.
+ *   In the overview, at 1920x1080 2x, the shadow round the tiles is within 1–2/255 of the SVG's; a 160px one, 2 KiB
+ *   more, is no closer there. The shadow's own layer (will-change) shifts the antialiasing of the tile's edge and title
+ *   (up to 62/255 on a few glyph pixels), which can't be told apart side by side.
  * `react` went from 99.6 to 100.7 on 2026-12-29 with Split's `sideScrolls` (#497): a classic scroll bar's room, measured
  *   on the side's own scroller and added to `min`, a remembered size below `min` clamped to it; with Sidebar's
  *   `data-section` and `asWritten` (100.0 measured, 0.4 over).
