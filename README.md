@@ -1140,7 +1140,8 @@ rule above and below, as Material does. With no caption, `label` names the list.
 Every row is 44px at the least, whatever the pointer, and grows with its words: the text size and the touch ramp
 (`data-type-ramp="touch"`). A **ListRow** has a `title` and at most one `subtitle`; `leading` is an icon or an avatar (24
 to 40px), seen and not read, since the title names the row; the hairline above a row starts at its words, not under
-its picture. A row that opens something takes `onOpen` (a button) or `href` (a link, `onOpen` called too): the whole
+its picture. A row that opens something takes `onOpen` (a button) or `href` (a link; given `onOpen` too, a plain click or Return is `onOpen`'s, for a
+router, and the link isn't followed, while a click with a modifier or the middle button is the browser's): the whole
 row is the target, a chevron at its end (pointing left in right to left), and `detail` puts the value it opens in muted
 words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
 not a button, the control is, and a control with no name of its own is named by the row's title. In a row that opens
@@ -1150,8 +1151,9 @@ quiet `label` over its `value`, whose words can be selected and copied; nothing 
 
 The keyboard is the HIG's for a list: a List is one Tab stop, and Up, Down, Home and End move between what can be pressed
 in it (the rows that open something and the controls in the others, past facts and disabled rows, round the ends), as
-Sidebar's `focusOnly` does. Return opens a row. The stop stays where the keys or a press left it. A control that uses
-those keys itself, a text field or a pop-up's list, keeps them. A press shows the ink in the surface, as a button's
+Sidebar's `focusOnly` does. Return opens a row. Tab first enters at the `selected` row, else the first; the stop then stays where the keys or a press left it. A control that uses
+those keys itself, a text field, a slider, a pop-up button or a segmented control, keeps them, and a Tab stop of its own, so the rows
+past it can still be reached. A press shows the ink in the surface, as a button's
 does, and hover shows only under a fine pointer. The card takes the window's corner (`--desk-radius`, 8px in the
 Windows look) and the window's edge, which shows in dark too; in forced colours its edge and hairlines are
 `CanvasText`, and the selected row the highlight.

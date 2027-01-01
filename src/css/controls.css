@@ -1886,6 +1886,12 @@
   .desk-list-row[data-disabled] {
     color: GrayText;
   }
+
+  .desk-list-row[data-disabled] .desk-list-leading,
+  .desk-list-row[data-disabled] .desk-list-title,
+  .desk-list-row[data-disabled] .desk-list-chevron {
+    opacity: 1;
+  }
 }
 
 /* Icon view: a Finder's icons, in rows that follow the window's width. */

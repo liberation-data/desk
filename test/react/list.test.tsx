@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { List, ListFact, ListRow, TextField, Toggle } from '../../src/react/index.js'
+import { List, ListFact, ListRow, PopUpButton, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
 import { inMedia, parse, winner } from '../stylesheet.js'
 
 /*
@@ -87,6 +87,17 @@ describe('a ListRow', () => {
     const help = screen.getByRole('link', { name: 'Help' })
     expect(help.getAttribute('href')).toBe('#help')
     expect(help.querySelector('.desk-list-chevron')).not.toBeNull()
+  })
+
+  it('with an href and onOpen leaves a click with a modifier to the browser, and routes a plain one', () => {
+    const onOpen = vi.fn()
+    render(<List label="Help"><ListRow title="Help" href="/help" onOpen={onOpen} /></List>)
+    const help = screen.getByRole('link', { name: 'Help' })
+    for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) expect(fireEvent.click(help, { [key]: true }), key).toBe(true)
+    expect(onOpen).not.toHaveBeenCalled()
+    // A plain click is the router's: onOpen, and the page isn't loaded as well.
+    expect(fireEvent.click(help)).toBe(false)
+    expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
   it('that holds a control and opens nothing is not itself a button: the control is, named by the row’s title', () => {
@@ -230,6 +241,141 @@ describe('a List’s keyboard (HIG.md §9: one tab stop, the arrows within)', ()
     )
     expect(stops()).toHaveLength(1)
   })
+
+  it('takes a row disabled while it is the tab stop out of the tab order, a link too', async () => {
+    const bikes = (disabled: boolean) => (
+      <List label="Bikes">
+        <ListRow title="Road" onOpen={() => {}} />
+        <ListRow title="Track" href="/track" disabled={disabled} />
+      </List>
+    )
+    const { rerender } = render(bikes(false))
+    act(() => screen.getByRole('link', { name: 'Track' }).focus())
+    rerender(bikes(true))
+    // The list hears of it from its MutationObserver, before the next paint.
+    await act(async () => {})
+    const track = screen.getByText('Track').closest('a')!
+    expect(track.hasAttribute('tabindex')).toBe(false)
+    expect(button('Road').tabIndex).toBe(0)
+  })
+
+  it('leaves a control that uses the arrows itself a tab stop of its own, so the rows past it can still be reached', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <List label="Rider">
+          <ListRow title="Name" trailing={<TextField label="Name" labelHidden value="Alex" onChange={() => {}} />} />
+          <ListRow title="Account" onOpen={() => {}} />
+        </List>
+        <button type="button">After</button>
+      </>,
+    )
+    await user.click(screen.getByRole('textbox', { name: 'Name' }))
+    await user.tab()
+    expect(document.activeElement).toBe(button('Account'))
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
+  })
+
+  it('leaves a segmented control its own tab stop, at its choice, and its own arrows', async () => {
+    const user = userEvent.setup()
+    const Units = () => {
+      const [unit, setUnit] = useState<'km' | 'mi' | 'nm'>('mi')
+      return <SegmentedControl label="Units" value={unit} onChange={setUnit} options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }, { value: 'nm', label: 'nm' }]} />
+    }
+    render(
+      <List label="Ride">
+        <ListRow title="Wi-Fi" trailing={<Wifi />} />
+        <ListRow title="Units" trailing={<Units />} />
+      </List>,
+    )
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Wi-Fi' }))
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'mi' }))
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'nm' }))
+    expect(screen.getByRole('radio', { name: 'nm' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('keeps two Lists’ tab stops apart', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <List label="One"><ListRow title="A" onOpen={() => {}} /><ListRow title="B" onOpen={() => {}} /></List>
+        <List label="Two"><ListRow title="C" onOpen={() => {}} /><ListRow title="D" onOpen={() => {}} /></List>
+      </>,
+    )
+    await user.tab()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(button('B'))
+    await user.tab()
+    expect(document.activeElement).toBe(button('C'))
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(document.activeElement).toBe(button('C'))
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(button('B'))
+  })
+
+  it('leaves a pop-up button, which opens on Up and Down, its own tab stop, so the arrows pass it by', async () => {
+    const user = userEvent.setup()
+    render(
+      <List label="Ride">
+        <ListRow title="Units" trailing={<PopUpButton label="Units" labelHidden value="km" onChange={() => {}} options={[{ value: 'km', label: 'km' }]} />} />
+        <ListRow title="Account" onOpen={() => {}} />
+        <ListRow title="Help" onOpen={() => {}} />
+      </List>,
+    )
+    const units = screen.getByRole('button', { name: /^Units/ })
+    expect(units.hasAttribute('tabindex')).toBe(false)
+    await user.tab()
+    expect(document.activeElement).toBe(units)
+    await user.tab()
+    expect(document.activeElement).toBe(button('Account'))
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(document.activeElement).toBe(button('Account'))
+  })
+
+  it('is one tab stop when it was drawn hidden and shown later, as a tab’s panel is', () => {
+    const bikes = (hidden: boolean) => (
+      <div hidden={hidden}>
+        <List label="Bikes">
+          <ListRow title="Road" onOpen={() => {}} />
+          <ListRow title="Gravel" onOpen={() => {}} />
+        </List>
+      </div>
+    )
+    const { rerender } = render(bikes(true))
+    rerender(bikes(false))
+    expect(stops()).toEqual([button('Road')])
+  })
+
+  it('is first entered at the row that is showing, and follows it until the keys or a press move', async () => {
+    const bikes = (chosen: string) => (
+      <List label="Bikes">
+        {['Road', 'Gravel', 'Track'].map(name => <ListRow key={name} title={name} selected={name === chosen} onOpen={() => {}} />)}
+      </List>
+    )
+    const { rerender } = render(bikes('Gravel'))
+    expect(stops()).toEqual([button('Gravel')])
+    rerender(bikes('Track'))
+    await act(async () => {})
+    expect(stops()).toEqual([button('Track')])
+    act(() => button('Road').focus())
+    rerender(bikes('Gravel'))
+    await act(async () => {})
+    expect(stops()).toEqual([button('Road')])
+  })
+
+  it('keeps one tab stop in each of two Lists, one nested in a row of the other', () => {
+    render(
+      <List label="Outer">
+        <ListRow title="Holder" trailing={<List label="Inner"><ListRow title="C" onOpen={() => {}} /><ListRow title="D" onOpen={() => {}} /></List>} />
+        <ListRow title="A" onOpen={() => {}} />
+      </List>,
+    )
+    expect([button('A'), button('C'), button('D')].map(el => el.tabIndex)).toEqual([0, 0, -1])
+  })
 })
 
 describe('a List’s drawing (controls.css)', () => {
@@ -304,6 +450,13 @@ describe('a List’s drawing (controls.css)', () => {
     expect(at('.desk-list[data-inset] .desk-list-rows', 'border-color')).toBe('CanvasText')
     expect(at('.desk-list-item + .desk-list-item .desk-list-main', 'border-color')).toBe('CanvasText')
     expect(at('.desk-list-row[data-disabled]', 'color')).toBe('GrayText')
+  })
+
+  it('dims a disabled row with GrayText alone under forced colours, not faded as well', () => {
+    const forced = own.filter(rule => inMedia(rule, 'forced-colors: active'))
+    for (const part of ['leading', 'title', 'chevron']) {
+      expect(forced.find(rule => rule.selectors.includes(`.desk-list-row[data-disabled] .desk-list-${part}`))?.decls.get('opacity'), part).toBe('1')
+    }
   })
 
   it('moves nothing: only colour fades, at the feedback duration', () => {

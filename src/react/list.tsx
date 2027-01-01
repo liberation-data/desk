@@ -46,7 +46,10 @@ export interface ListRowProps {
   readonly detail?: ReactNode
   /** The row opens something: it is a button, the whole row the target, with a chevron at its end. */
   readonly onOpen?: () => void
-  /** The row opens a place: it is a link, with a chevron at its end. `onOpen` is called too, for a router. */
+  /**
+   * The row opens a place: it is a link, with a chevron at its end. With `onOpen` too, a plain click or Return is
+   * `onOpen`'s, for a router, and the link isn't followed; a click with a modifier or the middle button is the browser's.
+   */
   readonly href?: string
   /** What the row opens is showing beside the list (a tablet's split view): marked, and `aria-current`. */
   readonly selected?: boolean
@@ -69,18 +72,28 @@ const classes = (...names: (string | false | undefined)[]) => names.filter(Boole
 const TARGETS =
   ':is(a.desk-list-row[href], button.desk-list-row:not(:disabled)), .desk-list-trailing :is(a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex])'
 
-/** A control that uses Up, Down, Home or End itself: they are its, not the list's. */
+/**
+ * A control that uses Up, Down, Home or End itself (a PopUpButton opens on Up and Down), or a group that roves its own (a SegmentedControl): the keys are its,
+ * and so is its tab stop. It is not one of the list's stops, or focus left in it could never arrow on to the rows past it.
+ */
 const OWN_KEYS =
-  'input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="radio"], [role="menu"]'
+  'input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [aria-haspopup="listbox"], [role="radio"], [role="radiogroup"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [role="grid"], [role="tree"], [role="treegrid"]'
 
+// Hidden or inert within the list only: a whole list that is (a tab's panel) is shown again with nothing changing in it.
 const targetsOf = (rows: HTMLElement) =>
-  [...rows.querySelectorAll<HTMLElement>(TARGETS)].filter(el => el.closest('.desk-list-rows') === rows && !el.closest('[inert], [hidden]'))
+  [...rows.querySelectorAll<HTMLElement>(TARGETS)].filter(el => {
+    const off = el.closest('[inert], [hidden]')
+    return el.closest('.desk-list-rows') === rows && !(off && rows.contains(off)) && !el.closest(OWN_KEYS)
+  })
 
 /** A group of rows: a card on the recess, or rows edge to edge. */
 export function List({ caption, footer, inset = true, label, children, className }: ListProps) {
   const rows = useRef<HTMLUListElement>(null)
-  // The one the keys left, or a press: the list's tab stop while it is there.
+  // The one the keys left, or a press: the list's tab stop while it is there. Until then, the row that is showing.
   const stop = useRef<HTMLElement | null>(null)
+  // What each target's tabindex was before the list took it, given back when it is no longer one (a row disabled, a
+  // link that lost its href), or it would stay in the tab order.
+  const taken = useRef(new Map<HTMLElement, string | null>())
   const ids = useId()
   const captioned = drawsSomething(caption)
   const noted = drawsSomething(footer)
@@ -89,9 +102,18 @@ export function List({ caption, footer, inset = true, label, children, className
     const list = rows.current
     if (!list) return
     const targets = targetsOf(list)
-    const keep = into ?? (stop.current && targets.includes(stop.current) ? stop.current : targets[0])
-    stop.current = keep ?? null
-    for (const target of targets) if (target.tabIndex !== (target === keep ? 0 : -1)) target.tabIndex = target === keep ? 0 : -1
+    stop.current = into ?? (stop.current && targets.includes(stop.current) ? stop.current : null)
+    const keep = stop.current ?? targets.find(target => target.matches('.desk-list-row[aria-current]')) ?? targets[0]
+    for (const target of targets) {
+      if (!taken.current.has(target)) taken.current.set(target, target.getAttribute('tabindex'))
+      if (target.tabIndex !== (target === keep ? 0 : -1)) target.tabIndex = target === keep ? 0 : -1
+    }
+    for (const [target, was] of taken.current) {
+      if (targets.includes(target)) continue
+      taken.current.delete(target)
+      if (was === null) target.removeAttribute('tabindex')
+      else target.setAttribute('tabindex', was)
+    }
   }
 
   // Rows and controls come and go, and are disabled, without the list drawing again: keep one stop through them.
@@ -100,7 +122,7 @@ export function List({ caption, footer, inset = true, label, children, className
     const list = rows.current
     if (!list) return
     const watch = new MutationObserver(() => keepOneStop())
-    watch.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'href', 'hidden', 'inert'] })
+    watch.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'href', 'hidden', 'inert', 'aria-current'] })
     return () => watch.disconnect()
   }, [])
 
@@ -196,7 +218,12 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
   return (
     <li className="desk-list-item">
       {href !== undefined ? (
-        <a {...marks} href={disabled ? undefined : href} aria-disabled={disabled || undefined} role={disabled ? 'link' : undefined} onClick={disabled ? undefined : onOpen}>
+        <a {...marks} href={disabled ? undefined : href} aria-disabled={disabled || undefined} role={disabled ? 'link' : undefined} onClick={disabled ? undefined : event => {
+          // A click with a modifier, or another button's, is the browser's: a new tab or window, never a route as well.
+          if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          onOpen()
+        }}>
           {parts}
         </a>
       ) : onOpen ? (
