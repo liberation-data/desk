@@ -1,26 +1,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { attachedSheet, sheetCovering, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { openLayer } from './layerStack.js'
+
+export { hasLayerAbove } from './layerStack.js'
 
 /*
- * What every overlay needs: a shared stack so Escape dismisses the topmost one
- * rather than all of them, and a focus trap that gives focus back on the way out.
- * A base layer under all of these (HostOverview) is no layer here: it hears Escape as it bubbles, and only if not
- * defaultPrevented, so every layer above it, opened before it or after, takes the key first.
+ * What every overlay needs: its place on the shared stack (layerStack.ts), so Escape dismisses the topmost one, and a
+ * focus trap that gives focus back on the way out.
  */
-
-const layers: string[] = []
-const isTopLayer = (id: string) => layers.at(-1) === id
-
-/** Whether another layer was opened above this one and is open still: a click there is that layer's, not outside this. */
-export const hasLayerAbove = (id: string) => layers.includes(id) && !isTopLayer(id)
-
-/*
- * Something carried is above every layer: Escape calls the drag off, and only the next one folds a layer. The
- * drag listens on the document, after this capture-phase listener, so while one is under way (its preview is
- * drawn) the key is left to it.
- */
-const dragging = () => document.querySelector('.desk-drag-preview') !== null
 
 /**
  * Puts an overlay on the shared stack while `open`, so Escape reaches only the topmost one. Its place is kept for
@@ -32,23 +20,7 @@ export function useLayer(id: string, open: boolean, onEscape: () => void, within
   escape.current = onEscape
   const own = useRef(within)
   own.current = within
-  useEffect(() => {
-    if (!open) return
-    layers.push(id)
-    const onKeyDown = (event: KeyboardEvent) => {
-      const at = own.current && (event.target as Element).closest?.(`[${WINDOW_ATTRIBUTE}]`)
-      if (event.key !== 'Escape' || !isTopLayer(id) || dragging() || (at && at !== own.current)) return
-      event.preventDefault()
-      event.stopPropagation()
-      escape.current()
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      const at = layers.lastIndexOf(id)
-      if (at >= 0) layers.splice(at, 1)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [id, open])
+  useEffect(() => (open ? openLayer(id, () => escape.current(), () => own.current) : undefined), [id, open])
 }
 
 const TABBABLE =
