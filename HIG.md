@@ -303,13 +303,14 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
    resizing one changes that window and nothing else. Nothing reflows into the space — as on a Mac.
 4. Dragging a filled window by its title bar frees it where it sits, so it never jumps under the pointer.
 5. A window resizes from all four edges and all four corners, from a band just outside its frame and over
-   its border, as on a Mac: never over what is in the window, so a scroll bar against its side or bottom
-   takes its own presses. Where the desk's edge leaves no room outside, against it or filling it, that
+   its border, as on a Mac. Out there it covers nothing in the window, so a scroll bar against its side or
+   bottom takes its own presses. Where the desk's edge leaves no room outside, against it or filling it, that
    side's band comes inside instead. Under a host window's own controls the desk's top edge is the bottom of
    the strip the host window is dragged by, so the strip keeps all of its presses. Brought in, the top edge
-   and corners are shallow enough to pass above the title bar's controls, so the rest of the bar still moves
-   the window and a click on close still closes it; the Windows look's controls, full height, lose only their
-   top 4px to it, and close 4px of its side where that side is brought in too.
+   and corners are shallow, so the rest of the title bar still moves the window and a click on close still
+   closes it. They pass above the Mac and GNOME looks' controls. The Windows look's controls are full height,
+   so the top band covers their top 4px, and where the side by close is brought in too, close also loses a
+   4px strip down that side.
 6. Dragging a window against the left or right edge gives it that half of the desk, with a preview of where
    it will land.
 7. Double-clicking a title bar, or pressing the green control, **zooms**: a free window fills the desk, a
