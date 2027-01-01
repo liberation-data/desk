@@ -600,6 +600,12 @@ describe('an open menu of the menu bar', () => {
     expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
   })
 
+  it('keeps a row’s shortcut off its label on the label’s side, right to left too (desk#605)', () => {
+    const shortcut = RULES.find(rule => rule.selectors.includes('.desk-menu-shortcut') && rule.decls.has('font-family'))!
+    expect(shortcut.decls.get('margin-inline-start')).toBe('18px')
+    expect(shortcut.decls.has('margin-left')).toBe(false)
+  })
+
   it('is held at the line\'s start only in a menu bar, so a `.desk-menu` elsewhere keeps its own left and top (desk#605)', () => {
     // A context menu is a `.desk-menu` too, in the body, at the pointer by its inline left: held at the line's start as
     // well, it would have both edges right to left, and hang at the window's right. So would any new `.desk-menu` so placed.
