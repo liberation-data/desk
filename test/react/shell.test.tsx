@@ -42,7 +42,7 @@ describe('DeskShell', () => {
     await user.click(screen.getByRole('button', { name: 'Choose' }))
     expect(screen.getByText('Dandenongs loop')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByRole('status').textContent).toContain('Saved')
+    expect(document.querySelector('.desk-toast')?.textContent).toContain('Saved')
   })
 
   it('makes its own desk when it is not given one', () => {

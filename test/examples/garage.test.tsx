@@ -280,7 +280,7 @@ describe('the garage sample', () => {
     await arrive(user)
     await user.click(within(dock()).getByRole('button', { name: 'Service' }))
     await user.click(screen.getAllByRole('button', { name: 'Mark done' })[0] as HTMLElement)
-    const toast = screen.getByRole('status')
+    const toast = document.querySelector<HTMLElement>('.desk-toast') as HTMLElement
     expect(toast.textContent).toContain('done')
     await user.click(within(toast).getByRole('button', { name: 'Undo' }))
     expect(screen.getAllByRole('button', { name: 'Mark done' }).length).toBeGreaterThan(0)

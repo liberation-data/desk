@@ -160,6 +160,9 @@
  *   (#613): in react, the edge that doesn't move and the split measuring its own place in the viewport; in css, the
  *   fixed edge, the gap strip, and the tracks from the fold tokens in both directions and orientations, each falling
  *   back to the split's own while the host sets none or the hinge is outside the split (108.5 and 21.2 measured; + 1).
+ * `react` and `css` needed no raise on 2027-01-02 for the toasts' words read from live regions that stay (#649): the
+ *   two regions, each toast's message text followed into one, and the visually hidden block that holds them fit under
+ *   the budgets #613 set (109.1 and 21.5 measured with both).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
