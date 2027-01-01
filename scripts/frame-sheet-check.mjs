@@ -15,6 +15,12 @@
  *   - closed, the app takes the focus and its keys again.
  * The frame's script forwards no keys to the host (APP_BRIDGE_SCRIPT), so the app's own keys are the only path.
  *
+ * Then a bottom sheet over the window (desk#612), by mouse and by touch: jsdom has no taps, no pointer capture and no
+ * gestures, so what dismisses it is read here. A tap on its scrim does; a tap in it doesn't; nor a press that starts on
+ * the scrim and ends in the sheet, or starts in the sheet (selecting its text) and ends on the scrim; nor a swipe the
+ * browser takes for a scroll (pointercancel, touch only); nor a right press (its context menu); and with its popover up, a tap on the
+ * scrim closes only the popover.
+ *
  *   npm run check:frame-sheet    # CHROME=/path/to/chrome for another browser
  */
 import { launchChrome } from './chrome.mjs'
@@ -112,6 +118,67 @@ for (const [how, ms, level] of [['a host action', 0, 'window'], ['a timer', 200,
   await heard()
   await page.keyboard.type('c')
   check(`${how}: closed, the app takes the focus and its keys again`, (await heard()).join() === 'c')
+}
+
+// A bottom sheet (desk#612). Touch by CDP, so a drag is the browser's own gesture: past its slop it is a scroll and ends
+// in pointercancel; within it, a tap where it ends, whatever the pointer's implicit capture says.
+await page.setViewport({ width: 1000, height: 700, hasTouch: true })
+const cdp = await page.createCDPSession()
+const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+const rect = selector => page.$eval(selector, element => { const { x, y, width, height } = element.getBoundingClientRect(); return { x, y, width, height } })
+async function drag(how, from, to) {
+  if (how === 'mouse') {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    return page.mouse.up()
+  }
+  await touch('touchStart', [from])
+  for (let step = 1; step <= 8; step++) {
+    await touch('touchMove', [{ x: from.x + ((to.x - from.x) * step) / 8, y: from.y + ((to.y - from.y) * step) / 8 }])
+    await pause(16)
+  }
+  return touch('touchEnd', [])
+}
+const tap = (how, { x, y }) => (how === 'mouse' ? page.mouse.click(x, y) : page.touchscreen.tap(x, y))
+const bottomCases = [
+  ['a tap on its scrim', true, (how, at) => tap(how, at.scrim)],
+  ['a tap in it', false, (how, at) => tap(how, at.sheet)],
+  ['a press on its scrim, let go in it', false, (how, at) => drag(how, at.scrim, at.sheet)],
+  ['a press selecting its text, let go on its scrim', false, (how, at) => drag(how, at.text, at.scrim)],
+  // A mouse dragged across the scrim and let go there is a press on it from start to end, and dismisses.
+  ['a swipe on its scrim', false, (how, at) => drag(how, at.scrim, { x: at.scrim.x + 200, y: at.scrim.y + 5 }), 'touch'],
+  ['a right press on its scrim', false, (how, at) => page.mouse.click(at.scrim.x, at.scrim.y, { button: 'right' }), 'mouse'],
+  ['with its popover up, a tap on its scrim', false, async (how, at) => {
+    const copies = await rect('[aria-haspopup="dialog"]')
+    await tap(how, { x: copies.x + copies.width / 2, y: copies.y + copies.height / 2 })
+    await page.waitForSelector('[role="dialog"][aria-label="Copies"]')
+    await tap(how, at.scrim)
+    await pause(300)
+    check(`bottom sheet, ${how}: with its popover up, a tap on its scrim closes the popover`, !(await page.$('[role="dialog"][aria-label="Copies"]')))
+  }],
+]
+for (const how of ['mouse', 'touch']) {
+  for (const [what, dismisses, act, only] of bottomCases) {
+    if (only && only !== how) continue
+    await page.goto(url, { waitUntil: 'networkidle0' })
+    await page.evaluate(() => window.openSheet(0, 'bottom'))
+    await page.waitForSelector('.desk-sheet[data-placement="bottom"]')
+    await pause(600) // risen
+    const sheet = await rect('.desk-sheet')
+    const scrim = await rect('.desk-sheet-scrim')
+    const text = await rect('.desk-sheet-description')
+    const at = {
+      scrim: { x: sheet.x + sheet.width / 2, y: scrim.y + 40 },
+      sheet: { x: sheet.x + sheet.width / 2, y: sheet.y + sheet.height / 2 },
+      text: { x: text.x + 4, y: text.y + text.height / 2 },
+    }
+    await act(how, at)
+    await pause(400)
+    const dismissed = await page.evaluate(() => window.dismissed)
+    check(`bottom sheet, ${how}: ${what} ${dismisses ? 'dismisses it' : "doesn't dismiss it"}`, (dismissed > 0) === dismisses,
+      `dismissed ${dismissed}, ${(await page.$('.desk-sheet')) ? 'open' : 'closed'}`)
+  }
 }
 
 await browser.close()

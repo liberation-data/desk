@@ -1126,6 +1126,9 @@ import { ActionSheet, Alert, Popover, Sheet, ToastProvider, useToast } from '@li
 
 <Sheet open={exporting} onDismiss={cancel} title="Export rides" actions={…}>…</Sheet>
 
+<Sheet open={sending} onDismiss={cancel} placement="bottom" title="Send the invoice?"
+       description="Alex gets it by email at once." actions={…} />
+
 <ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unloadButton}
              title="Qwen3 4B is pinned" actions={[
                { label: 'Unload', destructive: true, onSelect: unload },
@@ -1142,7 +1145,12 @@ toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore
 A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. It closes too as a sheet opens in its window, from a shortcut, say, or a desk-level sheet or an `Alert` opens over the whole desk, from a timer, rather than float over it: the focus goes into the sheet, and back to the popover's control as the sheet closes. An alert asked from inside the popover (a press in it, or in a menu or popover opened from it, or an `Alert` rendered in it, asked after an `await`, say) leaves it open under the alert, and the focus goes back into it after Cancel. One asked open while such a sheet is already up closes at once, and the focus stays in the sheet. One inside a sheet stays open until another sheet opens over that one. So a sheet a popover's button opens is rendered beside the `Popover`, not inside it, where closing would take it away. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
-desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
+desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. With
+`placement="bottom"` it is a touch confirm instead (HIG.md §3): a title, a sentence and one prominent button, rising from
+the window's foot (the page's, for a desk sheet) where a thumb reaches it, as wide as the window up to a sheet's width (`--desk-sheet-width`, 440px) and
+centred on a wide one, its top corners rounded. It keeps clear of a phone's home bar as a window does, and a press on its
+scrim dismisses it, as Escape does; focus, Return and everything else are a sheet's. Under reduced motion it fades
+rather than rises. Without `placement` a sheet is centred, and only Cancel or Escape closes it. Return
 in a sheet performs its default button (`intent="default"` in `actions`) while it is enabled, from a field
 or anywhere that doesn't keep Return for itself (a button, a text area, a select, a menu, a field whose form
 has its own submit button). A destructive action is never the default, and a sheet never opens on one: where
@@ -1477,7 +1485,8 @@ rules above, so every transport keeps them alike:
   that has it. When the
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
-  lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
+  lengths, font names, gradients, and an easing as `cubic-bezier()` of four plain numbers, x1 and x2
+  from 0 to 1; not `steps()` or `linear()`) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
   (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
 - **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
@@ -3258,6 +3267,10 @@ their duration is one of these, so an app's motion that reads them moves as Desk
 ```css
 .my-panel { transition: opacity var(--desk-duration-appear) var(--desk-ease); }
 ```
+
+A host passes these four to the apps it hosts with the rest of its theme, so they move in step with its shell. Its
+easing crosses as a keyword (`ease`, `ease-in-out`, …) or a `cubic-bezier()` of four plain numbers (x1 and x2 from
+0 to 1); `steps()` and `linear()` don't, and a hosted app keeps Desk's curve.
 
 Under reduced motion Desk stops movement rule by rule, not by shortening the tokens; stop your own the same way.
 
