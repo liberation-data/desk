@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appliedTheme, applyTheme } from '../../src/core/index.js'
 import { Button, Pane, PaneHeader } from '../../src/react/index.js'
-import { PARTS, parse, winner } from '../stylesheet.js'
+import { PARTS, inMedia, parse, winner } from '../stylesheet.js'
 
 /*
  * The touch type ramp and the large title (#609). A phone reads body at about 17px and titles its screen at about
@@ -50,9 +50,9 @@ function px(value: string, at: Element = document.documentElement): number {
       return /var\(/.test(inner) ? String(px(inner, where)) + 'px' : inner
     })
   }
-  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1')
-  if (!/^[\d.\s()+\-*/]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
-  return Number(new Function(`return (${sum})`)())
+  const sum = text.replace(/calc\(/g, '(').replace(/\bmax\(/g, 'M(').replace(/(-?[\d.]+)px/g, '$1')
+  if (!/^[\d.\s()+\-*/,M]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
+  return Number(new Function('M', `return (${sum})`)(Math.max))
 }
 
 const step = (name: (typeof STEPS)[number], at: Element = document.documentElement) => px(`var(--desk-text-${name})`, at)
@@ -295,6 +295,29 @@ describe('control heights under the touch ramp (#629)', () => {
     const { container } = render(<div className={className} />)
     const bar = container.firstElementChild!
     expect(px(value(bar, 'min-height')!, bar)).toBe(66 + 8 * 2 + 1)
+  })
+
+  /*
+   * Under a finger a control drawn at the small height is at least 44 tall (HIG.md §9), but never less than the ramp's
+   * small height: at 150% that is 51, and a fixed 44 would cap it there, below the chip and the words it holds.
+   */
+  it.each([
+    ['a token', '<div class="desk-token-field"><span class="desk-chip desk-token" data-probe>Alex</span></div>'],
+    ['a token field’s input', '<div class="desk-token-field"><input class="desk-token-input" data-probe></div>'],
+    ['a token being edited', '<div class="desk-token-field"><input class="desk-token-edit" data-probe></div>'],
+    ['the assistant sign’s Stop', '<button class="desk-assist-sign-stop" data-probe>Stop</button>'],
+  ] as const)('under a finger, %s is 44 tall or the small height, whichever is more', (_, html) => {
+    const coarse = [...plain, ...rules.filter(rule => rule.at.length === 1 && inMedia(rule, 'pointer: coarse'))]
+    const { container } = render(<div dangerouslySetInnerHTML={{ __html: html }} />)
+    const control = container.querySelector('[data-probe]')!
+    const drawn = () => px(winner(coarse, control, 'min-height')!.decls.get('min-height')!, control)
+    for (const by of SCALES) {
+      scale(by)
+      document.documentElement.removeAttribute('data-type-ramp')
+      expect(drawn()).toBe(44)
+      document.documentElement.setAttribute('data-type-ramp', 'touch')
+      expect(drawn()).toBeCloseTo(Math.max(44, 34 * by), 6)
+    }
   })
 
   /* The ramp's body still fits the taller control with room to spare: 1.2 × 17 is 20.4, in 44; at 150%, 30.6 in 66. */

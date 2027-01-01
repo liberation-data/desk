@@ -1394,7 +1394,8 @@ button.desk-widget:hover {
 }
 
 @media (pointer: coarse) {
-  .desk-assist-sign-stop { min-height: 44px; min-width: 44px; }
+  /* 44, or the small height where the touch ramp makes that more, so it stays as tall as the text beside it (desk#629). */
+  .desk-assist-sign-stop { min-height: max(44px, var(--desk-control-height-small)); min-width: 44px; }
 }
 
 .desk-assist-said {
