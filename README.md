@@ -1394,7 +1394,9 @@ it would be the first stop (no field before it), focus starts on Cancel, so Retu
 the focus, and Return there presses only the default button. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
-it. Its words are read out from two live regions that stay in the page from before the first toast, each a
+it. Toasts stand at the screen's foot at the line's end: the right, or the left where the page reads right to left. They
+are portalled to the body, so they take the page's direction (`dir="rtl"` on `<html>`), not one set on a window or an
+app's own root. A toast's words are read out from two live regions that stay in the page from before the first toast, each a
 `role="status"` for good: polite for neutral and ok, assertive for bad, so one that turns bad in place is read at once
 and never changes role. They hold only the words, not Undo or Dismiss. A `message` is rendered once, in the toast you
 see, and the region takes its text, following it as it changes: so a link or a component in it is safe, but an image's
