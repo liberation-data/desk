@@ -320,7 +320,7 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   empty?={ReactNode}
   layout?={'auto' | 'desktop' | 'fullscreen'}       // auto: touch screens get one window at a time
                                                     // fullscreen keeps clear of the safe area (--desk-safe-*; page needs viewport-fit=cover): stage padding = --desk-padding + safe side;
-                                                    // a bare key window gets no stage padding (only --desk-inset-bottom) and pads its own content by the safe sides, background to the edges
+                                                    // a bare key window gets no stage padding (only --desk-inset-bottom) and pads its own content by the safe sides, background to the edges (a Sheet in it keeps clear too)
   widgets?={Widget[]}                               // glances in a corner of the desk, behind the windows unless kept in front
   widgetCorner?={'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'}   // default top-right
   className?={string}

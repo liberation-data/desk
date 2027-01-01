@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { Desktop, DeskProvider, Sheet } from '../../src/react/index.js'
 import { beats, PARTS, parse } from '../stylesheet.js'
 
 /*
@@ -86,11 +86,17 @@ function phone(insets: Record<Side, number>) {
 const PORTRAIT = { top: 47, right: 0, bottom: 34, left: 0 }
 const LANDSCAPE = { top: 0, right: 47, bottom: 21, left: 47 }
 
-function mount(layout: 'desktop' | 'fullscreen', key: 'inbox' | 'compose') {
+function mount(layout: 'desktop' | 'fullscreen', key: 'inbox' | 'compose', sheet = false) {
   const desk = createDesk()
+  const content = (id: string) => (
+    <>
+      <p>{id}</p>
+      <Sheet open={sheet} onDismiss={() => {}} title="Rename" />
+    </>
+  )
   render(
     <DeskProvider desk={desk}>
-      <Desktop layout={layout} title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} />
+      <Desktop layout={layout} title={id => id} bare={id => id === 'inbox'} renderWindow={content} />
     </DeskProvider>,
   )
   act(() => {
@@ -150,6 +156,35 @@ describe('the safe area (#608)', () => {
       const { stage, window } = mount('fullscreen', 'inbox')
       expect(sides(stage, 'padding').bottom).toBe(50)
       expect(sides(window('inbox'), 'padding').bottom).toBe(34)
+    })
+
+    it('keeps a sheet over a bare window clear of it, its scrim to the edges', () => {
+      // The scrim is placed from the window's own edges, not inside its padding, so it keeps clear itself.
+      phone(PORTRAIT)
+      mount('fullscreen', 'inbox', true)
+      const scrim = document.querySelector('[data-desk-window="inbox"] > .desk-sheet-scrim')!
+      expect(sides(scrim, 'padding')).toEqual({ top: 16 + 47, right: 16, bottom: 16 + 34, left: 16 })
+      cleanup()
+      phone({ top: 0, right: 0, bottom: 0, left: 0 })
+      mount('fullscreen', 'inbox', true)
+      const none = document.querySelector('[data-desk-window="inbox"] > .desk-sheet-scrim')!
+      expect(sides(none, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
+    })
+
+    it('pads round the stage again once a bare window is minimized', () => {
+      phone(PORTRAIT)
+      const desk = createDesk()
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop layout="fullscreen" title={id => id} bare={() => true} renderWindow={id => <p>{id}</p>} />
+        </DeskProvider>,
+      )
+      act(() => desk.open('inbox'))
+      const stage = document.querySelector('.desk-stage')!
+      expect(sides(stage, 'padding').top).toBe(0)
+      act(() => desk.minimize('inbox'))
+      expect(document.querySelector('[data-desk-window="inbox"]')!.hasAttribute('data-hidden')).toBe(true)
+      expect(sides(stage, 'padding')).toEqual({ top: 12 + 47, right: 12, bottom: 12 + 34, left: 12 })
     })
 
     it('is as it was with no safe area, as on a desktop', () => {

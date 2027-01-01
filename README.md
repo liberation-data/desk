@@ -273,7 +273,7 @@ The browser then reports the screen's safe area, and Desk reads it into four tok
 In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area while the
 wallpaper runs under the system's bars. A bare window (`bare`, below) is the whole screen, as a phone's app is: the
 stage pads nothing round it, its background runs to the screen's edges, and it keeps its own content, a first row or a
-bar at its foot, inside the safe area. `--desk-inset-bottom` is still left at the bottom. The desktop layout reads none
+bar at its foot, inside the safe area, as Desk keeps a sheet over it. `--desk-inset-bottom` is still left at the bottom. The desktop layout reads none
 of them, and on a desktop they are `0px`, so nothing there moves.
 
 The tokens are the screen's, so they fit a stage that reaches the screen's edges. Where something of the app's stands

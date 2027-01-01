@@ -139,6 +139,12 @@
   padding: var(--desk-safe-top) var(--desk-safe-right) var(--desk-safe-bottom) var(--desk-safe-left);
 }
 
+/* A sheet's scrim is placed from the window's edges, not inside its padding: it dims to them, and the sheet keeps clear. */
+.desk-stage[data-layout="fullscreen"] > .desk-window[data-bare] > .desk-sheet-scrim {
+  padding: calc(var(--desk-space-4) + var(--desk-safe-top)) calc(var(--desk-space-4) + var(--desk-safe-right))
+    calc(var(--desk-space-4) + var(--desk-safe-bottom)) calc(var(--desk-space-4) + var(--desk-safe-left));
+}
+
 /*
  * A stage under a Mac's own window controls (Desktop's `frame`): the room they take at its top, for a bare window's
  * first row to keep clear of. Measured on macOS 27 in an Electron window with `titleBarStyle: 'hiddenInset'`: 84 by 36
