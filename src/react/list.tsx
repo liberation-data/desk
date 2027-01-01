@@ -10,7 +10,8 @@ import { drawsSomething } from './appearance.js'
  *
  * The keyboard is the HIG's for a list (§9 Keyboard): one tab stop, and Up, Down, Home and End between what can be
  * pressed in it, as Sidebar's `focusOnly` does on a phone: the rows that open something, which are real buttons and
- * links, and the controls in rows that open nothing. Return opens a row, Space presses its button or switch.
+ * links, and what is only pressed in rows that open nothing (TARGETS). Return opens a row, Space presses its button or
+ * switch.
  */
 
 export interface ListProps {
@@ -68,22 +69,38 @@ export interface ListFactProps {
 
 const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 
-/** What the keys move between: rows that open something, and the controls in rows that don't. */
+/*
+ * What the keys move between: what is only ever pressed, whose whole keyboard is focus, then Return or Space. The rows
+ * that open something, and in a row's trailing slot a plain button or link, a switch and a checkbox. Nothing else: a
+ * field, a slider, a button that opens a pop-up or a disclosure, a segmented control, a control of the app's own the
+ * list has never heard of, keeps its own tab stop and its own keys, so the list never takes a key a control wants.
+ */
+const PRESSED = ':is(button, a[href], input:is([type="checkbox"], [type="button"], [type="submit"], [type="reset"]))'
 const TARGETS =
-  ':is(a.desk-list-row[href], button.desk-list-row:not(:disabled)), .desk-list-trailing :is(a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex])'
+  ':is(a.desk-list-row[href], button.desk-list-row:not(:disabled)), ' +
+  `.desk-list-trailing :is(${PRESSED}:not([role]), :is(${PRESSED}, [tabindex]):is([role="switch"], [role="checkbox"], [role="button"]))` +
+  ':not(:disabled, [aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded])'
 
 /**
- * A control that uses Up, Down, Home or End itself (a PopUpButton opens on Up and Down), or a group that roves its own (a SegmentedControl): the keys are its,
- * and so is its tab stop. It is not one of the list's stops, or focus left in it could never arrow on to the rows past it.
+ * ARIA's widgets that move focus within themselves by the keys (its composite roles, and a toolbar), and a text to
+ * edit: a button in one is that widget's to move to, not the list's.
  */
 const OWN_KEYS =
-  'input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [aria-haspopup="listbox"], [role="radio"], [role="radiogroup"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [role="grid"], [role="tree"], [role="treegrid"]'
+  '[role="combobox"], [role="grid"], [role="listbox"], [role="menu"], [role="menubar"], [role="radiogroup"], [role="tablist"], [role="toolbar"], [role="tree"], [role="treegrid"], [contenteditable]:not([contenteditable="false"])'
 
-// Hidden or inert within the list only: a whole list that is (a tab's panel) is shown again with nothing changing in it.
-const targetsOf = (rows: HTMLElement) =>
+/**
+ * The targets of this list, not a nested one's. Within the list only: a whole list hidden or inert (a tab's panel) is
+ * shown again with nothing changing in it. A control that took itself out of the tab order (a token's ×, tabindex -1)
+ * stays out, unless the list is what put it there (`taken`).
+ */
+const targetsOf = (rows: HTMLElement, taken: ReadonlyMap<HTMLElement, string | null>) =>
   [...rows.querySelectorAll<HTMLElement>(TARGETS)].filter(el => {
-    const off = el.closest('[inert], [hidden]')
-    return el.closest('.desk-list-rows') === rows && !(off && rows.contains(off)) && !el.closest(OWN_KEYS)
+    const within = (selector: string) => {
+      const found = el.closest(selector)
+      return !!found && rows.contains(found)
+    }
+    return el.closest('.desk-list-rows') === rows && !within('[inert], [hidden]') && !within(OWN_KEYS) &&
+      (taken.has(el) || !(el.hasAttribute('tabindex') && el.tabIndex < 0))
   })
 
 /** A group of rows: a card on the recess, or rows edge to edge. */
@@ -101,7 +118,7 @@ export function List({ caption, footer, inset = true, label, children, className
   const keepOneStop = (into?: HTMLElement) => {
     const list = rows.current
     if (!list) return
-    const targets = targetsOf(list)
+    const targets = targetsOf(list, taken.current)
     stop.current = into ?? (stop.current && targets.includes(stop.current) ? stop.current : null)
     const keep = stop.current ?? targets.find(target => target.matches('.desk-list-row[aria-current]')) ?? targets[0]
     for (const target of targets) {
@@ -122,7 +139,7 @@ export function List({ caption, footer, inset = true, label, children, className
     const list = rows.current
     if (!list) return
     const watch = new MutationObserver(() => keepOneStop())
-    watch.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'href', 'hidden', 'inert', 'aria-current'] })
+    watch.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'href', 'hidden', 'inert', 'aria-current', 'role', 'aria-haspopup', 'aria-expanded'] })
     return () => watch.disconnect()
   }, [])
 
@@ -132,9 +149,9 @@ export function List({ caption, footer, inset = true, label, children, className
     if (!step && event.key !== 'Home' && event.key !== 'End') return
     const list = event.currentTarget
     const from = event.target as HTMLElement
-    // A key from a portal drawn from a row (a pop-up's list) isn't the list's, nor one a control in it uses itself.
-    if (!list.contains(from) || from.closest(OWN_KEYS)) return
-    const targets = targetsOf(list)
+    // A key from a portal drawn from a row (a pop-up's list) isn't the list's, nor one from a control that keeps its own.
+    if (!list.contains(from)) return
+    const targets = targetsOf(list, taken.current)
     const at = targets.indexOf(from)
     if (at < 0) return
     const next =
@@ -161,7 +178,7 @@ export function List({ caption, footer, inset = true, label, children, className
         onKeyDown={onKeyDown}
         onFocus={event => {
           const list = rows.current
-          if (list && targetsOf(list).includes(event.target as HTMLElement)) keepOneStop(event.target as HTMLElement)
+          if (list && targetsOf(list, taken.current).includes(event.target as HTMLElement)) keepOneStop(event.target as HTMLElement)
         }}
       >
         {children}

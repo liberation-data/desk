@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { List, ListFact, ListRow, PopUpButton, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
+import { Button, Checkbox, Disclosure, InfoTip, List, ListFact, ListRow, PopUpButton, SegmentedControl, TextField, Toggle, TokenField } from '../../src/react/index.js'
 import { inMedia, parse, winner } from '../stylesheet.js'
 
 /*
@@ -365,6 +366,91 @@ describe('a List’s keyboard (HIG.md §9: one tab stop, the arrows within)', ()
     rerender(bikes('Gravel'))
     await act(async () => {})
     expect(stops()).toEqual([button('Road')])
+  })
+
+  describe('moves only between what is pressed, and leaves every other control its own tab stop and keys', () => {
+    // An app's own controls the list has never heard of: a custom spin button, and a focusable with no role at all.
+    const Spin = () => {
+      const [n, setN] = useState(3)
+      return (
+        <div tabIndex={0} role="spinbutton" aria-label="Gears" aria-valuenow={n}
+          onKeyDown={event => event.key === 'ArrowUp' ? setN(n + 1) : event.key === 'ArrowDown' ? setN(n - 1) : undefined}>{n}</div>
+      )
+    }
+    const ride = (trailing: ReactNode) => (
+      <>
+        <List label="Ride">
+          <ListRow title="Account" onOpen={() => {}} />
+          <ListRow title="Custom" trailing={trailing} />
+          <ListRow title="Help" onOpen={() => {}} />
+        </List>
+        <button type="button">After</button>
+      </>
+    )
+
+    it.each([
+      ['a custom spin button', <Spin />, () => screen.getByRole('spinbutton')],
+      ['a focusable with no role', <div tabIndex={0} data-testid="plain">Canvas</div>, () => screen.getByTestId('plain')],
+    ])('%s keeps its own stop, and its arrows; the list’s arrows pass it by', async (_, trailing, custom) => {
+      const user = userEvent.setup()
+      render(ride(trailing))
+      expect(custom().getAttribute('tabindex')).toBe('0')
+      await user.tab()
+      expect(document.activeElement).toBe(button('Account'))
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(button('Help'))
+      await user.tab({ shift: true })
+      expect(document.activeElement).toBe(custom())
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement).toBe(custom())
+      if (custom().getAttribute('role') === 'spinbutton') expect(custom().getAttribute('aria-valuenow')).toBe('4')
+      await user.tab()
+      expect(document.activeElement).toBe(button('Help'))
+    })
+
+    it.each([
+      ['a disclosure’s button (aria-expanded)', <Disclosure label="More" open={false} onOpenChange={() => {}}>Body</Disclosure>, () => screen.getByRole('button', { name: 'More' })],
+      ['an info tip (a pop-up)', <InfoTip label="About gears">Gears</InfoTip>, () => screen.getByRole('button', { name: 'About gears' })],
+      ['a button in a toolbar', <div role="toolbar" aria-label="Tools"><button type="button" tabIndex={0}>Cut</button><button type="button" tabIndex={-1}>Copy</button></div>, () => screen.getByRole('button', { name: 'Cut' })],
+    ])('%s keeps its own stop', async (_, trailing, own) => {
+      const user = userEvent.setup()
+      render(ride(trailing))
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(button('Help'))
+      await user.tab({ shift: true })
+      expect(document.activeElement).toBe(own())
+    })
+
+    it.each([
+      ['a plain button', <Button>Reset</Button>, () => screen.getByRole('button', { name: 'Reset' })],
+      ['a link', <a href="/terms">Terms</a>, () => screen.getByRole('link', { name: 'Terms' })],
+      ['a checkbox', <Checkbox checked onChange={() => {}} aria-label="Share" />, () => screen.getByRole('checkbox', { name: 'Share' })],
+      ['a switch of the app’s own', <div role="switch" aria-checked="true" aria-label="Lights" tabIndex={0} />, () => screen.getByRole('switch', { name: 'Lights' })],
+    ])('%s is one of its stops', async (_, trailing, pressed) => {
+      const user = userEvent.setup()
+      render(ride(trailing))
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(pressed())
+      expect([button('Account'), pressed(), button('Help')].map(el => el.tabIndex)).toEqual([-1, 0, -1])
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(button('Help'))
+    })
+
+    it('leaves a token field’s tokens and their × out of its stops, and out of the tab order', async () => {
+      const user = userEvent.setup()
+      render(ride(<TokenField<string> label="Tags" labelHidden value={['road', 'gravel']} onChange={() => {}} parse={text => [text]} format={s => s} />))
+      const tokens = [...document.querySelectorAll<HTMLElement>('.desk-token, .desk-token-remove')]
+      expect(tokens).toHaveLength(4)
+      for (const token of tokens) expect(token.getAttribute('tabindex')).toBe('-1')
+      await user.tab()
+      expect(document.activeElement).toBe(button('Account'))
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(button('Help'))
+      await user.tab({ shift: true })
+      expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Tags' }))
+    })
   })
 
   it('keeps one tab stop in each of two Lists, one nested in a row of the other', () => {

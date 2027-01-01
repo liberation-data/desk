@@ -1149,11 +1149,14 @@ something, `trailing` is part of its button, so only a badge or words go there. 
 showing beside the list (`aria-current`), and `disabled` dims a row and takes it out of reach. A **ListFact** is a
 quiet `label` over its `value`, whose words can be selected and copied; nothing in it is pressed.
 
-The keyboard is the HIG's for a list: a List is one Tab stop, and Up, Down, Home and End move between what can be pressed
-in it (the rows that open something and the controls in the others, past facts and disabled rows, round the ends), as
-Sidebar's `focusOnly` does. Return opens a row. Tab first enters at the `selected` row, else the first; the stop then stays where the keys or a press left it. A control that uses
-those keys itself, a text field, a slider, a pop-up button or a segmented control, keeps them, and a Tab stop of its own, so the rows
-past it can still be reached. A press shows the ink in the surface, as a button's
+The keyboard is the HIG's for a list: a List is one Tab stop, and Up, Down, Home and End move between what is only ever
+pressed in it, as Sidebar's `focusOnly` does: the rows that open something, and in the others' `trailing` a plain button
+or link, a switch (Toggle) or a checkbox (past facts and disabled rows, round the ends). Return opens a row. Tab first
+enters at the `selected` row, else the first; the stop then stays where the keys or a press left it. Any other control in
+a row keeps its own keys and a Tab stop of its own, so the list never takes a key it wants and the rows past it can still
+be reached: a text field, a slider, a button that opens a pop-up or a disclosure (`aria-haspopup`, `aria-expanded`:
+PopUpButton, InfoTip, Disclosure), a segmented control, a token field, and any control of your own the list doesn't know.
+One that took itself out of the tab order (`tabindex="-1"`) stays out. A press shows the ink in the surface, as a button's
 does, and hover shows only under a fine pointer. The card takes the window's corner (`--desk-radius`, 8px in the
 Windows look) and the window's edge, which shows in dark too; in forced colours its edge and hairlines are
 `CanvasText`, and the selected row the highlight.
