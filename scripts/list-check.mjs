@@ -4,6 +4,7 @@
  * (test/pages/list) at 393 × 852, in every look, light and dark, left to right and right to left, at 100% and at 150%
  * text with the touch ramp, inset and edge to edge. In each:
  *   - every row is at least 44px tall, and none of its words is cut;
+ *   - the words of every row start at its start, an address in a right-to-left row too;
  *   - each hairline starts where the row's text starts, not under its leading picture, and runs to the card's end;
  *   - an inset card keeps 16px from the pane's sides and takes the look's corner (--desk-radius); an edge-to-edge list
  *     runs the pane's width, with no corner;
@@ -68,12 +69,20 @@ for (const look of ['mac', 'gnome', 'windows']) {
               before: Math.abs(start(card) - (rtl ? pane.right : pane.left)),
               after: Math.abs(end(card) - (rtl ? pane.left : pane.right)),
             }))
+            // Words that take their own direction (an address in a right-to-left row) still start where the row's do.
+            const unaligned = [...document.querySelectorAll('.desk-list-text > [dir]')].filter(el => {
+              const range = document.createRange()
+              range.selectNodeContents(el)
+              const words = range.getBoundingClientRect()
+              return Math.abs((rtl ? words.right : words.left) - start(el)) > 1
+            }).map(el => el.textContent)
             const chevron = document.querySelector('.desk-list-chevron')
             const opens = chevron.closest('.desk-list-row')
             const title = opens.querySelector('.desk-list-title')
             const { a, b } = new DOMMatrix(getComputedStyle(chevron).transform)
             return {
               rows,
+              unaligned,
               hairlines,
               cards,
               chevronAtEnd: rtl ? box(chevron).right < box(title).left : box(chevron).left > box(title).right,
@@ -85,6 +94,7 @@ for (const look of ['mac', 'gnome', 'windows']) {
             check(`${where}: ${row.name} is a finger tall`, row.height >= 44 - 0.5, `${row.height.toFixed(1)}px`)
             check(`${where}: ${row.name} shows its words whole`, row.cut.length === 0, row.cut.join(', '))
           }
+          check(`${where}: each row's words start where the row's do`, found.unaligned.length === 0, found.unaligned.join(', '))
           check(`${where}: hairlines were drawn`, found.hairlines.length >= 4, String(found.hairlines.length))
           for (const line of found.hairlines) {
             check(`${where}: the hairline over ${line.name} is one pixel`, line.width === 1, String(line.width))

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -184,7 +184,7 @@ describe('a List’s keyboard (HIG.md §9: one tab stop, the arrows within)', ()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(button('Account'))
-    fireEvent.focus(screen.getByRole('link', { name: 'Help' }))
+    act(() => screen.getByRole('link', { name: 'Help' }).focus())
     expect(stops()).toEqual([screen.getByRole('link', { name: 'Help' })])
   })
 
@@ -267,8 +267,16 @@ describe('a List’s drawing (controls.css)', () => {
   })
 
   it('names no side of the page: logical properties only, so it reads right to left too', () => {
-    const physical = /^(margin|padding|border)-(left|right|top|bottom)|^(left|right|top|bottom)$|^text-align$/
-    for (const rule of own) for (const name of rule.decls.keys()) expect(name, rule.selectors.join(', ')).not.toMatch(physical)
+    const physical = /^(margin|padding|border)-(left|right|top|bottom)|^(left|right|top|bottom|width|height)$/
+    for (const rule of own) {
+      for (const [name, value] of rule.decls) {
+        expect(name, rule.selectors.join(', ')).not.toMatch(physical)
+        // But the words that take their own direction (dir="auto"), which align as their row does, the rule Desk's labels
+        // share for it: left, and right where the row reads right to left (text-align: match-parent, which Chrome doesn't take).
+        const natural = rule.selectors.includes('.desk-list-text > [dir]') || rule.selectors.some(selector => selector.includes('.desk-list-text > [dir])'))
+        if ((name === 'text-align' && !natural) || name === 'float') expect(value, rule.selectors.join(', ')).not.toMatch(/left|right/)
+      }
+    }
   })
 
   it('turns the chevron to the line’s end, so it points left in right to left', () => {
@@ -277,7 +285,8 @@ describe('a List’s drawing (controls.css)', () => {
   })
 
   it('shows hover only under a fine pointer, and a press in the ink mix Desk uses', () => {
-    const hover = own.filter(rule => rule.selectors.some(selector => selector.includes(':hover')))
+    // Outside forced colours, where a selected row names the hover it outranks.
+    const hover = own.filter(rule => rule.selectors.some(selector => selector.includes(':hover')) && !inMedia(rule, 'forced-colors: active'))
     expect(hover.length).toBeGreaterThan(0)
     for (const rule of hover) expect(inMedia(rule, 'hover: hover') && inMedia(rule, 'pointer: fine'), rule.selectors.join()).toBe(true)
     const pressed = own.filter(rule => rule.selectors.some(selector => selector.includes(':active')) && rule.at.length === 0)
@@ -306,7 +315,7 @@ describe('a List’s drawing (controls.css)', () => {
   })
 
   it('lets a fact’s words be selected', () => {
-    const value = own.find(rule => rule.selectors.includes('.desk-list-fact-value'))
-    expect(value?.decls.get('user-select')).toBe('text')
+    const value = own.filter(rule => rule.selectors.includes('.desk-list-fact-value')).flatMap(rule => [...rule.decls])
+    expect(new Map(value).get('user-select')).toBe('text')
   })
 })
