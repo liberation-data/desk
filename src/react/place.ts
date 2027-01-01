@@ -143,20 +143,14 @@ export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: Ref
 const POPOVER_GAP = 6
 const POPOVER_MARGIN = 8
 
-/**
- * The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. Inside
- * the window's padding too: a bare one on a phone runs to the screen's edges and pads itself clear of its safe area (#608).
- */
+/** The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. */
 export function windowBounds(anchor: Element | null) {
-  const at = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)
-  const frame = at?.getBoundingClientRect()
-  const style = at ? getComputedStyle(at) : null
-  const pad = (side: 'Top' | 'Right' | 'Bottom' | 'Left') => parseFloat(style?.[`padding${side}`] ?? '') || 0
+  const frame = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
   return {
-    left: Math.max((frame?.left ?? 0) + pad('Left'), 0) + POPOVER_MARGIN,
-    top: Math.max((frame?.top ?? 0) + pad('Top'), 0) + POPOVER_MARGIN,
-    right: Math.min((frame?.right ?? innerWidth) - pad('Right'), innerWidth) - POPOVER_MARGIN,
-    bottom: Math.min((frame?.bottom ?? innerHeight) - pad('Bottom'), innerHeight) - POPOVER_MARGIN,
+    left: Math.max(frame?.left ?? 0, 0) + POPOVER_MARGIN,
+    top: Math.max(frame?.top ?? 0, 0) + POPOVER_MARGIN,
+    right: Math.min(frame?.right ?? innerWidth, innerWidth) - POPOVER_MARGIN,
+    bottom: Math.min(frame?.bottom ?? innerHeight, innerHeight) - POPOVER_MARGIN,
   }
 }
 

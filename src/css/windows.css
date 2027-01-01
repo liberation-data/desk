@@ -127,22 +127,60 @@
 }
 
 /*
- * A bare window shown one at a time is the whole screen, as a phone's app is: no stage padding round it, so its
- * background runs under the system's bars to the edges, while its content keeps clear of them. The room the app
- * keeps at the bottom stays.
+ * A bare window shown one at a time is the app's whole screen, as a phone's app is. It stands in the safe area, with no
+ * other stage padding round it (the room the app keeps at the bottom stays), and the stage paints the bands it leaves
+ * under the notch, the Dynamic Island and the home bar in the window's own surface, so they read as one. The window's
+ * box is the safe rect, so whatever is placed in it (a sheet and its scrim, a popover, a list, an action sheet) keeps
+ * clear with nothing more said. An app that wants its own colour there, or to scroll under the home bar, sets that
+ * side's token to 0px on the stage and pads its own content by env(safe-area-inset-*); what is placed in the window
+ * then reaches that edge again.
  */
 .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden])) {
-  padding: 0 0 var(--desk-inset-bottom);
+  padding: var(--desk-safe-top) var(--desk-safe-right) calc(var(--desk-inset-bottom) + var(--desk-safe-bottom))
+    var(--desk-safe-left);
+  background: var(--desk-surface);
 }
 
+/* Its box holds what is drawn over it absolutely, its sheet's scrim first, which would otherwise fill the stage. */
 .desk-stage[data-layout="fullscreen"] > .desk-window[data-bare] {
-  padding: var(--desk-safe-top) var(--desk-safe-right) var(--desk-safe-bottom) var(--desk-safe-left);
+  position: relative;
 }
 
-/* A sheet's scrim is placed from the window's edges, not inside its padding: it dims to them, and the sheet keeps clear. */
-.desk-stage[data-layout="fullscreen"] > .desk-window[data-bare] > .desk-sheet-scrim {
-  padding: calc(var(--desk-space-4) + var(--desk-safe-top)) calc(var(--desk-space-4) + var(--desk-safe-right))
-    calc(var(--desk-space-4) + var(--desk-safe-bottom)) calc(var(--desk-space-4) + var(--desk-safe-left));
+/*
+ * A sheet over it dims the window to its edges; the bands dim with it, to the scrim's colour over the surface, fading in
+ * as the scrim does (overlays.css) and gone when it is. A desk-level sheet's scrim covers the whole page itself.
+ */
+.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"])) {
+  background: color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface));
+  animation: desk-bands-dim .16s var(--desk-ease);
+}
+
+@keyframes desk-bands-dim {
+  from {
+    background-color: var(--desk-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"])) {
+    animation: none;
+  }
+}
+
+/*
+ * An overlay dock beside the stage already keeps the stage off that edge by its lane (--desk-dock-room, dock.css), so
+ * the stage doesn't keep clear of the safe area there a second time. Where the dock itself stands is #619.
+ */
+:where(:has(> .desk-dock[data-placement="overlay"][data-side="bottom"]) > .desk-stage[data-layout="fullscreen"]) {
+  --desk-safe-bottom: 0px;
+}
+
+:where(:has(> .desk-dock[data-placement="overlay"][data-side="left"]) > .desk-stage[data-layout="fullscreen"]) {
+  --desk-safe-left: 0px;
+}
+
+:where(:has(> .desk-dock[data-placement="overlay"][data-side="right"]) > .desk-stage[data-layout="fullscreen"]) {
+  --desk-safe-right: 0px;
 }
 
 /*
