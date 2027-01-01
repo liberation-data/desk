@@ -196,22 +196,40 @@ const words = (title: ReactNode, subtitle: ReactNode, titleId?: string) => (
   </span>
 )
 
+/**
+ * Whether a control has a name without the row's: ARIA's (`ours` is the row's own), a <label>, a title, or what it holds.
+ * A field's or a pop-up's options aren't its name.
+ */
+const hasName = (control: HTMLElement, ours: boolean) =>
+  control.hasAttribute('aria-label') || (control.hasAttribute('aria-labelledby') && !ours) ||
+  ((control as HTMLInputElement).labels?.length ?? 0) > 0 || !!control.title ||
+  control.matches('input:is([type="button"], [type="submit"], [type="reset"])') ||
+  (!control.matches('select, textarea') &&
+    (!!control.textContent?.trim() || !!control.querySelector('img[alt]:not([alt=""]), [aria-label]')))
+
 /** A row of a List: one that opens something (a button or a link, with a chevron), or one that holds a control. */
 export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, href, selected, disabled, className }: ListRowProps) {
   const titleId = useId()
   const end = useRef<HTMLSpanElement>(null)
   const opens = onOpen !== undefined || href !== undefined
 
-  // A control with no name of its own is named by the row's title, as the words beside a switch name it.
+  // A control with no name of its own is named by the row's title, as the words beside a switch name it: at each drawing,
+  // and when the control draws itself later.
   useLayoutEffect(() => {
-    if (opens) return
-    const control = end.current?.querySelector<HTMLElement>('button, input:not([type="hidden"]), select, textarea, [tabindex]')
-    if (!control) return
-    const ours = control.getAttribute('aria-labelledby') === titleId
-    const named = control.hasAttribute('aria-label') || (control.hasAttribute('aria-labelledby') && !ours) ||
-      ((control as HTMLInputElement).labels?.length ?? 0) > 0 || !!control.textContent?.trim()
-    if (!named && !ours) control.setAttribute('aria-labelledby', titleId)
-    else if (named && ours) control.removeAttribute('aria-labelledby')
+    const slot = end.current
+    if (opens || !slot) return
+    const name = () => {
+      const control = slot.querySelector<HTMLElement>('button, input:not([type="hidden"]), select, textarea, [tabindex]')
+      if (!control) return
+      const ours = control.getAttribute('aria-labelledby') === titleId
+      const named = hasName(control, ours)
+      if (!named && !ours) control.setAttribute('aria-labelledby', titleId)
+      else if (named && ours) control.removeAttribute('aria-labelledby')
+    }
+    name()
+    const watch = new MutationObserver(name)
+    watch.observe(slot, { childList: true, subtree: true })
+    return () => watch.disconnect()
   })
 
   const parts = (

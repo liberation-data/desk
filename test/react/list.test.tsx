@@ -118,6 +118,33 @@ describe('a ListRow', () => {
     expect(screen.getByRole('switch', { name: 'Play sounds' })).toBeTruthy()
   })
 
+  it.each([
+    ['a title', <button type="button" title="Remove"><svg /></button>, 'button', 'Remove'],
+    ['a picture’s alt text', <button type="button"><img src="x.png" alt="Delete" /></button>, 'button', 'Delete'],
+    ['a value', <input type="button" value="Reset" />, 'button', 'Reset'],
+  ])('leaves a control named by %s named so', (_, trailing, role, name) => {
+    render(<List label="Ride"><ListRow title="Bikes" trailing={trailing} /></List>)
+    expect(screen.getByRole(role).hasAttribute('aria-labelledby')).toBe(false)
+    expect(screen.getByRole(role, { name })).toBeTruthy()
+  })
+
+  it('names a select by the row’s title: its options are not its name', () => {
+    render(<List label="Ride"><ListRow title="Units" trailing={<select><option>km</option></select>} /></List>)
+    expect(screen.getByRole('combobox', { name: 'Units' })).toBeTruthy()
+  })
+
+  it('names a control drawn after the row, as one that waits for its setting is', async () => {
+    let ready = () => {}
+    const Late = () => {
+      const [on, setOn] = useState<boolean>()
+      ready = () => setOn(true)
+      return on === undefined ? null : <Toggle checked={on} onChange={setOn} />
+    }
+    render(<List label="Ride"><ListRow title="Sync rides" trailing={<Late />} /></List>)
+    await act(async () => ready())
+    expect(screen.getByRole('switch', { name: 'Sync rides' })).toBeTruthy()
+  })
+
   it('draws its leading picture as seen, not read: the title names the row', () => {
     render(<Settings />)
     expect(screen.getByTestId('icon').closest('.desk-list-leading')?.getAttribute('aria-hidden')).toBe('true')
