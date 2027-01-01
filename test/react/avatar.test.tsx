@@ -324,9 +324,17 @@ describe('Avatar’s stylesheet', () => {
     expect(decl('.desk-avatar', 'font-family')).toBe('var(--desk-font)')
     expect(decl('.desk-avatar', 'font-weight')).toBe('600')
     expect(decl('.desk-avatar', 'white-space')).toBe('nowrap')
-    expect(decl('.desk-avatar[data-size="small"]', 'font-size')).toBe('var(--desk-text-caption)')
-    expect(decl('.desk-avatar', 'font-size')).toBe('var(--desk-text-small)')
-    expect(decl('.desk-avatar[data-size="large"]', 'font-size')).toBe('var(--desk-text-title)')
+    expect(decl('.desk-avatar[data-size="small"]', '--desk-avatar-text')).toBe('var(--desk-text-caption)')
+    expect(decl('.desk-avatar', '--desk-avatar-text')).toBe('var(--desk-text-small)')
+    expect(decl('.desk-avatar[data-size="large"]', '--desk-avatar-text')).toBe('var(--desk-text-title)')
+  })
+
+  it('keeps its initials inside the shape: the size’s step, or 0.41 of the avatar where the step would be cut (scripts/avatar-check.mjs measures it)', () => {
+    // The step is redefined on the initials where it can be seen (HIG.md §2), so the size is still a type token's.
+    expect(decl('.desk-avatar-initials', '--desk-text-caption')).toBe('min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * 0.41))')
+    expect(decl('.desk-avatar-initials', 'font-size')).toBe('var(--desk-text-caption)')
+    // No size of its own on the avatar itself: an app's letters or mark take the initials'.
+    expect(decl('.desk-avatar', 'font-size')).toBeUndefined()
   })
 
   it('is a circle for a person and a rounded square for an agent, the same in every look', () => {
@@ -410,6 +418,6 @@ describe('Avatar’s stylesheet', () => {
     expect(slot.decls.get('width')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
     expect(slot.decls.get('height')).toBe('calc(var(--desk-space-5) * var(--desk-text-scale))')
     render(<Avatar name="Sam Lee" size="small" decorative />)
-    expect(winner(RULES, document.querySelector('.desk-avatar')!, 'font-size')?.decls.get('font-size')).toBe('var(--desk-text-caption)')
+    expect(winner(RULES, document.querySelector('.desk-avatar')!, '--desk-avatar-text')?.decls.get('--desk-avatar-text')).toBe('var(--desk-text-caption)')
   })
 })

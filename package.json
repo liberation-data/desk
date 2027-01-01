@@ -124,6 +124,7 @@
     "check:frame-sheet": "node scripts/frame-sheet-check.mjs",
     "check:tabbar": "node scripts/tabbar-check.mjs",
     "check:list": "node scripts/list-check.mjs",
+    "check:avatar": "node scripts/avatar-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {

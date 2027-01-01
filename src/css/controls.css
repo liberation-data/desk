@@ -2202,7 +2202,7 @@
  * WHO, AT A GLANCE (`Avatar`, desk#614): a person's circle or an agent's rounded square, holding initials, an app's own
  * mark or a picture. Content, not chrome, so no look changes it: a person's mark reads the same in every look. Its size
  * is 24, 32 or 44px at the default text size and times the text size, as a control that holds text is (HIG.md §2), and
- * its initials are from the type scale (caption, small, title), so they keep their share of it at 150%.
+ * its initials are from the type scale (caption, small, title), held to a share of it that the shape never cuts.
  *
  * Its fill and ink are the app's own (--desk-avatar-background, --desk-avatar-foreground, set on it by the component)
  * over the tone's or the hue's (--desk-avatar-fill, --desk-avatar-ink), so one rule paints them all and a forced palette
@@ -2223,8 +2223,8 @@
   border-radius: 50%;
   background: var(--desk-avatar-background, var(--desk-avatar-fill));
   color: var(--desk-avatar-foreground, var(--desk-avatar-ink));
+  --desk-avatar-text: var(--desk-text-small);
   font-family: var(--desk-font);
-  font-size: var(--desk-text-small);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -2236,12 +2236,12 @@
 
 .desk-avatar[data-size="small"] {
   --desk-avatar-size: calc(24px * var(--desk-text-scale));
-  font-size: var(--desk-text-caption);
+  --desk-avatar-text: var(--desk-text-caption);
 }
 
 .desk-avatar[data-size="large"] {
   --desk-avatar-size: calc(44px * var(--desk-text-scale));
-  font-size: var(--desk-text-title);
+  --desk-avatar-text: var(--desk-text-title);
 }
 
 /* An agent's square, its corners a share of its size, so the three sizes are one shape. */
@@ -2277,8 +2277,17 @@
 .desk-avatar[data-hue="7"] { --desk-avatar-fill: var(--desk-avatar-7); --desk-avatar-ink: var(--desk-on-avatar); }
 .desk-avatar[data-hue="8"] { --desk-avatar-fill: var(--desk-avatar-8); --desk-avatar-ink: var(--desk-on-avatar); }
 
-/* The initials, or the app's own letters or mark, in the middle; an SVG mark fills the shape, as a picture does. */
+/*
+ * The initials, or the app's own letters or mark, in the middle; an SVG mark fills the shape, as a picture does. Set in
+ * the size's step (--desk-avatar-text), but never over 0.41 of the avatar: two wide capitals ("WM"), a capital with a
+ * mark over it ("ŴŴ") or an Arabic pair in the step would be cut by the circle, most on the touch ramp, whose steps are
+ * larger for the same avatar. At 0.41 every letter keeps 1px inside the shape in every look, on both ramps, at 100% and
+ * at 150% (scripts/avatar-check.mjs). The step is redefined here, where it can be seen, so the size is still a type
+ * token's (HIG.md §2) and an app that restyles the steps still reaches it.
+ */
 .desk-avatar-initials {
+  --desk-text-caption: min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * 0.41));
+  font-size: var(--desk-text-caption);
   display: grid;
   place-items: center;
   inline-size: 100%;

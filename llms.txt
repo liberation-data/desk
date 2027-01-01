@@ -839,7 +839,7 @@ by a stable hash of `seed` (FNV-1a, mixed; default `name`; pass an id so two of 
 hue across Desk versions). All 4.5:1 or more light and
 dark. `background`/`foreground` (any CSS colour, set as `--desk-avatar-background`/`-foreground` on it) win over both,
 and their contrast is the app's. A tone is never a state alone: say "Needs you" in words beside it; no status dot. Sizes
-24/32/44px at the default text size, times `--desk-text-scale`; letters `--desk-text-caption`/`-small`/`-title`.
+24/32/44px at the default text size, times `--desk-text-scale`; letters `--desk-text-caption`/`-small`/`-title`, never over 0.41 of the avatar (never cut by the shape).
 Forced colours: the fill goes, a CanvasText line keeps the shape.
 
 ### Page dots

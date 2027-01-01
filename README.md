@@ -993,7 +993,9 @@ shape. A picture of someone, never a control: for something to press, put it in 
   alone); there is no status dot.
 - **Sizes**: `small`, `regular` (the default) and `large`, 24, 32 and 44px at the default text size, and times the
   person's text size, as a control that holds text is; the letters are from the type scale (caption, small and title:
-  12, 13 and 18 at the default text size), so they keep their share of it at 150%. `small` fits a TokenField
+  12, 13 and 18 at the default text size), but never over 0.41 of the avatar, so two wide capitals, a capital with a
+  mark over it or an Arabic pair are never cut by the shape, on the touch ramp too (`small` is 9.8 at the default text
+  size; `npm run check:avatar` measures them in every look). `small` fits a TokenField
   suggestion's slot, which grows with the text too; `large` is a phone's 44px row.
 - The same in every look: an avatar is content, not chrome. Forced colours drop the fill and keep the shape with a
   line. It is laid out in logical properties and is not drawn while `hidden`.
@@ -3884,6 +3886,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
+npm run check:avatar  # an Avatar's widest initials ("WM", "ŴŴ", "山", an Arabic pair) in headless Chrome, every size, look and ramp, at 100% and 150%: every inked pixel 1px inside the circle or the square
 npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's title flipping it once (and nowhere else on its row), lists 24px apart, and no wider than a settings page at 1280
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
