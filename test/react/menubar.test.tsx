@@ -636,6 +636,14 @@ describe('MenuBar', () => {
     expect(title('Garage').getAttribute('aria-expanded')).toBe('true')
   })
 
+  it('reads the direction as the key is pressed, for a menu opened by a click in a bar turned right to left since it drew', () => {
+    mountIn(['ltr'])
+    document.querySelector('[dir]')!.setAttribute('dir', 'rtl')
+    fireEvent.click(title('Garage'))
+    key('ArrowLeft')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('reads the direction at the bar, so a left-to-right one in a right-to-left page moves on with Right', () => {
     mountIn(['rtl', 'ltr'])
     act(() => title('Garage').focus())
