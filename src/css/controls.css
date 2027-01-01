@@ -1787,9 +1787,9 @@
   transform: rotate(135deg);
 }
 
-/* Hover only where there is one, and first, so a press and the selection are drawn over it. */
+/* Hover only where there is one, and never on the selected row, whose tint it would hide; a press is drawn over it. */
 @media (hover: hover) and (pointer: fine) {
-  .desk-list-row[data-opens]:hover:not([data-disabled]) {
+  .desk-list-row[data-opens]:hover:not([data-disabled], [data-selected]) {
     background: color-mix(in srgb, var(--desk-ink) 4%, var(--desk-surface));
   }
 }
@@ -1848,10 +1848,9 @@
     outline-color: Highlight;
   }
 
-  /* Out of the palette, or it draws a backplate in Canvas behind the words; named with the hover and press it outranks.
-     What is in it, an app's too, takes the highlight's text, and a control in it goes back to the palette. */
+  /* Out of the palette, or it draws a backplate in Canvas behind the words; named with the press it outranks. What is
+     in it, an app's too, takes the highlight's text, and a control in it goes back to the palette. */
   .desk-list-row[data-selected],
-  .desk-list-row[data-selected][data-opens]:hover:not([data-disabled]),
   .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
     forced-color-adjust: none;
     background: Highlight;

@@ -517,12 +517,21 @@ describe('a List’s drawing (controls.css)', () => {
   })
 
   it('shows hover only under a fine pointer, and a press in the ink mix Desk uses', () => {
-    // Outside forced colours, where a selected row names the hover it outranks.
-    const hover = own.filter(rule => rule.selectors.some(selector => selector.includes(':hover')) && !inMedia(rule, 'forced-colors: active'))
+    const hover = own.filter(rule => rule.selectors.some(selector => selector.includes(':hover')))
     expect(hover.length).toBeGreaterThan(0)
     for (const rule of hover) expect(inMedia(rule, 'hover: hover') && inMedia(rule, 'pointer: fine'), rule.selectors.join()).toBe(true)
     const pressed = own.filter(rule => rule.selectors.some(selector => selector.includes(':active')) && rule.at.length === 0)
     expect(pressed.map(rule => rule.decls.get('background'))).toContain('color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface))')
+  })
+
+  it('keeps the selected row marked under the pointer: its hover is not drawn over the selection', () => {
+    render(<List label="Places"><ListRow title="Inbox" onOpen={() => {}} selected /></List>)
+    const row = document.querySelector('.desk-list-row')!
+    // A fine pointer's hover, outside forced colours, read as though the row were hovered.
+    const hovered = own
+      .filter(rule => !inMedia(rule, 'forced-colors: active') && rule.at.every(at => at.includes('hover: hover')))
+      .map(rule => ({ ...rule, selectors: rule.selectors.map(selector => selector.replaceAll(':hover', '')) }))
+    expect(winner(hovered, row, 'background')?.selectors).toContain('.desk-list-row[data-selected]')
   })
 
   it('rings the focused row in the focus ring', () => {
