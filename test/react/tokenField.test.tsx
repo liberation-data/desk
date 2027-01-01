@@ -846,7 +846,7 @@ describe('TokenField: its look', () => {
   })
 
   it('makes a token and the text a finger tall on a coarse pointer, and keeps the chip’s 44px ×', () => {
-    expect(decl('.desk-token', 'min-height', 'pointer: coarse')).toBe('44px')
+    expect(decl('.desk-token', 'min-height', 'pointer: coarse')).toBe('max(44px, var(--desk-control-height-small))')
     expect(find('.desk-chip-remove::after', 'pointer: coarse').length).toBeGreaterThan(0)
   })
 

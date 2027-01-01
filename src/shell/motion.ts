@@ -70,15 +70,19 @@ export interface SlideOffsets {
 /**
  * The desktops' offsets at `progress`. Moving to a workspace further along (`direction` 1) the one
  * being left goes out to the left and the next comes in from the right; back (`-1`), the other way.
- * Rounded to whole pixels, as a view's bounds are, and with no gap or overlap between the two.
+ * Where the host reads right to left (`rightToLeft`) the row runs the other way, as the switcher's does:
+ * the next comes in from the left. Rounded to whole pixels, as a view's bounds are, and with no gap or
+ * overlap between the two.
  *
  * Mid-slide both views reach past the desktop area, so the host must clip them to it (the area
  * `onInsets` gives): a view placed at these offsets with nothing clipping it covers the dock beside.
  */
-export function slideOffsets(progress: number, direction: 1 | -1, width: number): SlideOffsets {
+export function slideOffsets(progress: number, direction: 1 | -1, width: number, rightToLeft = false): SlideOffsets {
   const whole = Math.round(width)
-  const leaving = -direction * Math.round(progress * whole)
-  return { leaving, arriving: leaving + direction * whole }
+  // Which way the next workspace is, on screen: right, or left where the row runs right to left.
+  const side = rightToLeft ? -direction : direction
+  const leaving = -side * Math.round(progress * whole)
+  return { leaving, arriving: leaving + side * whole }
 }
 
 /** What `animate` needs to schedule frames: rAF in a page, a timer in a main process. */

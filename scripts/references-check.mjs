@@ -123,6 +123,27 @@ await page.click('[aria-label="Message"]')
 await press('End')
 check('a reference shows as its name', (await page.$eval('[aria-label="Message"]', one => one.value)) === 'Ask @Planner about it ')
 check('the marks lie over a composer’s text', (await drift('Message')) <= 1, await drift('Message'))
+// Under the touch ramp at 150% (desk#629) the composer is border-box, its one line stood in the middle by its padding:
+// the marks still lie over its words, and it grows to one line as tall as Send.
+const regrow = async () => {
+  await type('x')
+  await press('Backspace')
+}
+await page.evaluate(() => {
+  document.documentElement.setAttribute('data-type-ramp', 'touch')
+  document.documentElement.style.setProperty('--desk-text-scale', '1.5')
+})
+await regrow()
+const touchComposer = await page.$eval('[aria-label="Message"]', field => [field.offsetHeight, field.closest('.desk-composer').querySelector('button').offsetHeight])
+check('under the touch ramp a composer’s one line is as tall as Send', touchComposer[0] === 66 && touchComposer[1] === 66, touchComposer)
+check('and its marks lie over its words', (await drift('Message')) <= 1, await drift('Message'))
+check('to the pixel', (await misdrawn('Message')) < 0.02, await misdrawn('Message'))
+await page.evaluate(() => {
+  document.documentElement.removeAttribute('data-type-ramp')
+  document.documentElement.style.removeProperty('--desk-text-scale')
+})
+await regrow()
+check('and its text is as it was', (await page.$eval('[aria-label="Message"]', one => one.value)) === 'Ask @Planner about it ')
 await type('@')
 const field = await page.$eval('[aria-label="Message"]', one => one.getBoundingClientRect().top)
 const opened = await panel()

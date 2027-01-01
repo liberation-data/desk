@@ -4,7 +4,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appliedTheme, applyTheme } from '../../src/core/index.js'
 import { Button, Pane, PaneHeader } from '../../src/react/index.js'
-import { PARTS, parse, winner } from '../stylesheet.js'
+import { PARTS, inMedia, parse, winner } from '../stylesheet.js'
 
 /*
  * The touch type ramp and the large title (#609). A phone reads body at about 17px and titles its screen at about
@@ -50,9 +50,9 @@ function px(value: string, at: Element = document.documentElement): number {
       return /var\(/.test(inner) ? String(px(inner, where)) + 'px' : inner
     })
   }
-  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1')
-  if (!/^[\d.\s()+\-*/]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
-  return Number(new Function(`return (${sum})`)())
+  const sum = text.replace(/calc\(/g, '(').replace(/\bmax\(/g, 'M(').replace(/(-?[\d.]+)px/g, '$1')
+  if (!/^[\d.\s()+\-*/,M]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
+  return Number(new Function('M', `return (${sum})`)(Math.max))
 }
 
 const step = (name: (typeof STEPS)[number], at: Element = document.documentElement) => px(`var(--desk-text-${name})`, at)
@@ -212,5 +212,174 @@ describe('PaneHeader large', () => {
     expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('var(--desk-recess)')
     rerender(<Pane header={<PaneHeader large title="Inbox" />}>list</Pane>)
     expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('none')
+  })
+})
+
+/*
+ * Control heights under the touch ramp (#629). At body 17 times 150% a button's words filled the desk's 28px and
+ * grew it to their own line, with no room above or below. Under the touch ramp the two control heights are a phone's,
+ * 44 and 34 (iOS's and Material's 44–48 for a regular control at body 16–17), times the text size, so a control keeps
+ * its room round its words at every size. Without the ramp they are the desk's 28 and 22, whatever the size: a control
+ * there grows past them only when its words need it.
+ */
+describe('control heights under the touch ramp (#629)', () => {
+  const height = (at?: Element) => px('var(--desk-control-height)', at)
+  const small = (at?: Element) => px('var(--desk-control-height-small)', at)
+  const SCALES = [0.9, 1, 1.1, 1.25, 1.5]
+
+  it('without it, are the desk’s 28 and 22 at every text size', () => {
+    for (const by of SCALES) {
+      scale(by)
+      expect([height(), small()]).toEqual([28, 22])
+    }
+  })
+
+  it.each(SCALES)('with it, are 44 and 34 times the text size (%s)', by => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(by)
+    expect(height()).toBeCloseTo(44 * by, 6)
+    expect(small()).toBeCloseTo(34 * by, 6)
+  })
+
+  it('on one element, are that element’s alone', () => {
+    const { container } = render(
+      <div>
+        <div data-type-ramp="touch"><p id="inside">In</p></div>
+        <p id="outside">Out</p>
+      </div>,
+    )
+    scale(1.5)
+    expect(height(container.querySelector('#inside')!)).toBe(66)
+    expect(small(container.querySelector('#inside')!)).toBe(51)
+    expect(height(container.querySelector('#outside')!)).toBe(28)
+    expect(small(container.querySelector('#outside')!)).toBe(22)
+  })
+
+  it('any other value keeps the desk’s', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'desk')
+    scale(1.5)
+    expect([height(), small()]).toEqual([28, 22])
+  })
+
+  /* Every control drawn at the desk's heights takes the ramp's: each is as tall as its token, with the ramp and without. */
+  it.each([
+    ['a button', '<button class="desk-button" data-probe>Save</button>', 44],
+    ['an icon-only button, square', '<button class="desk-button" data-probe data-icon-only>+</button>', 44],
+    ['a small button', '<button class="desk-button" data-probe data-size="small">Save</button>', 34],
+    ['a text field', '<input class="desk-input" data-probe>', 44],
+    ['a pop-up button', '<button class="desk-popup-button" data-probe>One</button>', 44],
+    ['a small pop-up button', '<button class="desk-popup-button" data-probe data-size="small">One</button>', 34],
+    ['a segment', '<div class="desk-segmented"><button class="desk-segment" data-probe>All</button></div>', 44],
+    ['a small segment', '<div class="desk-segmented" data-size="small"><button class="desk-segment" data-probe>All</button></div>', 34],
+    ['a token field', '<div class="desk-token-field" data-probe></div>', 44],
+    ['a token field’s input', '<div class="desk-token-field"><input class="desk-token-input" data-probe></div>', 34],
+    ['a chip', '<span class="desk-chip" data-probe>Alex</span>', 34],
+    ['a disclosure', '<button class="desk-disclosure-toggle" data-probe>More</button>', 34],
+    ['a composer field', '<textarea class="desk-composer-field" data-probe></textarea>', 44],
+  ] as const)('%s', (_, html, touch) => {
+    const { container } = render(<div dangerouslySetInnerHTML={{ __html: html }} />)
+    const control = container.querySelector('[data-probe]')!
+    const drawn = () => px(value(control, 'min-height')!, control)
+    const desk = touch === 44 ? 28 : 22
+    scale(1.5)
+    expect(drawn()).toBe(desk)
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    expect(drawn()).toBe(touch * 1.5)
+    if (control.hasAttribute('data-icon-only')) expect(px(value(control, 'width')!, control)).toBe(touch * 1.5)
+  })
+
+  /*
+   * A one-line composer field's height as drawn, worked out as the browser lays it out and Composer's auto-grow then
+   * sets it (src/react/conversation.tsx): content-box, its height set to scrollHeight, padding and all, so the padding
+   * counts twice, as on main; border-box, its height scrollHeight and its 1px border each side.
+   */
+  function oneLine(field: Element): number {
+    const line = px(value(field, 'line-height')!, field)
+    const paddingBlock = value(field, 'padding-block')
+    const padding = paddingBlock ? px(paddingBlock, field) : px(value(field, 'padding')!.split(' ')[0]!, field)
+    const min = px(value(field, 'min-height')!, field)
+    if (value(field, 'box-sizing') === 'border-box') return Math.max(line, min - 2 * padding - 2) + 2 * padding + 2
+    const scrollHeight = Math.max(line, min) + 2 * padding
+    return scrollHeight + 2 * padding + 2
+  }
+
+  /* Without the ramp the composer field is main's: content-box, 8px round its line, and 62px tall on one line (64 at 150%). */
+  it('without it, a composer field is as on main', () => {
+    const { container } = render(<textarea className="desk-composer-field" />)
+    const field = container.firstElementChild!
+    const MAIN = { 0.9: 62, 1: 62, 1.1: 62, 1.25: 62, 1.5: 64 }
+    for (const ramp of [undefined, 'desk']) {
+      if (ramp) document.documentElement.setAttribute('data-type-ramp', ramp)
+      expect(value(field, 'box-sizing')).toBeUndefined()
+      expect(value(field, 'padding-block')).toBeUndefined()
+      expect(value(field, 'padding')).toBe('var(--desk-space-2) var(--desk-space-3)')
+      expect(value(field, 'min-height')).toBe('var(--desk-control-height)')
+      for (const by of SCALES) {
+        scale(by)
+        expect(oneLine(field)).toBeCloseTo(MAIN[by as keyof typeof MAIN], 6)
+      }
+    }
+  })
+
+  /*
+   * The composer field is a textarea, which centres nothing and is content-box unless told: under the ramp its
+   * min-height must be the whole box's, and its padding must stand one line in the middle of it, as tall as Send beside
+   * it. On the root or on an ancestor.
+   */
+  it.each(SCALES)('a one-line composer field is the control height, its line in the middle (%s)', by => {
+    for (const on of ['root', 'ancestor']) {
+      const { container, unmount } = render(
+        <div {...(on === 'ancestor' ? { 'data-type-ramp': 'touch' } : {})}><textarea className="desk-composer-field" /></div>,
+      )
+      if (on === 'root') document.documentElement.setAttribute('data-type-ramp', 'touch')
+      const field = container.querySelector('textarea')!
+      scale(by)
+      expect(value(field, 'box-sizing')).toBe('border-box')
+      const line = px(value(field, 'line-height')!, field)
+      expect(2 * px(value(field, 'padding-block')!, field) + line + 2).toBeCloseTo(44 * by, 6)
+      expect(oneLine(field)).toBeCloseTo(44 * by, 6)
+      unmount()
+      document.documentElement.removeAttribute('data-type-ramp')
+    }
+  })
+
+  /* A toolbar and a pane's title band are as tall as a control and their padding, so a row of controls stays even in them. */
+  it.each(['desk-toolbar', 'desk-pane-title'])('.%s holds a control and its padding', className => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.5)
+    const { container } = render(<div className={className} />)
+    const bar = container.firstElementChild!
+    expect(px(value(bar, 'min-height')!, bar)).toBe(66 + 8 * 2 + 1)
+  })
+
+  /*
+   * Under a finger a control drawn at the small height is at least 44 tall (HIG.md §9), but never less than the ramp's
+   * small height: at 150% that is 51, and a fixed 44 would cap it there, below the chip and the words it holds.
+   */
+  it.each([
+    ['a token', '<div class="desk-token-field"><span class="desk-chip desk-token" data-probe>Alex</span></div>'],
+    ['a token field’s input', '<div class="desk-token-field"><input class="desk-token-input" data-probe></div>'],
+    ['a token being edited', '<div class="desk-token-field"><input class="desk-token-edit" data-probe></div>'],
+    ['the assistant sign’s Stop', '<button class="desk-assist-sign-stop" data-probe>Stop</button>'],
+  ] as const)('under a finger, %s is 44 tall or the small height, whichever is more', (_, html) => {
+    const coarse = [...plain, ...rules.filter(rule => rule.at.length === 1 && inMedia(rule, 'pointer: coarse'))]
+    const { container } = render(<div dangerouslySetInnerHTML={{ __html: html }} />)
+    const control = container.querySelector('[data-probe]')!
+    const drawn = () => px(winner(coarse, control, 'min-height')!.decls.get('min-height')!, control)
+    for (const by of SCALES) {
+      scale(by)
+      document.documentElement.removeAttribute('data-type-ramp')
+      expect(drawn()).toBe(44)
+      document.documentElement.setAttribute('data-type-ramp', 'touch')
+      expect(drawn()).toBeCloseTo(Math.max(44, 34 * by), 6)
+    }
+  })
+
+  /* The ramp's body still fits the taller control with room to spare: 1.2 × 17 is 20.4, in 44; at 150%, 30.6 in 66. */
+  it.each(SCALES)('still holds the ramp’s body line with room round it (%s)', by => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(by)
+    expect(height() - step('body') * 1.2).toBeGreaterThanOrEqual(20 * by)
+    expect(small() - step('small') * 1.2).toBeGreaterThanOrEqual(14 * by)
   })
 })

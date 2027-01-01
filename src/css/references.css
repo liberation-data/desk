@@ -71,7 +71,7 @@
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
   line-height: 1.4;
-  animation: desk-reference-in .12s var(--desk-ease);
+  animation: desk-reference-in var(--desk-duration-feedback) var(--desk-ease);
 }
 
 /* Over the text, no shadow falls on the words being typed. */

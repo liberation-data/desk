@@ -212,8 +212,9 @@ export interface AppSwipe {
   readonly type: 'swipe'
   readonly phase: 'begin' | 'move' | 'end' | 'cancel'
   /**
-   * How far the fingers have gone since `begin`, in CSS pixels, as the page scrolls: positive toward
-   * the next workspace. The total, not the step, so a host that drops moves loses nothing.
+   * How far the fingers have gone since `begin`, in CSS pixels, as the page scrolls: positive toward the
+   * workspace on the right, the next one, or the previous where the host reads right to left (desk#606).
+   * The total, not the step, so a host that drops moves loses nothing.
    */
   readonly delta: number
   /** At `end`: how fast they were going as they lifted, in pixels a second, signed as `delta`. */

@@ -407,7 +407,10 @@ describe('a folding heading’s chevron and motion (controls.css, looks.css)', (
 
   it('folds over the HIG’s appearing time, 180–240 ms, on the one easing curve', () => {
     const transition = plain('.desk-sidebar-items', 'transition')[0]?.decls.get('transition') ?? ''
-    const ms = [...transition.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map(([, n, unit]) => Number(n) * (unit === 's' ? 1000 : 1))
+    // The appearing time is a token (desk#611): read it from tokens.css.
+    const appear = /--desk-duration-appear:\s*([^;]+);/.exec(readFileSync('src/css/tokens.css', 'utf8'))?.[1] ?? ''
+    expect(transition).toContain('var(--desk-duration-appear)')
+    const ms = [...transition.replaceAll('var(--desk-duration-appear)', appear).matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map(([, n, unit]) => Number(n) * (unit === 's' ? 1000 : 1))
     expect(ms.length).toBeGreaterThan(0)
     for (const each of ms) {
       expect(each).toBeGreaterThanOrEqual(180)

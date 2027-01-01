@@ -25,7 +25,7 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s var(--desk-ease), border-color .12s var(--desk-ease), color .12s var(--desk-ease);
+  transition: background var(--desk-duration-feedback) var(--desk-ease), border-color var(--desk-duration-feedback) var(--desk-ease), color var(--desk-duration-feedback) var(--desk-ease);
 }
 
 .desk-button[data-size="small"] {
@@ -978,7 +978,7 @@
   /* In the body, outside the app's root: its ink and type come with it. */
   color: var(--desk-ink);
   font-family: var(--desk-font);
-  animation: desk-menu-in .12s var(--desk-ease);
+  animation: desk-menu-in var(--desk-duration-feedback) var(--desk-ease);
   overscroll-behavior: contain;
 }
 
@@ -1111,7 +1111,7 @@
   font-size: var(--desk-text-body);
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s var(--desk-ease), color .12s var(--desk-ease);
+  transition: background var(--desk-duration-feedback) var(--desk-ease), color var(--desk-duration-feedback) var(--desk-ease);
 }
 
 .desk-tab:hover:not(:disabled):not([aria-disabled="true"]):not([aria-selected="true"]) {
@@ -1161,6 +1161,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .desk-tab-indicator { transition: none; }
+  /* A fade stays only at 120 ms or less, whatever an app sets the token to (HIG §2 Motion, desk#611). */
+  .desk-tab { transition-duration: min(var(--desk-duration-feedback), 120ms); }
 }
 
 .desk-tab:focus-visible {
@@ -1495,7 +1497,7 @@
 .desk-sidebar-fold .desk-disclosure-caret {
   flex: none;
   opacity: 0;
-  transition: opacity .12s var(--desk-ease), transform .12s var(--desk-ease);
+  transition: opacity var(--desk-duration-feedback) var(--desk-ease), transform var(--desk-duration-feedback) var(--desk-ease);
 }
 
 .desk-sidebar-heading:hover .desk-disclosure-caret,
@@ -1517,7 +1519,7 @@
 .desk-sidebar-items {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows .2s var(--desk-ease), visibility .2s var(--desk-ease);
+  transition: grid-template-rows var(--desk-duration-appear) var(--desk-ease), visibility var(--desk-duration-appear) var(--desk-ease);
 }
 
 .desk-sidebar-items > ul {
@@ -1841,7 +1843,7 @@
   margin: 0 3px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--desk-ink) 28%, transparent);
-  transition: width 0.2s var(--desk-ease), transform 0.2s var(--desk-ease);
+  transition: width var(--desk-duration-appear) var(--desk-ease), transform var(--desk-duration-appear) var(--desk-ease);
 }
 
 .desk-page-dot[data-size="medium"] { transform: scale(0.75); }
@@ -1955,7 +1957,7 @@
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg);
-  transition: transform .12s var(--desk-ease);
+  transition: transform var(--desk-duration-feedback) var(--desk-ease);
 }
 
 /* Folded, it points the way the line runs, so left in a right-to-left page (desk#597): the mirror of the turn above, and
@@ -2279,10 +2281,11 @@
     gap: var(--desk-space-3);
   }
 
+  /* 44, or the small height where the touch ramp makes that more (51 at 150%, desk#629). */
   .desk-token,
   .desk-token-input,
   .desk-token-edit {
-    min-height: 44px;
+    min-height: max(44px, var(--desk-control-height-small));
   }
 
   /* A suggestion a finger tall, its picture's included. */

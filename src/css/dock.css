@@ -390,7 +390,7 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity .12s;
+  transition: opacity var(--desk-duration-feedback);
 }
 
 .desk-dock:not([data-side="bottom"]) .desk-dock-tip {

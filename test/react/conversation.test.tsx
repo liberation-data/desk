@@ -373,6 +373,30 @@ describe('Composer', () => {
     expect(field).toHaveProperty('value', '')
   })
 
+  /*
+   * Without the touch ramp the field is content-box, and grows as on main: to what scrolls, at most maxRows of lines. Under
+   * the ramp it is border-box (desk#629), so the height it grows to has its border as well as what scrolls, and its
+   * maxRows of lines have their padding round them.
+   */
+  it.each([
+    ['its text (content-box, as on main)', '', 44, '44px'],
+    ['at most its rows (content-box, as on main)', '', 900, '160px'],
+    ['its text and its border (border-box)', 'box-sizing: border-box; ', 64, '66px'],
+    ['at most its rows, with their padding and border (border-box)', 'box-sizing: border-box; ', 900, '196px'],
+  ])('grows to %s', (_, boxSizing, scrolls, height) => {
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = `.desk-composer-field { ${boxSizing}line-height: 20px; padding-top: 17px; padding-bottom: 17px }`
+    const sizes = { scrollHeight: scrolls, offsetHeight: 66, clientHeight: 64 }
+    for (const [name, size] of Object.entries(sizes)) Object.defineProperty(HTMLTextAreaElement.prototype, name, { configurable: true, get: () => size })
+    try {
+      render(<Harness />)
+      expect(screen.getByRole('textbox').style.height).toBe(height)
+    } finally {
+      for (const name of Object.keys(sizes)) delete (HTMLTextAreaElement.prototype as unknown as Record<string, unknown>)[name]
+      sheet.remove()
+    }
+  })
+
   it('will not send nothing', () => {
     render(<Harness />)
     expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true)
