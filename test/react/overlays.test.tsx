@@ -1922,6 +1922,109 @@ describe('Toasts shown through the API', () => {
   })
 })
 
+describe('Toasts read out (#649)', () => {
+  /*
+   * A live region reads its changes, not what it held when it arrived, and a role changed in place is a new element
+   * to a screen reader (ARIA asks authors never to do it). So the toasts' words are read from live regions that stay in
+   * the page from before the first toast, hold only the words (not Undo or Dismiss), and never change role or
+   * politeness: polite for neutral and ok, assertive for bad.
+   */
+  let api: ReturnType<typeof useToast> | null = null
+  function Grab() {
+    api = useToast()
+    return null
+  }
+  const show = (toast: Parameters<ReturnType<typeof useToast>['show']>[0]) => {
+    act(() => { (api as ReturnType<typeof useToast>).show(toast) })
+  }
+  const regions = () => [...document.querySelectorAll<HTMLElement>('[aria-live], [role="status"], [role="alert"]')]
+  /** The innermost live region holding these words. */
+  const liveFor = (words: string) => regions().filter(r => r.textContent?.includes(words)).at(-1)
+  /** Mounted, and a moment given for its live regions to be known to a screen reader. */
+  const mount = (strict = false) => {
+    const tree = <ToastProvider><Grab /></ToastProvider>
+    render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+    act(() => vi.advanceTimersByTime(1000))
+  }
+
+  it('has its live regions in the page, empty, before the first toast, so the first is read as its words come', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      const before = regions()
+      expect(before.length).toBeGreaterThan(0)
+      expect(before.map(r => r.textContent).join('')).toBe('')
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(200))
+      expect(before).toContain(liveFor('Ride saved'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the live node and its role as a toast turns bad in place, and reads the change assertively', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ id: 'sync', message: 'Syncing…', duration: 0 })
+      const before = regions()
+      const roles = before.map(r => [r.getAttribute('role'), r.getAttribute('aria-live')])
+      expect(liveFor('Syncing…')?.getAttribute('aria-live')).toBe('polite')
+      show({ id: 'sync', message: 'Sync failed', tone: 'bad', duration: 0 })
+      expect(regions()).toEqual(before)
+      expect(regions().map(r => [r.getAttribute('role'), r.getAttribute('aria-live')])).toEqual(roles)
+      expect(liveFor('Sync failed')?.getAttribute('aria-live')).toBe('assertive')
+      expect(document.querySelector('[role="alert"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads only the words: Undo and Dismiss are outside the live region, and still there to press', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
+      const live = liveFor('Ride deleted') as HTMLElement
+      expect(live.textContent).toBe('Ride deleted')
+      expect(live.querySelector('button')).toBeNull()
+      for (const region of regions()) expect(region.querySelector('button')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is assertive for bad and polite for neutral and ok, said outright', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: 'Ride noted', duration: 0 })
+      show({ message: 'Ride saved', tone: 'ok', duration: 0 })
+      show({ message: 'Upload failed', tone: 'bad', duration: 0 })
+      expect(liveFor('Ride noted')?.getAttribute('aria-live')).toBe('polite')
+      expect(liveFor('Ride saved')?.getAttribute('aria-live')).toBe('polite')
+      expect(liveFor('Upload failed')?.getAttribute('aria-live')).toBe('assertive')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says each toast once under StrictMode, whose effects run twice', () => {
+    vi.useFakeTimers()
+    try {
+      mount(true)
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(200))
+      const said = regions().map(r => r.textContent).join('|')
+      expect(said.split('Ride saved').length - 1).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('Layers stacked on a popover', () => {
   /** An outer popover holding a second one, which draws into the body as a context menu does. */
   function Nested({ onPick = () => {} }: { readonly onPick?: () => void }) {
