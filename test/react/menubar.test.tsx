@@ -662,7 +662,7 @@ describe('MenuBar', () => {
     expect(slot('Service, 2 due').getAttribute('data-align')).toBe('end')
     expect(slot('Window').hasAttribute('data-align')).toBe(false)
     const css = readFileSync('src/css/menus.css', 'utf8')
-    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*left: auto;\s*right: 0;/)
+    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*inset-inline-start: auto;\s*inset-inline-end: 0;/)
   })
 
   it('keeps one tab stop when the menu that had it leaves the bar', () => {
@@ -1082,7 +1082,7 @@ describe('opening a menu from code (#182)', () => {
     act(() => bar.current!.open('app'))
     expect(document.activeElement).toBe(title('Ride'))
     // Hung from the bar, not from its hidden row.
-    expect(menu().style.left).not.toBe('')
+    expect(menu().style.getPropertyValue('inset-inline-start')).not.toBe('')
   })
 
   // desk#605: hung from its title's start, the side the line reads from, measured along the line from the bar's start.

@@ -286,15 +286,17 @@
   outline: none;
 }
 
+/* From its title's end: a status menu sits at the line's far end, so it opens back along the line and stays on screen. */
 .desk-menubar-slot[data-align="end"] .desk-menu {
-  left: auto;
-  right: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
+/* Hung from its title's start, the side the line reads from: mirrored where the page reads right to left (desk#605). */
 .desk-menu {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  inset-inline-start: 0;
   box-sizing: border-box;
   min-width: 220px;
   max-width: min(360px, calc(100vw - 24px));

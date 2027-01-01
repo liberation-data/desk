@@ -1199,7 +1199,8 @@ the bar, arrow keys move between menus and items (skipping separators and disabl
 along the bar as it reads, swapped under `dir="rtl"`; Home and End go to the first and last title, or in an open
 menu to its first and last item), typing a name
 jumps to its item (the same letter again moves on to the next one it starts), Enter or Space chooses, Escape
-closes, and Escape again leaves the bar for where the keyboard was.
+closes, and Escape again leaves the bar for where the keyboard was. An open menu hangs from its title's start, a status
+menu from its title's end, so under `dir="rtl"` they are mirrored and stay on screen.
 
 In the GNOME and Windows looks the bar is frosted glass, as the Mac look's is, so it reads as part of the desk
 under it: the theme's glass (`--desk-dock-glass`, read where the bar is, so a theme set below the root reaches it) at 70%
