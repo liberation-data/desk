@@ -618,7 +618,7 @@ or focused one shows Desk's own selected fill and focus ring, and a forced palet
 a browser without relative colour leaves the chip's own surface.
 Backspace at the start of the text selects the token before it
 and a second removes it; the arrows move between tokens and the text (Left and Right along the line, swapped under
-`dir="rtl"`), Shift with them (or a press on the field's
+`dir="rtl"`; from typed text, by the text's own direction), Shift with them (or a press on the field's
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same

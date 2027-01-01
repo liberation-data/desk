@@ -824,7 +824,7 @@ element, and a Sidebar `summary`, mark their own. The caret of a Disclosure and 
 left while folded in a right-to-left page (`:dir(rtl)`, so a `dir="rtl"` subtree counts), and down when open either way.
 Left and Right follow the line in Outline, SegmentedControl, Tabs, TokenField, IconView and a folding Sidebar heading:
 swapped where the control reads right to left, read at it as the key is pressed, so a `dir="rtl"` subtree counts
-(desk#599, desk#601). Up, Down, Home and End are the list's order and never swap.
+(desk#599, desk#601). From TokenField's typed text it is the text's own direction (`dir="auto"`). Up, Down, Home and End are the list's order and never swap.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
 sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single
