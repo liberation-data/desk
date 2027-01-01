@@ -578,7 +578,8 @@ before its label, and clicking it chooses.
 
 A disclosure folds the settings most people leave alone behind one line, and its `summary` says what they
 are set to: a chip for each one off its default, so the folded line is never a mystery. The body stays
-mounted while folded, so a field keeps its value. A chip is one thing that is set or chosen; with `onRemove`
+mounted while folded, so a field keeps its value. Folded, its caret points along the line, so left in a right-to-left
+page or subtree; open, it points down. A chip is one thing that is set or chosen; with `onRemove`
 it ends in a × that takes it away, named by `removeLabel`.
 
 ```tsx
