@@ -871,12 +871,14 @@ describe('a narrow screen', () => {
 })
 
 describe('a rule\'s declarations', () => {
-  it('are split at semicolons, but not at those in a quoted string or inside brackets, as a data: URL\'s', () => {
+  it('are split at semicolons, but not at those in a quoted string or inside brackets, as a data: URL\'s, nor in a comment, and a bracket in a string counts for nothing', () => {
     const decls = (css: string) => Object.fromEntries(parse([{ part: 'example', css }])[0]!.decls)
     expect(decls('.a { mask: url("data:image/png;base64,AA+/") 30 fill; color: red }')).toEqual({ mask: 'url("data:image/png;base64,AA+/") 30 fill', color: 'red' })
     expect(decls(".a { mask: url('data:image/png;base64,AA'); color: red }")).toEqual({ mask: "url('data:image/png;base64,AA')", color: 'red' })
     expect(decls('.a { mask: url(data:image/png;base64,AA) 30; color: red }')).toEqual({ mask: 'url(data:image/png;base64,AA) 30', color: 'red' })
     expect(decls('.a { content: "a\\";b"; color: red }')).toEqual({ content: '"a\\";b"', color: 'red' })
+    expect(decls('.a { content: "("; color: red; quotes: ")" }')).toEqual({ content: '"("', color: 'red', quotes: '")"' })
+    expect(decls('.a { color: red /* ; */; b: c }')).toEqual({ color: 'red', b: 'c' })
   })
 })
 
