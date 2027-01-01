@@ -3397,8 +3397,10 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 Return or Tab takes the highlighted choice, the arrows move, Escape closes the list and leaves the words as words. A name
 typed in full leaves Return to the field, once there are words beside it: alone, it goes in like any other. Tab never waits
 for an answer. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo bring it back. A
-field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a choice doesn't fit. The marks are drawn over the field, which has to share a positioned ancestor with nothing
-between them that scrolls; a wrapper of its own with `position: relative` always works.
+field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a choice doesn't fit. The marks are drawn over the field and follow it as what is
+around it changes size or comes and goes. It has to share a positioned ancestor with nothing between them that scrolls: a
+`Composer` is one itself, and for another field a wrapper of its own with `position: relative` always works. In an open
+shadow root the stylesheets have to be there too, and in the page, where the list is.
 
 ## Sounds
 
@@ -3445,7 +3447,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 107.7 (hard cap 150), css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3, references 15.3
+npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 107.7 (hard cap 150), css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3, references 15.5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome

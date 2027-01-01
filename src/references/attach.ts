@@ -1,5 +1,5 @@
 import { WILL_PERFORM } from '../core/commands.js'
-import { followAnchor, observeSize, openedFrom, placePopover } from '../react/follow.js'
+import { followAnchor, openedFrom, placePopover } from '../react/follow.js'
 import { openLayer } from '../react/layerStack.js'
 import { activeIn, CLOSED, next, returnIn, shownIn } from './list.js'
 import type { ListEvent, ListState, ReferenceAnswer, ReferenceChoice } from './list.js'
@@ -35,8 +35,9 @@ export type ReferenceLookup = (query: ReferenceQuery, show: (answer: ReferenceAn
 export interface ReferenceOptions {
   readonly lookup: ReferenceLookup
   /**
-   * Everyone `@` can address, `sign: '@'` each. One of these names in full, typed or pasted, is that person or agent without
-   * choosing it from the list, where nobody else here has it. Text in code is left alone.
+   * Everyone `@` can address, `sign: '@'` each: one of another sign is left out. One of these names in full, typed or
+   * pasted, is that person or agent without choosing it from the list, where nobody else here has it. Text in code is
+   * left alone.
    */
   readonly addresses?: readonly Reference[] | undefined
   /** The value after each change: the text, with each reference written out. */
@@ -133,8 +134,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   name('aria-autocomplete', 'list')
   name('autocomplete', 'off')
   if (options().onInspect) name('aria-keyshortcuts', [own.get('aria-keyshortcuts'), 'Alt+Enter'].filter(Boolean).join(' '))
+  /** In a shadow root the document knows only its host as active. */
+  const active = () => (field.getRootNode() as Document | ShadowRoot).activeElement === field
   // A field nobody has been in has its caret at the start, and a button's sign belongs after the words.
-  let entered = document.activeElement === field
+  let entered = active()
 
   const panel = make('div', 'desk-reference-panel')
   const path = panel.appendChild(make('p', 'desk-reference-path'))
@@ -149,7 +152,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   function show(to: { readonly draft: Draft; readonly caret: number }) {
     draft = to.draft
     if (field.value !== draft.text) field.value = draft.text
-    if (document.activeElement === field && field.selectionEnd !== to.caret) field.setSelectionRange(to.caret, to.caret)
+    if (active() && field.selectionEnd !== to.caret) field.setSelectionRange(to.caret, to.caret)
     drawMarks()
   }
 
@@ -245,7 +248,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     // An input method's words aren't words yet.
     if (!goes || isComposing) return
     // A script in a field nobody is in, its Undo too, looks for nobody.
-    if ((script || history) && document.activeElement !== field) leave()
+    if ((script || history) && !active()) leave()
     else goOn(inputType)
   }
 
@@ -280,7 +283,16 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     settle(!!naming && sought?.at === naming.from)
   }
 
-  const everyone = () => options().addresses ?? []
+  let told = false
+  function everyone() {
+    const all = options().addresses ?? []
+    const people = all.filter(({ sign }) => sign === '@')
+    if (people.length < all.length && !told) {
+      told = true
+      console.error('desk: `addresses` are who `@` can address, so one of another sign is left out', all.find(({ sign }) => sign !== '@'))
+    }
+    return people
+  }
 
   /**
    * Whom the person has typed in full they needn't choose too: the name becomes a reference as it ends, by a space or a
@@ -340,6 +352,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   /** Scrolls the field to its caret, as typing does and what a script types doesn't. */
   function reveal() {
+    // Words with nothing in them to mark are drawn too, for as long as their caret is looked for.
+    const bare = !marks.firstChild
+    if (bare) drawMarks(true)
     let left = field.selectionEnd ?? 0
     const range = document.createRange()
     for (const part of marks.childNodes) {
@@ -352,6 +367,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       left -= length
     }
     const [at, box] = [range.getBoundingClientRect?.(), marks.getBoundingClientRect()]
+    if (bare) marks.replaceChildren()
     if (!at) return
     field.scrollLeft += Math.max(at.right + 1 - box.right, 0) + Math.min(at.left - box.left, 0)
     field.scrollTop += Math.max(at.bottom - box.bottom, 0) + Math.min(at.top - box.top, 0)
@@ -361,11 +377,11 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   const marked = new Map<Element, PlacedReference>()
 
-  function drawMarks() {
+  function drawMarks(all = false) {
     const sought = seekingIn(state)
     marks.replaceChildren()
     marked.clear()
-    if (!draft.references.length && !sought && !putting) return
+    if (!draft.references.length && !sought && !all) return
     let from = 0
     // The sign being typed after is marked too, unseen: the list is placed beside it.
     const places: { at: number; end: number; reference?: PlacedReference }[] = draft.references.map(reference => ({ at: reference.at, end: reference.end, reference }))
@@ -382,7 +398,34 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     fit()
   }
 
+  /** What the marks are placed in, and the field is measured from; none while it isn't shown. */
+  let place: Element | null = null
+  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => fit())
+  const rows = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(watch)
+
+  /** Watches all that can move the field in its place: each element beside it, and beside what it is in, out to there. */
+  function watch() {
+    sizes?.disconnect()
+    rows?.disconnect()
+    place = field.offsetParent
+    sizes?.observe(field)
+    for (let at: Element | null = place && field; at && at !== place; at = at.parentElement) {
+      const parent = at.parentElement
+      if (!parent) break
+      sizes?.observe(parent)
+      rows?.observe(parent, { childList: true })
+      // What floats over the page, the list and the marks too, moves nothing.
+      for (const beside of parent.children) if (!/^(absolute|fixed)$/.test(getComputedStyle(beside).position)) sizes?.observe(beside)
+    }
+    fit()
+  }
+
   function fit() {
+    if (field.offsetParent !== place) {
+      // Shown, or put elsewhere, since: what is around it is another, and watched from the next frame on.
+      place = field.offsetParent
+      requestAnimationFrame(() => gone || watch())
+    }
     if (!marks.firstChild) return
     const type = getComputedStyle(field)
     for (const name of TYPE) marks.style[name] = type[name]
@@ -579,7 +622,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       // A Return that is the field's may send what is in it, or act on it: whom it names in full is named by then. With no
       // list there is none to close, and one the person put away stays so.
       if (key === 'Enter') settle()
-    } else if ((key === 'ArrowDown' || key === 'ArrowUp') && shownIn(state).length) {
+    } else if ((key === 'ArrowDown' || key === 'ArrowUp') && state.is === 'answered' && state.answer.choices.length) {
       ours()
       tell({ on: 'step', by: key === 'ArrowDown' ? 1 : -1 })
     } else if (key === 'Enter' || key === 'Tab') {
@@ -601,7 +644,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   /** The caret moved without typing: the list follows it within its words, and closes as it leaves them. */
   function onCaret() {
     const sought = seekingIn(state)
-    if (!(sought || naming) || composing || putting || document.activeElement !== field) return
+    if (!(sought || naming) || composing || putting || !active()) return
     const now = field.selectionStart === field.selectionEnd ? soughtNow() : null
     // Past all that was typed for it is elsewhere too, though a name could go on over what stands there.
     const typed = sought ? draft.text.length - sought.rest : naming!.to
@@ -639,11 +682,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   on(field, 'click', () => inspect((at, end, caret) => at < caret && caret < end))
   on(field, 'scroll', () => fit())
   on(document, 'selectionchange', onCaret)
+  // One in a shadow root is told of only here.
+  on(field, 'selectionchange', onCaret)
   on(panel, 'pointerdown', event => event.preventDefault())
   on(panel, 'mousedown', event => event.preventDefault())
-  // Another size of its place can move the field and leave its own as it was.
   on(window, 'resize', fit)
-  const unsized = [field, field.offsetParent].map(one => observeSize(one, fit))
+  watch()
 
   show({ draft, caret: draft.text.length })
   keep()
@@ -659,7 +703,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
         const { selected: { from, to: end } } = before
         ;({ past, shown } = before)
         show({ draft: before.draft, caret: end })
-        if (document.activeElement === field) field.setSelectionRange(from, end)
+        if (active()) field.setSelectionRange(from, end)
         return
       }
       naming = undefined
@@ -683,7 +727,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       // Taken away by its own lookup as the list was closing, the list is still there.
       closeList?.()
       listening.forEach(stop => stop())
-      unsized.forEach(stop => stop?.())
+      sizes?.disconnect()
+      rows?.disconnect()
       marks.remove()
       said.remove()
       for (const attribute of own.keys()) name(attribute)

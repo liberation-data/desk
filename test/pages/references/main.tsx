@@ -4,7 +4,7 @@ import { applyThemeBasics, createDesk } from '../../../src/core/index.js'
 import { Composer, DeskProvider } from '../../../src/react/index.js'
 import { attachReferences, useReferences, writeReference } from '../../../src/references/react.js'
 import type { Look } from '../../../src/core/index.js'
-import type { ReferenceAnswer, ReferenceChoice, ReferenceLookup } from '../../../src/references/index.js'
+import type { ReferenceAnswer, ReferenceChoice, ReferenceHandle, ReferenceLookup } from '../../../src/references/index.js'
 import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
 import '../../../src/css/conversation.css'
@@ -14,6 +14,9 @@ import '../../../src/css/references.css'
 declare global {
   interface Window {
     late?: number
+    plain: ReferenceHandle
+    /** A one-line field with references, in `place`: a shadow root, say. */
+    another: (place: ParentNode) => ReferenceHandle
   }
 }
 
@@ -115,6 +118,11 @@ const mount = () => {
   const place = document.getElementById('plain')
   if (!place) return void requestAnimationFrame(mount)
   place.append(plain)
-  attachReferences(plain, '', () => ({ lookup, addresses, onChange: value => (values.plain = value) }))
+  window.plain = attachReferences(plain, '', () => ({ lookup, addresses, onChange: value => (values.plain = value) }))
 }
 mount()
+window.another = place => {
+  const field = document.createElement('input')
+  place.append(field)
+  return attachReferences(field, '', () => ({ lookup, addresses, onChange: value => (values.another = value) }))
+}

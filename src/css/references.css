@@ -21,6 +21,9 @@
   white-space: pre;
 }
 
+/* A composer is the place its marks are in, whatever it is in scrolls. */
+.desk-composer:has(> .desk-reference-marks) { position: relative; }
+
 .desk-reference-mark {
   border-radius: 4px;
   background: color-mix(in srgb, var(--desk-accent) 16%, transparent);

@@ -6,7 +6,8 @@
  *     drawn alone looks as the field's own does. The caret is in view after a choice;
  *   - the list opens by the sign, inside the window, above a field at its foot, and stays on its side as it changes;
  *   - a choice taken goes in at the caret, sends nothing, and one Undo takes it back whole, one Redo puts it in again;
- *   - the marks stay over their words as the field moves, with the window;
+ *   - the marks stay over their words as the field moves: with the window, with what is before it, with a pane that scrolls;
+ *   - all of it in a shadow root too;
  *   - Backspace takes a reference whole, a word deleted too, and one Undo brings back who stood there, of two of one name. One
  *     pasted over another of its name is one step too;
  *   - a link pasted comes in as what a person sees of it, and one Undo takes it out;
@@ -273,6 +274,82 @@ check('the mark stays on the words of a tall one-line field', off <= 1, off)
 await type('/fo')
 await press('Escape')
 check('Escape closes the list and keeps the text', (await options()).length === 0 && (await value('plain')).endsWith(' /fo'), await value('plain'))
+
+// With no reference in it yet, nothing is marked, and the caret is still followed.
+const clear = async label => {
+  await page.click(`[aria-label="${label}"]`)
+  await command('SelectAll')
+  await press('Backspace')
+}
+await clear('Brief')
+await page.evaluate(() => document.execCommand('insertText', false, 'One more line\n'.repeat(20)))
+await type('/fo')
+await press('Enter')
+const below = () => page.$eval('[aria-label="Brief"]', one => one.scrollHeight - one.clientHeight - one.scrollTop)
+check('words chosen leave a tall box at its caret', (await below()) < 24, await below())
+await clear('Ask')
+await type('A question much longer than its field is wide ')
+const along = () => page.$eval('[aria-label="Ask"]', one => one.scrollLeft)
+const typed = await along()
+await page.evaluate(() => window.plain.start('@'))
+await settle()
+check('a button’s sign leaves one line at its caret', (await along()) >= typed, [typed, await along()])
+await press('Escape')
+
+// The field moves and nothing else says so: its own place keeps its size.
+await clear('Ask')
+await type('@reviewer ')
+const moved = change => page.$eval('[aria-label="Ask"]', async (field, change) => {
+  const place = document.getElementById('plain')
+  place.style.height = '200px'
+  await new Promise(done => setTimeout(done, 100))
+  if (change === 'added') place.prepend(Object.assign(document.createElement('p'), { id: 'banner', textContent: 'Not saved' }))
+  if (change === 'taller') document.getElementById('banner').style.height = '60px'
+  if (change === 'gone') document.getElementById('banner').remove()
+  await new Promise(done => setTimeout(done, 100))
+  const middle = one => (one.getBoundingClientRect().top + one.getBoundingClientRect().bottom) / 2
+  return Math.abs(middle(field.nextElementSibling.querySelector('.desk-reference-mark')) - middle(field))
+}, change)
+for (const change of ['added', 'taller', 'gone']) {
+  const off = await moved(change)
+  check(`the mark goes with a field that what is before it moves (${change})`, off <= 1, off)
+}
+
+// A composer in a pane that scrolls, in a place further out.
+await clear('Message')
+await type('Ask @reviewer ')
+const scrolled = await page.$eval('[aria-label="Message"]', async field => {
+  const pane = field.closest('.desk-composer').parentElement
+  pane.parentElement.style.position = 'relative'
+  Object.assign(pane.style, { height: '90px', flex: 'none', overflow: 'auto' })
+  pane.prepend(Object.assign(document.createElement('div'), { style: 'height: 200px' }))
+  pane.scrollTop = 1000
+  await new Promise(done => setTimeout(done, 100))
+  return [pane.scrollTop, field.nextElementSibling.getBoundingClientRect().top - field.getBoundingClientRect().top - field.clientTop]
+})
+check('the marks of a composer scroll with it', scrolled[0] > 0 && Math.abs(scrolled[1]) <= 1, scrolled)
+
+// In a shadow root, where the document only knows its host is active.
+await page.evaluate(() => {
+  const host = document.body.appendChild(document.createElement('div'))
+  host.style.cssText = 'position: fixed; top: 4px; right: 4px'
+  const root = host.attachShadow({ mode: 'open' })
+  for (const style of document.querySelectorAll('style')) root.append(style.cloneNode(true))
+  window.inShadow = window.another(root)
+  window.shadowField = root.querySelector('input')
+  window.shadowField.focus()
+})
+await type('Ask now')
+await press('ArrowLeft')
+await press('ArrowLeft')
+await press('ArrowLeft')
+await page.evaluate(() => window.inShadow.start('@'))
+await settle()
+check('in a shadow root a button’s sign goes in at the caret', (await value('another')) === 'Ask @now', await value('another'))
+await type('rev')
+check('and lists what it may name', (await options()).join() === 'Reviewer', await options())
+for (let i = 0; i < 5; i++) await press('ArrowLeft')
+check('and the list closes as the caret leaves its words', (await options()).length === 0, await options())
 
 if (process.env.SHOTS) {
   const media = await page.createCDPSession()

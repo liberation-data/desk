@@ -119,6 +119,47 @@ describe('references in a composer', () => {
     expect([field().value, value(), field().selectionStart]).toEqual(['See ', 'See ', 4])
   })
 
+  it('leaves the arrows to the field while the choices shown are the last words’', async () => {
+    const user = userEvent.setup()
+    let answer: ((to: ReferenceAnswer) => void) | undefined
+    render(<Chat lookup={({ words }, show) => void (words ? (answer = show) : show({ choices: THINGS }))} />)
+    await user.type(field(), '@a')
+    expect(options()).toHaveLength(2)
+    expect(fireEvent.keyDown(field(), { key: 'ArrowDown' })).toBe(true)
+    act(() => answer!({ choices: THINGS }))
+    expect(fireEvent.keyDown(field(), { key: 'ArrowDown' })).toBe(false)
+  })
+
+  it('knows its field is the active one in a shadow root', async () => {
+    const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' })
+    const input = root.appendChild(document.createElement('input'))
+    const onChange = vi.fn()
+    const references = attachReferences(input, 'Ask now', () => ({ lookup: known, onChange }))
+    input.focus()
+    input.setSelectionRange(4, 4)
+    references.start('@')
+    expect([input.value, options().length]).toEqual(['Ask @now', 2])
+    input.setSelectionRange(0, 0)
+    input.dispatchEvent(new Event('selectionchange', { bubbles: true }))
+    expect(options()).toEqual([])
+    references.detach()
+    root.host.remove()
+  })
+
+  it('addresses nobody by another sign, and says so once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const input = document.body.appendChild(document.createElement('input'))
+    const onChange = vi.fn()
+    const addresses: Reference[] = [{ sign: '#', kind: 'person', name: 'Ada', key: 'ada' }, { sign: '@', kind: 'person', name: 'Bo', key: 'bo' }]
+    const references = attachReferences(input, '', () => ({ lookup: (_, show) => show({ choices: [] }), addresses, onChange }))
+    await userEvent.setup().type(input, '@Ada and @Bo now')
+    expect(onChange).toHaveBeenLastCalledWith('@Ada and [@Bo](ref:person/bo) now')
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    references.detach()
+    input.remove()
+  })
+
   it('opens from a button, with a space before the sign', async () => {
     const user = userEvent.setup()
     render(<Chat initial="Ask" />)
