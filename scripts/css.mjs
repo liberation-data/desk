@@ -26,9 +26,10 @@ export const PARTS = [
 
 /*
  * Parts shipped on their own and never in desk.css: `shell` is for the page of a host that runs several Desk
- * apps, which no app draws, and `editor` is for the rich text editor, which only apps that import it draw.
+ * apps, which no app draws, and `editor` and `references` are for the rich text editor and for naming things in a text
+ * field, which only apps that import them draw.
  */
-export const SEPARATE = ['shell', 'editor']
+export const SEPARATE = ['shell', 'editor', 'references']
 
 /*
  * THE TYPE SCALE IS THE ONLY SOURCE OF A FONT SIZE (HIG.md §2). A size written as a number is a size

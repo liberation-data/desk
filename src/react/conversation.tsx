@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode, RefCallback } from 'react'
 import { Button } from './controls.js'
 
 /*
@@ -198,6 +198,8 @@ export interface ComposerProps {
   /** Beside the send button — attachments, a model picker. */
   readonly accessory?: ReactNode
   readonly maxRows?: number
+  /** Given the box itself, as a `ref` is: to put the caret in it, or references (`@liberation-data/desk/references`). */
+  readonly fieldRef?: RefCallback<HTMLTextAreaElement>
 }
 
 export function Composer({
@@ -211,8 +213,13 @@ export function Composer({
   onStop,
   accessory,
   maxRows = 8,
+  fieldRef,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null)
+  const attach = useCallback((element: HTMLTextAreaElement | null) => {
+    field.current = element
+    return fieldRef?.(element)
+  }, [fieldRef])
 
   // Grow with the text, up to maxRows, then scroll.
   useLayoutEffect(() => {
@@ -230,8 +237,9 @@ export function Composer({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter sends; Shift+Enter is a new line. IME composition must never send.
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    // Enter sends; Shift+Enter is a new line. IME composition must never send: Safari ends it before the Return that
+    // confirms it, whose keyCode 229 still says so.
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
     event.preventDefault()
     submit()
   }
@@ -239,7 +247,7 @@ export function Composer({
   return (
     <div className="desk-composer" data-disabled={disabled || undefined}>
       <textarea
-        ref={field}
+        ref={attach}
         className="desk-composer-field"
         aria-label={label}
         rows={1}

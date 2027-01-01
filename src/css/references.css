@@ -1,0 +1,157 @@
+/* ── References in a text field: the marks over its words, and the list under the sign ── */
+
+/*
+ * Laid over the field's text, its words unseen: only each reference's tint shows, over the field's own letters. Placed and
+ * given the field's type by script. The field keeps every press.
+ */
+.desk-reference-marks {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0;
+  color: transparent;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desk-reference-marks[data-field="line"] {
+  white-space: pre;
+}
+
+.desk-reference-mark {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--desk-accent) 16%, transparent);
+  /* Round the words without moving any: a line under them too, so it isn't told from the text by colour alone. */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--desk-accent) 16%, transparent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--desk-ink) 55%, transparent);
+  text-underline-offset: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.desk-reference-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.desk-reference-panel {
+  /* In the body, placed by script, as a pop-up button's list is (controls.css): above a popover, beneath an alert. */
+  position: fixed;
+  z-index: 1360;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(260px, calc(100vw - 32px));
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--desk-rule);
+  border-radius: 10px;
+  background: var(--desk-surface);
+  box-shadow: var(--desk-shadow-floating);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  line-height: 1.4;
+  animation: desk-reference-in .12s var(--desk-ease);
+}
+
+/* Over the text, no shadow falls on the words being typed. */
+.desk-reference-panel[data-side="above"] { clip-path: inset(-64px -64px 0); }
+
+/* Most answers come at once: until one is slow, there is nothing to show. */
+.desk-reference-panel[data-waiting] { visibility: hidden; }
+
+@keyframes desk-reference-in {
+  from { opacity: 0; }
+}
+
+.desk-reference-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--desk-space-3);
+  padding: var(--desk-space-1) var(--desk-space-2);
+  /* With the panel's own 4px, room for a scroll bar drawn over it. */
+  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
+  border-radius: 6px;
+  cursor: default;
+}
+
+/* Hover only shows one. The keyboard's, which Return takes, is the fill. */
+.desk-reference-option:hover:not([data-active], [aria-disabled]) {
+  background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+}
+
+.desk-reference-option[data-active] {
+  background: var(--desk-accent-filled);
+  color: var(--desk-on-accent);
+}
+
+.desk-reference-words {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.desk-reference-name,
+.desk-reference-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A name in its own direction keeps to its row's side. */
+.desk-reference-name { text-align: left; }
+.desk-reference-panel:dir(rtl) .desk-reference-name { text-align: right; }
+
+.desk-reference-detail,
+.desk-reference-kind,
+.desk-reference-path,
+.desk-reference-note {
+  color: var(--desk-muted);
+  font-size: var(--desk-text-small);
+}
+
+.desk-reference-kind { flex: none; }
+
+/* On the accent's fill the words are its ink in full: a paler one is under 4.5:1 there. */
+.desk-reference-option[data-active] :is(.desk-reference-detail, .desk-reference-kind) {
+  color: inherit;
+}
+
+.desk-reference-path,
+.desk-reference-note {
+  margin: 0;
+  padding: var(--desk-space-1) var(--desk-space-2);
+}
+
+.desk-reference-panel [hidden] { display: none; }
+
+@media (pointer: coarse) {
+  .desk-reference-option {
+    box-sizing: border-box;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-reference-panel { animation: none; }
+}
+
+/* A forced palette takes every tint, and the row reached is only that. */
+@media (forced-colors: active) {
+  .desk-reference-mark { text-decoration-color: CanvasText; }
+  .desk-reference-option:hover:not([data-active], [aria-disabled]) { outline: 1px solid CanvasText; }
+  .desk-reference-option[data-active] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .desk-reference-option[data-active] * { color: HighlightText; }
+}

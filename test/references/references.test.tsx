@@ -1,0 +1,838 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { StrictMode, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { announcePerform } from '../../src/core/commands.js'
+import { assistList, setAssistField, undoAssistField } from '../../src/assist/index.js'
+import { Composer, Popover, Sheet } from '../../src/react/index.js'
+import { attachReferences, useReferences, writeReference } from '../../src/references/react.js'
+import type { Reference, ReferenceAnswer, ReferenceLookup, ReferenceQuery } from '../../src/references/index.js'
+
+afterEach(cleanup)
+
+const FIX: Reference = { sign: '@', kind: 'task', name: 'Fix the bug', key: 'k-1' }
+const THINGS = [
+  { id: 'ada', name: 'Ada', kind: 'Person', insert: '@ada' },
+  { id: 'fix', name: 'Fix the bug', kind: 'Task', detail: 'Website, open', insert: FIX },
+]
+const at = (words: string) => THINGS.filter(({ name }) => name.toLowerCase().includes(words.toLowerCase()))
+const known: ReferenceLookup = ({ words }, show) => show({ choices: at(words) })
+
+const field = () => screen.getByRole<HTMLTextAreaElement>('textbox')
+const options = () => screen.queryAllByRole('option').map(option => option.textContent)
+
+function Chat({ lookup = known, initial = '', onInspect, onSend = () => {} }: { lookup?: ReferenceLookup; initial?: string; onInspect?: (reference: Reference) => void; onSend?: (value: string) => void }) {
+  const [value, setValue] = useState(initial)
+  const references = useReferences({ value, onChange: setValue, lookup, onInspect })
+  return (
+    <>
+      <Composer
+        fieldRef={references.ref}
+        value={references.text}
+        onChange={references.onText}
+        onSubmit={() => {
+          onSend(value)
+          setValue('')
+        }}
+      />
+      <button onClick={() => references.start('@')}>Mention</button>
+      <output>{value}</output>
+    </>
+  )
+}
+const value = () => document.querySelector('output')!.textContent
+
+describe('references in a composer', () => {
+  it('lists what a sign may name, takes the first on Return without sending, and sends the value', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<StrictMode><Chat onSend={onSend} /></StrictMode>)
+    await user.type(field(), 'See @fi')
+    expect(options()).toEqual(['Fix the bugWebsite, openTask'])
+    expect(document.getElementById(field().getAttribute('aria-activedescendant')!)?.getAttribute('aria-selected')).toBe('true')
+    await user.keyboard('{Enter}')
+    expect(field().value).toBe('See @Fix the bug ')
+    expect(value()).toBe(`See ${writeReference(FIX)} `)
+    expect(document.querySelector('.desk-reference-mark')?.textContent).toBe('@Fix the bug')
+    expect([options(), onSend.mock.calls]).toEqual([[], []])
+    await user.keyboard('today{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(`See ${writeReference(FIX)} today`)
+    expect([field().value, document.querySelector('.desk-reference-mark')]).toEqual(['', null])
+  })
+
+  it('goes by the arrows, Tab and a click, and keeps the focus in the text', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), '@{ArrowDown}{Tab}')
+    expect(value()).toBe(`${writeReference(FIX)} `)
+    await user.type(field(), '@')
+    await user.click(screen.getByRole('option', { name: /Ada/ }))
+    expect(value()).toBe(`${writeReference(FIX)} @ada `)
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('closes on Escape, keeps the text, and leaves the next Return to the field', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Chat onSend={onSend} />)
+    await user.type(field(), 'Hi @a{Escape}')
+    expect(options()).toEqual([])
+    await user.keyboard('d{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('Hi @ad')
+  })
+
+  it('sends a name typed in full, and a held Return that chose sends nothing', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Chat onSend={onSend} />)
+    await user.type(field(), 'Thanks @ada{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('Thanks @ada')
+    await user.type(field(), '@fi{Enter>3/}')
+    expect(onSend).toHaveBeenCalledOnce()
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledTimes(2)
+  })
+
+  it('deletes one whole in one edit where the field has a longest length too', async () => {
+    const input = document.body.appendChild(document.createElement('input'))
+    input.maxLength = 40
+    const onChange = vi.fn()
+    const references = attachReferences(input, `See ${writeReference(FIX)}`, () => ({ lookup: known, onChange }))
+    // The browser's own deletion of one letter would be another step for its Undo.
+    const kept: boolean[] = []
+    input.addEventListener('beforeinput', event => kept.push(event.defaultPrevented))
+    await userEvent.setup().type(input, '{Backspace}')
+    expect([input.value, onChange.mock.calls, kept]).toEqual(['See ', [['See ']], [true]])
+    references.detach()
+    input.remove()
+  })
+
+  it('deletes a reference whole', async () => {
+    const user = userEvent.setup()
+    render(<Chat initial={`See ${writeReference(FIX)}`} />)
+    expect(field().value).toBe('See @Fix the bug')
+    await user.click(field())
+    field().setSelectionRange(16, 16)
+    await user.keyboard('{Backspace}')
+    expect([field().value, value(), field().selectionStart]).toEqual(['See ', 'See ', 4])
+  })
+
+  it('opens from a button, with a space before the sign', async () => {
+    const user = userEvent.setup()
+    render(<Chat initial="Ask" />)
+    await user.click(screen.getByRole('button', { name: 'Mention' }))
+    expect([field().value, options().length]).toEqual(['Ask @', 2])
+  })
+
+  it('says which reference was clicked', async () => {
+    const user = userEvent.setup()
+    const onInspect = vi.fn()
+    render(<Chat initial={`See ${writeReference(FIX)}`} onInspect={onInspect} />)
+    await user.pointer({ keys: '[MouseLeft]', target: field(), offset: 8 })
+    expect(onInspect).toHaveBeenCalledExactlyOnceWith(FIX, document.querySelector('.desk-reference-mark'))
+    await user.pointer({ keys: '[MouseLeft]', target: field(), offset: 2 })
+    expect(onInspect).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Undo and Redo', () => {
+  const ALEX = ['a', 'b'].map((key): Reference => ({ sign: '@', kind: 'person', name: 'Alex', key }))
+  const both: ReferenceLookup = (_, show) => show({ choices: ALEX.map(insert => ({ id: insert.key, name: insert.name, detail: insert.key, insert })) })
+  /** What a browser's own Undo and Redo do: the text as it was, and which of the two it is. */
+  const history = (type: 'historyUndo' | 'historyRedo', text: string) => {
+    fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, inputType: type }))
+    field().value = text
+    fireEvent(field(), new InputEvent('input', { bubbles: true, inputType: type }))
+  }
+
+  it('brings back who stood there, of two with one name', async () => {
+    const user = userEvent.setup()
+    render(<Chat lookup={both} />)
+    await user.type(field(), '@{Enter}{Backspace}{Backspace}@{ArrowDown}{Enter}')
+    expect(value()).toBe('[@Alex](ref:person/b) ')
+    history('historyUndo', '@')
+    history('historyUndo', '')
+    history('historyUndo', '@Alex ')
+    expect(value()).toBe('[@Alex](ref:person/a) ')
+    history('historyRedo', '')
+    history('historyRedo', '@Alex ')
+    expect(value()).toBe('[@Alex](ref:person/b) ')
+  })
+
+  it('never makes somebody of words that were nobody', async () => {
+    const user = userEvent.setup()
+    render(<Chat lookup={both} />)
+    await user.type(field(), '@Alex{Escape} x{Backspace}')
+    await user.clear(field())
+    await user.type(field(), '@{Enter}')
+    history('historyUndo', '')
+    history('historyUndo', '@Alex ')
+    expect(value()).toBe('@Alex ')
+  })
+
+  it('brings back who stood there though another of that name took their place', async () => {
+    const user = userEvent.setup()
+    render(<Chat lookup={both} initial="[#Plan](ref:task/a)" />)
+    await user.click(field())
+    field().setSelectionRange(0, 5)
+    await user.paste('[#Plan](ref:task/b)')
+    expect([field().value, value()]).toEqual(['#Plan', '[#Plan](ref:task/b)'])
+    history('historyUndo', '#Plan')
+    expect(value()).toBe('[#Plan](ref:task/a)')
+    history('historyRedo', '#Plan')
+    expect(value()).toBe('[#Plan](ref:task/b)')
+  })
+
+  it('never makes somebody of words a script puts in', () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 20))
+    render(<Chat initial="Ask [@Alex](ref:person/a)" lookup={both} />)
+    const { id } = assistList().fields[0]!
+    setAssistField(id, '')
+    setAssistField(id, 'Ask @Alex')
+    expect(value()).toBe('Ask @Alex')
+    box.mockRestore()
+  })
+
+  it('puts back who the assistant’s own Undo restores, and opens no list', () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 20))
+    render(<Chat initial="Ask [@Alex](ref:person/a)" lookup={both} />)
+    const { id } = assistList().fields[0]!
+    expect(setAssistField(id, 'Never mind')).toBeNull()
+    expect(value()).toBe('Never mind')
+    expect(undoAssistField(id)).toBeNull()
+    expect([value(), options()]).toEqual(['Ask [@Alex](ref:person/a)', []])
+    box.mockRestore()
+  })
+
+  it('opens no list where that Undo leaves half a name in a field nobody is in', async () => {
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 20))
+    render(<Chat lookup={both} />)
+    await userEvent.setup().type(field(), 'Ask @al')
+    act(() => field().blur())
+    const { id } = assistList().fields[0]!
+    setAssistField(id, 'Never mind')
+    expect(undoAssistField(id)).toBeNull()
+    expect([value(), document.querySelector('.desk-reference-panel')]).toEqual(['Ask @al', null])
+    box.mockRestore()
+  })
+})
+
+describe('naming in full', () => {
+  const who = (name: string): Reference => ({ sign: '@', kind: 'agent', name, key: name.toLowerCase().replace(' ', '-') })
+  const everyone = [who('Data'), who('Data Team'), who('Optimus')]
+  const find: ReferenceLookup = ({ words }, show) =>
+    show({ choices: everyone.filter(({ name }) => name.toLowerCase().startsWith(words.toLowerCase())).map(insert => ({ id: insert.key, name: insert.name, insert })) })
+  function Ask({ onSend, lookup = find }: { onSend?: (value: string) => void; lookup?: ReferenceLookup }) {
+    const [value, setValue] = useState('')
+    const box = useReferences({ value, onChange: setValue, lookup, addresses: everyone })
+    return <><Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => onSend?.(value)} /><output>{value}</output></>
+  }
+  const DATA = '[@Data](ref:agent/data)'
+  const TEAM = '[@Data Team](ref:agent/data-team)'
+
+  it.each([
+    ['ended by a mark', '@Data, look', `${DATA}, look`],
+    ['ended by words no longer name has', '@Data look', `${DATA} look`],
+    ['a longer one', '@Data Team look', `${TEAM} look`],
+    ['two in a sentence', '@Data a, @Optimus b', `${DATA} a, [@Optimus](ref:agent/optimus) b`],
+    ['on two lines', '@Optimus{Shift>}{Enter}{/Shift}@Data.', `[@Optimus](ref:agent/optimus)\n${DATA}.`],
+    ['one that goes on as another word', '@Database x', '@Database x'],
+    ['one the person put the list away from', '@Data{Escape} look', '@Data look'],
+    ['one only begun', '@Dat look', '@Dat look'],
+  ])('makes a name typed in full who it is: %s', async (_, typed, expected) => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), typed)
+    expect(value()).toBe(expected)
+  })
+
+  it('puts a name in on Return while nothing else is said, and sends once something is', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Ask onSend={onSend} />)
+    await user.type(field(), '@Data{Enter}@Optimus{Enter}')
+    expect([value(), onSend.mock.calls.length]).toEqual([`${DATA} [@Optimus](ref:agent/optimus) `, 0])
+    await user.keyboard('look, @Data{Enter}')
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+
+  it('sends on Return at the end of one, with whom it names', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Ask onSend={onSend} />)
+    await user.type(field(), 'Ask @Data{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(`Ask ${DATA}`)
+  })
+
+  it('takes the longer one the arrows went to', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), '@Data{ArrowDown}{Enter}')
+    expect(value()).toBe(`${TEAM} `)
+  })
+
+  it('finishes one as the field is left, but not a part of a longer one', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), '@Data')
+    act(() => field().blur())
+    expect(value()).toBe(DATA)
+    await user.clear(field())
+    await user.type(field(), '@Data Te')
+    act(() => field().blur())
+    expect(value()).toBe('@Data Te')
+  })
+
+  it('knows one a paste finished', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Ask onSend={onSend} />)
+    await user.type(field(), 'Hi @')
+    await user.paste('Data')
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(`Hi ${DATA}`)
+  })
+
+  it.each([
+    ['@Data Te', 'Ask @Data Te'],
+    ['@Data', `Ask ${DATA}`],
+    ['@Data Team', `Ask ${TEAM}`],
+  ])('knows who %s is as Tab goes on before an answer', async (typed, expected) => {
+    const user = userEvent.setup()
+    function Slow() {
+      const [value, setValue] = useState('')
+      const box = useReferences({ value, onChange: setValue, lookup: () => {}, addresses: everyone })
+      return <><textarea ref={box.ref} value={box.text} onChange={box.onText} /><button>Next</button><output>{value}</output></>
+    }
+    render(<Slow />)
+    await user.type(field(), `Ask ${typed}`)
+    await user.tab()
+    expect([value(), document.activeElement?.textContent]).toEqual([expected, 'Next'])
+  })
+
+  it('sends a name of two words linked though the list went away at the first', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    function Quiet() {
+      const [value, setValue] = useState('')
+      const box = useReferences({ value, onChange: setValue, lookup: (_, show) => show({ choices: [] }), addresses: everyone })
+      return <Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => onSend(value)} />
+    }
+    render(<Quiet />)
+    await user.type(field(), 'Ask @Data Team{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(`Ask ${TEAM}`)
+  })
+
+  it.each(['@Data', '@Data Team'])('puts %s in and sends nothing where it is all there is, though the list has nobody', async typed => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Ask onSend={onSend} lookup={(_, show) => show({ choices: [] })} />)
+    await user.type(field(), `${typed}{Enter}`)
+    expect([value(), onSend.mock.calls]).toEqual([`${typed === '@Data' ? DATA : TEAM} `, []])
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+
+  it('sends a name that fills the field, with no room to go on from it', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    render(<Ask onSend={onSend} lookup={(_, show) => show({ choices: [] })} />)
+    field().maxLength = 10
+    await user.type(field(), '@Data Team{Enter}')
+    expect([value(), onSend.mock.calls.length]).toEqual([TEAM, 1])
+  })
+
+  it('leaves one the person put the list away from as words after a Return too', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), '@Data{Escape}{Enter} x')
+    expect(value()).toBe('@Data x')
+  })
+
+  it('keeps the list of a sign typed right after one', async () => {
+    const user = userEvent.setup()
+    const tasks: ReferenceLookup = (query, show) => query.sign === '#' ? show({ choices: at('Fix') }) : find(query, show)
+    render(<Ask lookup={tasks} />)
+    await user.type(field(), '@Data #')
+    expect([value(), options().length]).toEqual([`${DATA} #`, 1])
+  })
+
+  it('finishes one for a command that acts on what the field shows', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), 'Ask @Data')
+    act(() => void announcePerform())
+    expect(value()).toBe(`Ask ${DATA}`)
+  })
+
+  it('leaves one in the words of a link typed by hand', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), '[[@Data](https://example.org) now')
+    expect(value()).toBe('[@Data](https://example.org) now')
+  })
+
+  it('knows one pasted after a button’s sign', async () => {
+    const user = userEvent.setup()
+    function Page() {
+      const [value, setValue] = useState('')
+      const box = useReferences({ value, onChange: setValue, lookup: find, addresses: everyone })
+      return <><textarea ref={box.ref} value={box.text} onChange={box.onText} /><button onClick={() => box.start('@')}>Mention</button><output>{value}</output></>
+    }
+    render(<Page />)
+    await user.click(screen.getByRole('button'))
+    await user.paste('Data')
+    expect(value()).toBe(DATA)
+  })
+
+  it('finds names in pasted text by itself, whatever key it brought, and opens no list', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.click(field())
+    await user.paste('@Data one, `@Data` two, [@Optimus](ref:agent/data) three, [@Nobody](ref:agent/data) four, @Dat')
+    expect(value()).toBe(`${DATA} one, \`@Data\` two, [@Optimus](ref:agent/optimus) three, @Nobody four, @Dat`)
+    expect(options()).toEqual([])
+  })
+})
+
+describe('a path', () => {
+  const NOTE: Reference = { sign: '#', kind: 'memory', name: 'Login needs two tabs', key: 'm-1' }
+  const find: ReferenceLookup = ({ words }, show) => {
+    if (words.startsWith('memory:data:')) show({ within: ['Memories', 'Data'], choices: [{ id: 'm', name: NOTE.name, insert: NOTE }] })
+    else if (words.startsWith('memory:')) show({ within: ['Memories'], choices: [{ id: 'data', name: 'Data', insert: '#memory:data:' }] })
+    else show({ choices: [{ id: 'memory', name: 'Memories', insert: '#memory:' }] })
+  }
+  function Ask() {
+    const [value, setValue] = useState('')
+    const box = useReferences({ value, onChange: setValue, lookup: find })
+    return <><Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => {}} /><output>{value}</output></>
+  }
+  const within = () => document.querySelector('.desk-reference-path')?.textContent
+
+  it('is gone down a part at a time, by choosing or by typing, and leaves only what was named', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), 'See #{Enter}')
+    expect([field().value, within(), options()]).toEqual(['See #memory:', 'Memories', ['Data']])
+    await user.keyboard('data:lo')
+    expect([within(), options()]).toEqual(['Memories › Data', ['Login needs two tabs']])
+    await user.keyboard('{Enter}')
+    expect(value()).toBe('See [#Login needs two tabs](ref:memory/m-1) ')
+  })
+
+  it('goes back up a part at one Backspace', async () => {
+    const user = userEvent.setup()
+    render(<Ask />)
+    await user.type(field(), '#memory:data:{Backspace}')
+    expect([value(), within()]).toEqual(['#memory:', 'Memories'])
+    await user.keyboard('{Backspace}')
+    expect([value(), options()]).toEqual(['#', ['Memories']])
+  })
+
+  it('takes one letter where the words only end like a part of one', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), 'Hi @Alex:{Backspace}')
+    expect(field().value).toBe('Hi @Alex')
+  })
+})
+
+describe('looking', () => {
+  it('asks once for each change, gives up on the last, and drops its late answer', async () => {
+    const user = userEvent.setup()
+    const asked: { query: ReferenceQuery; show: (answer: ReferenceAnswer) => void; gaveUp: boolean }[] = []
+    render(<Chat lookup={(query, show) => {
+      const one = { query, show, gaveUp: false }
+      asked.push(one)
+      return () => void (one.gaveUp = true)
+    }} />)
+    await user.type(field(), '@a')
+    expect(asked.map(({ query, gaveUp }) => [query, gaveUp])).toEqual([[{ sign: '@', words: '', first: true }, true], [{ sign: '@', words: 'a', first: true }, false]])
+    act(() => asked[0]!.show({ choices: at('') }))
+    expect(options()).toEqual([])
+    act(() => asked[1]!.show({ choices: at('a'), more: true }))
+    act(() => asked[1]!.show({ choices: [], note: 'You can’t see tasks here.' }))
+    expect(options()).toEqual([])
+    expect(screen.getAllByText(/You can’t see tasks here/)).toHaveLength(2)
+    await user.keyboard('{Escape}')
+    expect(asked[1]!.gaveUp).toBe(true)
+  })
+
+  /** Lookups answered by hand: the last one asked, and how many were given up. */
+  const byHand = () => {
+    const asked: { words: string; show: (answer: ReferenceAnswer) => void }[] = []
+    const stop = vi.fn()
+    const lookup: ReferenceLookup = ({ words }, show) => {
+      asked.push({ words, show })
+      return stop
+    }
+    return { lookup, stop, asked, answer: (choices = at(asked.at(-1)!.words)) => act(() => asked.at(-1)!.show({ choices })) }
+  }
+
+  it('takes nothing of the last answer for the words typed since, by a click either', async () => {
+    const user = userEvent.setup()
+    const { lookup, answer } = byHand()
+    render(<Chat lookup={lookup} />)
+    await user.type(field(), '@')
+    answer()
+    await user.keyboard('f')
+    const stale = screen.getByRole('option', { name: /Ada/ })
+    expect(stale.getAttribute('aria-disabled')).toBe('true')
+    await user.click(stale)
+    expect(field().value).toBe('@f')
+    answer()
+    await user.click(screen.getByRole('option', { name: /Fix/ }))
+    expect(value()).toBe(`${writeReference(FIX)} `)
+  })
+
+  it('says it is looking, keeps Return meanwhile, and closes alone on Escape', async () => {
+    const user = userEvent.setup()
+    const { lookup, stop } = byHand()
+    const [onSend, onDismiss] = [vi.fn(), vi.fn()]
+    render(<Sheet open title="Ask" onDismiss={onDismiss}><Chat lookup={lookup} onSend={onSend} /></Sheet>)
+    await user.type(field(), 'Ask @a{Enter}')
+    expect(onSend).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.querySelector('.desk-reference-note')?.textContent).toBe('Looking…'))
+    await user.keyboard('{Escape}')
+    expect([onDismiss.mock.calls.length, document.querySelector('.desk-reference-panel'), stop.mock.calls.length]).toEqual([0, null, 2])
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('Ask @a')
+  })
+
+  it.each(['Meta', 'Control', 'Alt'])('keeps %s+Return too while it looks, and sends nothing half named', async key => {
+    const user = userEvent.setup()
+    const { lookup, answer } = byHand()
+    const onSend = vi.fn()
+    render(<Chat lookup={lookup} onSend={onSend} />)
+    await user.type(field(), `Ask @a{${key}>}{Enter}{/${key}}`)
+    expect(onSend).not.toHaveBeenCalled()
+    answer([])
+    await user.keyboard(`{${key}>}{Enter}{/${key}}`)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('Ask @a')
+  })
+
+  it('says it is looking once that takes long, over the rows of the last words too, and lets Tab go on', async () => {
+    const user = userEvent.setup()
+    const { lookup, answer } = byHand()
+    render(<Chat lookup={lookup} />)
+    await user.type(field(), '@')
+    answer()
+    await user.keyboard('a')
+    expect(screen.queryAllByText('Looking…')).toHaveLength(0)
+    await waitFor(() => expect(screen.getAllByText('Looking…')).toHaveLength(2))
+    expect(options()).toHaveLength(2)
+    await user.tab()
+    expect(document.activeElement).not.toBe(field())
+  })
+
+  it('draws the rows of a quick answer once, so a press on one is not lost', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), '@a')
+    const row = screen.getByRole('option')
+    await new Promise(done => setTimeout(done, 450))
+    expect(screen.getByRole('option')).toBe(row)
+  })
+
+  it('leaves no list behind where giving up as the field is left takes the field away', async () => {
+    const user = userEvent.setup()
+    const input = document.body.appendChild(document.createElement('input'))
+    const references = attachReferences(input, '', () => ({ onChange: () => {}, lookup: ({ words }) => words ? () => references.detach() : undefined }))
+    await user.type(input, '@a')
+    expect(document.querySelectorAll('.desk-reference-panel')).toHaveLength(1)
+    input.blur()
+    expect(document.querySelectorAll('[class^="desk-reference"]')).toHaveLength(0)
+    input.remove()
+  })
+
+  it('looks for nobody once giving up on the last took the field away', async () => {
+    const user = userEvent.setup()
+    const input = document.body.appendChild(document.createElement('input'))
+    const asked: string[] = []
+    const references = attachReferences(input, '', () => ({ onChange: () => {}, lookup: ({ words }) => {
+      asked.push(words)
+      return () => references.detach()
+    } }))
+    await user.type(input, '@a')
+    expect([asked, document.querySelectorAll('[class^="desk-reference"]').length]).toEqual([[''], 0])
+    input.remove()
+  })
+
+  it('keeps what stood after the words though the caret went there and back', async () => {
+    const user = userEvent.setup()
+    render(<Chat initial="Ask  now" />)
+    await user.type(field(), '@a', { initialSelectionStart: 4, initialSelectionEnd: 4 })
+    for (const at of [10, 6]) {
+      field().setSelectionRange(at, at)
+      fireEvent(document, new Event('selectionchange'))
+    }
+    expect(options()).toEqual([])
+    await user.keyboard('d')
+    await user.keyboard('{Enter}')
+    expect(field().value).toBe('Ask @ada now')
+  })
+
+  it('gives up as the sign goes', async () => {
+    const user = userEvent.setup()
+    const { lookup, stop } = byHand()
+    render(<Chat lookup={lookup} />)
+    await user.type(field(), '@{Backspace}')
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it('says so where a lookup fails, looks again at the next letter, and is taken away though giving up fails', async () => {
+    const user = userEvent.setup()
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let broken = false
+    const { unmount } = render(<Chat lookup={({ words }, show) => {
+      if (broken) throw new Error('offline')
+      show({ choices: at(words) })
+      return () => { throw new Error('already gone') }
+    }} />)
+    await user.type(field(), '@')
+    broken = true
+    await user.keyboard('a')
+    expect([options(), document.querySelector('.desk-reference-note')?.textContent]).toEqual([[], 'Suggestions aren’t available right now. Keep typing to try again.'])
+    broken = false
+    await user.keyboard('d')
+    expect(options()).toEqual(['AdaPerson'])
+    unmount()
+    expect(document.querySelectorAll('[class^="desk-reference"]')).toHaveLength(0)
+    expect(report).toHaveBeenCalled()
+    report.mockRestore()
+  })
+
+  it('puts a choice in place of all that was typed for it, though the caret went back', async () => {
+    const user = userEvent.setup()
+    render(<Chat initial="Ask  now" />)
+    await user.type(field(), '@ad{ArrowLeft}', { initialSelectionStart: 4, initialSelectionEnd: 4 })
+    fireEvent(document, new Event('selectionchange'))
+    await user.keyboard('{Enter}')
+    expect(field().value).toBe('Ask @ada now')
+  })
+
+  it('says how many there are, and that there are none', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), '@')
+    expect(screen.getByText('2 suggestions')).toBeTruthy()
+    await user.keyboard('zz')
+    expect(screen.getByText('No matches.')).toBeTruthy()
+  })
+})
+
+describe('in a page of other things', () => {
+  it('takes Tab before the sheet or popover around it does', async () => {
+    const user = userEvent.setup()
+    render(<Sheet open title="Ask" onDismiss={() => {}}><button>First</button><Chat /></Sheet>)
+    // The field is the last of the sheet's stops.
+    for (const name of ['Mention', 'Send']) screen.getByRole('button', { name }).tabIndex = -1
+    await user.type(field(), '@fi{Tab}')
+    expect([value(), document.activeElement]).toEqual([`${writeReference(FIX)} `, field()])
+  })
+
+  it('opens in a popover of a sheet over the whole desk', async () => {
+    const user = userEvent.setup()
+    function Page() {
+      const [open, setOpen] = useState(false)
+      return (
+        <Sheet open title="Ask" onDismiss={() => {}}>
+          <Popover open={open} onOpenChange={setOpen} label="More" trigger={props => <button {...props}>More</button>}><Chat /></Popover>
+        </Sheet>
+      )
+    }
+    render(<Page />)
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.type(field(), '@')
+    await act(async () => {})
+    expect(options()).toHaveLength(2)
+  })
+
+  it.each([
+    ['takes the field away', { gone: true }],
+    ['turns the change down', { gone: false }],
+  ])('stops where the app %s', async (_, { gone }) => {
+    const user = userEvent.setup()
+    const look = vi.fn(known)
+    function Page() {
+      const [there, setThere] = useState(true)
+      const box = useReferences({ value: '', onChange: () => gone && setThere(false), lookup: look })
+      return there ? <Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => {}} /> : null
+    }
+    render(<Page />)
+    const was = field()
+    await user.type(was, '@')
+    expect([look.mock.calls.length, document.querySelectorAll('.desk-reference-panel, .desk-reference-sign').length]).toEqual([0, 0])
+    if (!gone) expect(was.value).toBe('')
+  })
+
+  it('leaves the keys an input method is given to it', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    const onDismiss = vi.fn()
+    render(<Sheet open title="Ask" onDismiss={onDismiss}><Chat onSend={onSend} /></Sheet>)
+    await user.type(field(), 'Hi @a')
+    fireEvent.compositionStart(field())
+    expect(fireEvent.keyDown(field(), { key: 'Escape', isComposing: true })).toBe(true)
+    fireEvent.compositionEnd(field())
+    // Safari's Return, after the composition it confirms.
+    fireEvent.keyDown(field(), { key: 'Enter', keyCode: 229 })
+    expect([options().length, field().value, onSend.mock.calls.length, onDismiss.mock.calls.length]).toEqual([1, 'Hi @a', 0, 0])
+    fireEvent.keyDown(field(), { key: 'Enter', keyCode: 13 })
+    expect(field().value).toBe('Hi @ada ')
+  })
+
+  it('keeps a reference an input method began in and gave up, and nothing of an empty one', async () => {
+    render(<Chat initial={`Ask ${writeReference(FIX)} now`} />)
+    act(() => field().focus())
+    const compose = (text: string, caret: number) => {
+      fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, inputType: 'insertCompositionText', isComposing: true }))
+      field().value = text
+      field().setSelectionRange(caret, caret)
+      fireEvent(field(), new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', isComposing: true }))
+    }
+    field().setSelectionRange(8, 8)
+    fireEvent.compositionStart(field())
+    compose('Ask @Fix the bug now', 8)
+    expect(value()).toBe(`Ask ${writeReference(FIX)} now`)
+    compose('Ask @Fixé the bug now', 9)
+    expect(value()).toBe('Ask @Fixé the bug now')
+    compose('Ask @Fix the bug now', 8)
+    fireEvent.compositionEnd(field())
+    expect(value()).toBe(`Ask ${writeReference(FIX)} now`)
+  })
+
+  it('leaves the list, the caret and who stands there as they were where the app turns a letter down', async () => {
+    const user = userEvent.setup()
+    const onSend = vi.fn()
+    let full = false
+    function Page() {
+      const [value, setValue] = useState(`Hello ${writeReference(FIX)} now`)
+      const box = useReferences({ value, onChange: to => full || setValue(to), lookup: () => {} })
+      return <Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={onSend} />
+    }
+    render(<Page />)
+    await user.type(field(), ' @a')
+    full = true
+    await user.keyboard('d')
+    expect([field().value, !!document.querySelector('.desk-reference-panel')]).toEqual(['Hello @Fix the bug now @a', true])
+    await user.keyboard('{Enter}')
+    expect(onSend).not.toHaveBeenCalled()
+    field().setSelectionRange(2, 2)
+    await user.keyboard('x')
+    expect([field().selectionStart, document.querySelector('.desk-reference-mark')?.textContent]).toEqual([2, '@Fix the bug'])
+  })
+
+  it('asks the app once for a choice it turns down', async () => {
+    const user = userEvent.setup()
+    // As a browser types it, which jsdom doesn't.
+    document.execCommand = (_, __, words = '') => {
+      field().setRangeText(words, field().selectionStart, field().selectionEnd, 'end')
+      return field().dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    }
+    const asked = vi.fn()
+    function Page() {
+      const [value, setValue] = useState('')
+      const box = useReferences({ value, onChange: to => (asked(to), to.includes('](') || setValue(to)), lookup: known })
+      return <textarea ref={box.ref} value={box.text} onChange={box.onText} />
+    }
+    render(<Page />)
+    await user.type(field(), '@fi{Enter}')
+    expect([asked.mock.calls.filter(([to]) => to.includes('](')).length, field().value]).toEqual([1, '@fi'])
+    delete (document as Partial<Document>).execCommand
+  })
+
+  it('puts nothing in a field made read only meanwhile, nor more than one takes, and says why', async () => {
+    const user = userEvent.setup()
+    function Page({ readOnly = false }) {
+      const [value, setValue] = useState('')
+      const box = useReferences({ value, onChange: setValue, lookup: known })
+      return <><textarea ref={box.ref} value={box.text} onChange={box.onText} readOnly={readOnly} maxLength={9} /><output>{value}</output></>
+    }
+    const { rerender } = render(<Page />)
+    await user.type(field(), '@fi{Enter}')
+    expect([field().value, screen.getAllByText(/doesn’t fit/).length]).toEqual(['@fi', 2])
+    await user.keyboard('{Backspace}{Backspace}ad')
+    rerender(<Page readOnly />)
+    await user.keyboard('{Enter}')
+    expect(value()).toBe('@ad')
+  })
+
+  it('says what a reference names from the keyboard, where the app can', async () => {
+    const user = userEvent.setup()
+    const onInspect = vi.fn()
+    const onSend = vi.fn()
+    render(<Chat initial={`See ${writeReference(FIX)} now`} onInspect={onInspect} onSend={onSend} />)
+    expect(field().getAttribute('aria-keyshortcuts')).toBe('Alt+Enter')
+    await user.click(field())
+    field().setSelectionRange(16, 16)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(onInspect).toHaveBeenCalledExactlyOnceWith(FIX, document.querySelector('.desk-reference-mark'))
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('keeps a draft typed on though what it was given could be written otherwise', async () => {
+    const user = userEvent.setup()
+    render(<Chat initial={'a\r\n[@Ada](ref:person/p%2D1)'} />)
+    await user.click(field())
+    field().setSelectionRange(1, 1)
+    await user.keyboard('bc')
+    expect([value(), field().selectionStart]).toEqual(['abc\n[@Ada](ref:person/p-1)', 3])
+  })
+})
+
+describe('a field in a page without React', () => {
+  const attached = (html: string, lookup: ReferenceLookup = known) => {
+    document.body.innerHTML = `<div>${html}</div>`
+    const input = document.querySelector('input')!
+    const onChange = vi.fn()
+    return { input, onChange, references: attachReferences(input, '', () => ({ lookup, onChange })) }
+  }
+
+  it('works the same, and leaves the field as it was once detached', async () => {
+    const user = userEvent.setup()
+    const html = '<input aria-label="Ask" autocomplete="name" aria-controls="help" aria-autocomplete="both">'
+    const { input, onChange, references } = attached(html)
+    const send = vi.fn()
+    input.addEventListener('keydown', event => event.key === 'Enter' && send())
+    await user.type(input, '@fi{Enter}')
+    expect([input.value, onChange.mock.lastCall, send.mock.calls.length]).toEqual(['@Fix the bug ', [`${writeReference(FIX)} `], 0])
+    references.set('')
+    expect([input.value, document.querySelectorAll('.desk-reference-mark').length]).toEqual(['', 0])
+    await user.type(input, '@')
+    references.detach()
+    expect(document.body.querySelectorAll('[class^="desk-reference"]')).toHaveLength(0)
+    expect(input.outerHTML).toBe(html)
+  })
+
+  it('needs no package to load, React or another', () => {
+    const seen = new Set<string>()
+    const packages: string[] = []
+    const follow = (file: string) => {
+      if (seen.has(file)) return
+      seen.add(file)
+      for (const [, name] of readFileSync(file, 'utf8').matchAll(/^(?:import|export) (?!type )[^;]*? from '([^']+)'/gm))
+        if (name!.startsWith('.')) follow(decodeURI(new URL(name!.replace(/\.js$/, '.ts'), `file:///${file}`).pathname.slice(1)))
+        else packages.push(name!)
+    }
+    follow('src/references/index.ts')
+    expect([seen.size > 5, packages]).toEqual([true, []])
+  })
+
+  it('takes a field of plain text only, and types no sign in one that is off or read only', () => {
+    for (const type of ['email', 'password', 'number', 'url']) expect(() => attached(`<input type="${type}">`)).toThrow(TypeError)
+    for (const state of ['disabled', 'readonly']) {
+      const { input, references } = attached(`<input ${state}>`)
+      references.start('@')
+      expect(input.value).toBe('')
+    }
+  })
+
+  it('types no sign in one that is full', () => {
+    const { input, references } = attached('<input maxlength="0">')
+    references.start('@')
+    expect(input.value).toBe('')
+  })
+})

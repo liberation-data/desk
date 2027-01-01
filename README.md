@@ -3328,6 +3328,78 @@ plain text. On Linux and Windows the editor adds nothing, which Orca would say t
 element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
 a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
 
+## References in a text field
+
+`@liberation-data/desk/references` lets a person name a thing as they write: type a sign, choose from the list, and
+the text holds a **reference**. The person sees its name, tinted. The app gets which one it is, so the reference still
+means the same thing after a rename, and two things with one name stay apart. Three signs:
+
+- `@` addresses somebody: a person, an agent.
+- `#` names a thing: a task, a file, a note. `# Title` stays a heading and `#640` a number.
+- `/` names what can be done: a command, a tool.
+
+A choice brings its own sign, so `@` can offer things too, and choosing one writes `#`. The list stays shut in code.
+
+```tsx
+import { Composer } from '@liberation-data/desk/react'
+import { useReferences } from '@liberation-data/desk/references/react'
+import type { ReferenceLookup } from '@liberation-data/desk/references/react'
+import '@liberation-data/desk/css/references.css'
+
+const lookup: ReferenceLookup = ({ sign, words, first }, show) => {
+  show({ choices: known(sign, words), more: true })          // what the page has now
+  const asked = new AbortController()
+  search(words, asked.signal).then(
+    choices => show({ choices }),
+    () => show({ choices: known(sign, words), note: 'Search is not answering.' }),
+  )
+  return () => asked.abort()                                 // the words changed, or the list closed
+}
+
+const box = useReferences({ value: draft, onChange: setDraft, lookup, addresses: people })
+
+<Composer fieldRef={box.ref} value={box.text} onChange={box.onText} onSubmit={() => send(draft)} />
+```
+
+A choice is `{ id, name, kind?, detail?, insert }`. `insert` is a reference, `{ sign, kind, name, key }` with `kind` in
+small letters and `-` and `key` your own id, or plain words where the words are all there is (`'/focus'`). The lookup hears `first`, whether the
+sign starts the text, where a command goes. It is called at every letter, so wait a moment before asking a server, and
+always show an answer, if only `{ choices: [] }`: Return waits for it, and the list says it is looking where that takes long. An answer with no
+choices can say why, with `note`.
+
+Many kinds of thing fit in one list by a **path**. Offer the kinds where only the sign is typed, each with an `insert` that
+ends in `:`, as `'#memory:'`. Choosing one, or typing it, goes on with `words` of `memory:`, and the answer to that says
+where it is with `within: ['Memories']`, shown over the choices. Backspace then goes back up a part. The path is only for
+finding: what is chosen at its end takes its place in the text.
+
+`addresses` is everyone `@` can address, as references. One of their names in full, typed or pasted, needs no choosing: it
+becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list.
+A name in code, or in a link of the text's own, stays words.
+
+The value is Markdown you can keep and send anywhere text goes, each reference a link in it:
+`Ask [@Sam Sample](ref:person/p-17) about [#Q3 plan](ref:file/f-9)`. `referencesIn(value)` finds them, `plainText(value)`
+gives the words alone, for a title or a notification, and `writeReference(reference)` writes one, or throws a `RangeError`
+for one no value can hold. What stands in code is an example, not a reference, as in any Markdown reader, and the draft
+shows the same: put a reference in backticks and its mark goes. Two rules keep it safe:
+
+- **A reference is words, not access.** Anybody can type or paste one. Look its key up under the reader's own access each
+  time it is used, and say so when it names nothing they may see.
+- **Text from elsewhere brings no key for `@` or `/`.** A link that is pasted shows its name, and is addressed only if it is a
+  name in `addresses`. An app whose `@` starts something should also show whom before it is sent, and send them apart
+  from the text: a link in a document or an answer is only a link.
+
+It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
+`value` and `onChange`. `box.start('@')` types the sign for a button. `onInspect(reference, mark)` hears a click on one, to
+say what it is now, and Alt+Enter with the caret in it. In a page without React, `attachReferences(field, value, () => ({
+lookup, onChange }))` from `@liberation-data/desk/references` does the same, and returns `set`, `start` and `detach`: that
+entry loads no package at all. An input has to be of type `text`, `search` or `tel`.
+
+Return or Tab takes the highlighted choice, the arrows move, Escape closes the list and leaves the words as words. A name
+typed in full leaves Return to the field, once there are words beside it: alone, it goes in like any other. Tab never waits
+for an answer. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo bring it back. A
+field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a choice doesn't fit. The marks are drawn over the field, which has to share a positioned ancestor with nothing
+between them that scrolls; a wrapper of its own with `position: relative` always works.
+
 ## Sounds
 
 Three sounds, synthesised, in their own entry point so an app that makes none loads none:
@@ -3373,7 +3445,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 105.1 (hard cap 150), css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3
+npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 107.7 (hard cap 150), css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3, references 15.3
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
@@ -3381,6 +3453,7 @@ npm run check:titlebar  # narrow title bars in every look, laid out and measured
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
+npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
 npm run screenshots     # the README's screenshots, from a running sample

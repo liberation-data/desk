@@ -891,6 +891,8 @@ describe('Return in a sheet', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Enter' })
     fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
     fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    // Safari ends the composition before the Return that confirms it.
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
     expect(onExport).not.toHaveBeenCalled()
   })
 
