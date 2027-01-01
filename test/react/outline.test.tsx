@@ -95,6 +95,32 @@ describe('Outline', () => {
     expect(chosen()).toBe('Finding water')
   })
 
+  // The keys follow the line, as a tree's do (desk#601): in right to left a row's contents sit to its left, so Left goes in.
+  it('goes in on Left and out on Right where the tree reads right to left', () => {
+    render(<div dir="rtl"><Held start="fire" /></div>)
+    row('Fire').focus()
+    fireEvent.keyDown(row('Fire'), { key: 'ArrowRight' })
+    expect(chosen()).toBe('Making camp')
+    fireEvent.keyDown(row('Making camp'), { key: 'ArrowRight' })
+    expect(chosen()).toBe('Field Guide')
+    fireEvent.keyDown(row('Field Guide'), { key: 'ArrowLeft' })
+    expect(chosen()).toBe('Finding water')
+    // Up, Down, Home and End are the list's order, never the line's.
+    fireEvent.keyDown(row('Finding water'), { key: 'ArrowDown' })
+    expect(chosen()).toBe('Making camp')
+    fireEvent.keyDown(row('Making camp'), { key: 'End' })
+    expect(chosen()).toBe('Clouds')
+  })
+
+  it('reads the direction at the tree, so a left-to-right one in a right-to-left page goes out on Left', () => {
+    render(<div dir="rtl"><div dir="ltr"><Held start="fire" /></div></div>)
+    row('Fire').focus()
+    fireEvent.keyDown(row('Fire'), { key: 'ArrowLeft' })
+    expect(chosen()).toBe('Making camp')
+    fireEvent.keyDown(row('Making camp'), { key: 'ArrowRight' })
+    expect(chosen()).toBe('Fire')
+  })
+
   it('lists a row with nothing to open, and does not choose it', () => {
     const onChange = vi.fn()
     render(<Held onChange={onChange} />)

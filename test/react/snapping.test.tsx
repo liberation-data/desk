@@ -220,7 +220,7 @@ describe('resizing a window', () => {
       desk.open('a', { frame: drawn.a })
       desk.open('b', { frame: drawn.b })
     })
-    const grip = document.querySelector<HTMLElement>('[data-desk-window="a"] [data-corner="bottom-right"]') as HTMLElement
+    const grip = document.querySelector<HTMLElement>('[data-desk-edges="a"] [data-corner="bottom-right"]') as HTMLElement
     fireEvent.pointerDown(grip, { button: 0, clientX: 494, clientY: 700, pointerId: 1 })
     act(() => {
       grip.dispatchEvent(new PointerEvent('pointermove', { clientX: 394, clientY: 600, bubbles: true }))
@@ -238,7 +238,7 @@ describe('resizing a window', () => {
       desk.open('a', { frame: drawn.a })
       desk.open('b', { frame: drawn.b })
     })
-    const grip = document.querySelector<HTMLElement>('[data-desk-window="b"] [data-corner="bottom-left"]') as HTMLElement
+    const grip = document.querySelector<HTMLElement>('[data-desk-edges="b"] [data-corner="bottom-left"]') as HTMLElement
     fireEvent.pointerDown(grip, { button: 0, clientX: 506, clientY: 700, pointerId: 1 })
     act(() => {
       grip.dispatchEvent(new PointerEvent('pointermove', { clientX: 606, clientY: 600, bubbles: true }))
@@ -253,7 +253,7 @@ describe('resizing a window', () => {
 
 describe('resizing from a top corner', () => {
   const pull = (corner: string, to: { x: number; y: number }) => {
-    const handle = document.querySelector<HTMLElement>(`[data-desk-window="a"] [data-corner="${corner}"]`) as HTMLElement
+    const handle = document.querySelector<HTMLElement>(`[data-desk-edges="a"] [data-corner="${corner}"]`) as HTMLElement
     fireEvent.pointerDown(handle, { button: 0, clientX: 0, clientY: 0, pointerId: 1 })
     act(() => {
       handle.dispatchEvent(new PointerEvent('pointermove', { clientX: to.x, clientY: to.y, bubbles: true }))
@@ -280,7 +280,7 @@ describe('resizing from a top corner', () => {
 
 describe('resizing from an edge', () => {
   const pull = (id: string, edge: string, from: { x: number; y: number }, to: { x: number; y: number }) => {
-    const handle = document.querySelector<HTMLElement>(`[data-desk-window="${id}"] [data-edge="${edge}"]`) as HTMLElement
+    const handle = document.querySelector<HTMLElement>(`[data-desk-edges="${id}"] [data-edge="${edge}"]`) as HTMLElement
     fireEvent.pointerDown(handle, { button: 0, clientX: from.x, clientY: from.y, pointerId: 1 })
     act(() => {
       handle.dispatchEvent(new PointerEvent('pointermove', { clientX: to.x, clientY: to.y, bubbles: true }))
@@ -454,7 +454,7 @@ describe('resizing a window that is capped', () => {
     )
     act(() => desk.open('a', { frame: { x: 0, y: 0, width: 800, height: 700 } }))
     drawn.a = { x: 0, y: 0, width: 400, height: 700 }
-    const handle = document.querySelector<HTMLElement>('[data-desk-window="a"] [data-edge="right"]') as HTMLElement
+    const handle = document.querySelector<HTMLElement>('[data-desk-edges="a"] [data-edge="right"]') as HTMLElement
     fireEvent.pointerDown(handle, { button: 0, clientX: 400, clientY: 300, pointerId: 1 })
     act(() => {
       handle.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300, bubbles: true }))

@@ -350,10 +350,11 @@
 }
 
 /*
- * Under the strip alone, where the app's own content is: labels, what is dragged, and the windows and dialogs over it.
+ * Under the strip alone, where the app's own content is: labels, what is dragged, and the windows and dialogs over it,
+ * with the edges they resize from, which reach outside them.
  * A menu bar's labels are its empty space, and drag the window.
  */
-:where(:root[data-desk-host-frame]) :is(label, [data-desk-draggable], [draggable="true"], [role="option"], dialog, [role="dialog"], .desk-window:where(:not([data-bare]))) {
+:where(:root[data-desk-host-frame]) :is(label, [data-desk-draggable], [draggable="true"], [role="option"], dialog, [role="dialog"], .desk-window:where(:not([data-bare])), .desk-edge, .desk-grip) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }

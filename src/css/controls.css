@@ -1385,7 +1385,8 @@
   list-style: none;
 }
 
-/* A heading wraps, whole: a name with no spaces (an address) breaks anywhere rather than running past the list (desk#518). */
+/* A heading wraps, whole: a name with no spaces (an address) breaks anywhere rather than running past the list (desk#518),
+   where Sidebar has marked no better place to break (after an address's @ and before its dots, desk#562). */
 .desk-sidebar-heading {
   margin: 0 0 var(--desk-space-1);
   padding: 0 var(--desk-space-2);
@@ -1919,11 +1920,17 @@
 .desk-disclosure-caret {
   width: 5px;
   height: 5px;
-  margin: 0 3px 0 1px;
+  margin-inline: 1px 3px;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg);
   transition: transform .12s var(--desk-ease);
+}
+
+/* Folded, it points the way the line runs, so left in a right-to-left page (desk#597): the mirror of the turn above, and
+   a quarter turn from the open one's, so it swings the short way there too. Open, it points down either way. */
+.desk-disclosure-caret:dir(rtl) {
+  transform: rotate(135deg);
 }
 
 .desk-disclosure-toggle[aria-expanded="true"] .desk-disclosure-caret {

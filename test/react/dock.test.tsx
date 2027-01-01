@@ -236,6 +236,68 @@ describe('Dock', () => {
     expect(document.activeElement).toBe(garage)
   })
 
+  // HIG §9: along a horizontal row, Left and Right follow the line (desk#603): in right to left the next item is to the left.
+  const mountIn = (dirs: readonly ('ltr' | 'rtl')[], side: DockSide, entries = ENTRIES) => {
+    const dock = <DeskProvider desk={createDesk()}><Dock entries={entries} side={side} /></DeskProvider>
+    render(dirs.reduceRight((inner, dir) => <div dir={dir}>{inner}</div>, dock))
+  }
+
+  it('moves to the next item on Left along a bottom dock that reads right to left; Home and End stay first and last', () => {
+    mountIn(['rtl'], 'bottom')
+    const [rides, service, garage] = within(dock()).getAllByRole('button') as [HTMLElement, HTMLElement, HTMLElement]
+    rides.focus()
+    fireEvent.keyDown(rides, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(service)
+    fireEvent.keyDown(service, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(rides)
+    fireEvent.keyDown(rides, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(garage)
+    fireEvent.keyDown(garage, { key: 'Home' })
+    expect(document.activeElement).toBe(rides)
+    fireEvent.keyDown(rides, { key: 'End' })
+    expect(document.activeElement).toBe(garage)
+  })
+
+  it('reads the direction at the dock, so a left-to-right one in a right-to-left page moves on with Right', () => {
+    mountIn(['rtl', 'ltr'], 'bottom')
+    const [rides, service] = within(dock()).getAllByRole('button') as [HTMLElement, HTMLElement]
+    rides.focus()
+    fireEvent.keyDown(rides, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(service)
+    fireEvent.keyDown(service, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(rides)
+  })
+
+  it('keeps Up and Down along a dock on either side in right to left, and leaves Left and Right alone', () => {
+    for (const side of ['left', 'right'] as const) {
+      mountIn(['rtl'], side)
+      const [rides, service] = within(dock()).getAllByRole('button') as [HTMLElement, HTMLElement]
+      rides.focus()
+      fireEvent.keyDown(rides, { key: 'ArrowLeft' })
+      fireEvent.keyDown(rides, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(rides)
+      fireEvent.keyDown(rides, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(service)
+      cleanup()
+    }
+  })
+
+  it('moves to a stack’s next item on Left where the stack reads right to left; Down is still next', () => {
+    const shed = dockStack({ id: 'shed', label: 'Shed', items: ['Bikes', 'Parts', 'Tools'].map(label => ({ id: label.toLowerCase(), label, icon })) })
+    mountIn(['rtl'], 'bottom', [shed])
+    fireEvent.click(screen.getByRole('button', { name: 'Shed' }))
+    const [bikes, parts, tools] = within(screen.getByRole('dialog', { name: 'Shed' })).getAllByRole('button') as [HTMLElement, HTMLElement, HTMLElement]
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(parts)
+    fireEvent.keyDown(parts, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(tools)
+    fireEvent.keyDown(tools, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(bikes)
+  })
+
   it('stands on the left unless told otherwise, and reads top to bottom', () => {
     // A bottom dock takes height from every window, and on a Mac it sits on top of the real one.
     mount(ENTRIES)

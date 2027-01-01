@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode } from 'react'
 import { useAssistField } from './assistField.js'
+import { lineKey } from './direction.js'
 import { observeSize } from './place.js'
 
 /*
@@ -149,7 +150,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   })
 
   // A row that scrolls keeps the selection in view, by scrolling only the row: never the page around it.
-  // With the track's inset, so the thumb is not cut at its edge. Left to right only: Desk has no RTL yet.
+  // With the track's inset, so the thumb is not cut at its edge. The same sums hold in right to left, where a browser
+  // lays the overflow out at negative offsets and scrolls it at a negative scrollLeft.
   const reveal = () => {
     const track = group.current
     const at = track?.querySelector<HTMLElement>('[aria-checked="true"]')
@@ -176,8 +178,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     // With Alt, ⌘ or Ctrl the arrows are the browser's (Alt+← is Back, ⌘← too on a Mac) or the app's, never a choice.
     if (event.altKey || event.metaKey || event.ctrlKey) return
-    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const
-    const delta = keys[event.key as keyof typeof keys]
+    // Left and Right by the line, read at the control: in right to left the next option is to the left.
+    const keys = { end: 1, ArrowDown: 1, start: -1, ArrowUp: -1 } as const
+    const delta = keys[(lineKey(event) ?? event.key) as keyof typeof keys]
     const usable = options.filter(o => !o.disabled)
     // Home and End go to the first and last option that can be chosen, as in any radio group.
     const end = event.key === 'Home' ? usable[0] : event.key === 'End' ? usable.at(-1) : undefined

@@ -23,7 +23,9 @@ laid out behind anyone's back.
 four a grid. After that they are ordinary windows. Move or resize one and only that one changes.
 
 Drag a window by its title bar to free it where it sits. Drop it against the left or right edge and it takes
-that half. Resize from any edge or corner. Double-click the title bar, or press the green
+that half. Resize from any edge or corner, just outside the window's frame or on its border, so a scroll bar
+against the window's edge keeps its presses. At the desk's edge, with no room outside, that side resizes from
+just inside. Double-click the title bar, or press the green
 control, to fill the desk and back.
 
 Without a pointer, the same goes from the keyboard. `DeskCommands.moveWindow` and `resizeWindow` let the arrow
@@ -286,7 +288,8 @@ one. `onSelect` replaces opening a window.
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
 of the real one.
 
-The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
+The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side; Left and Right along the
+line at the bottom and in a stack, swapped under `dir="rtl"`), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
 panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks
 or as a menu takes over from a stack's panel or another menu, or a stack's panel from a menu,
@@ -548,7 +551,8 @@ import { Button, SegmentedControl, TextField, Toggle } from '@liberation-data/de
 
 Each control carries its own behaviour and accessibility; the look comes only from tokens, and there are few
 style props on purpose. `intent="default"` marks the one action a view leads with. A segmented control is one
-tab stop whose arrow keys move the selection past disabled options, and Home and End go to the first and last.
+tab stop whose arrow keys move the selection past disabled options (Left and Right along the line, swapped under
+`dir="rtl"`), and Home and End go to the first and last.
 Two to five options is best; a filter row may have more, and those that don't fit scroll sideways, the
 selection kept in view. An option whose label is shorthand, "Chat (6)", says something fuller with
 `accessibleLabel`, "Chat, 6 matches". Its selection is a raised thumb, lighter
@@ -556,7 +560,8 @@ than the track on a dark ground and on a light one, which slides to the option c
 thing: a segmented control chooses a value and what it governs stays on screen, while tabs switch the view
 beneath them, which sits in a panel the selected tab names. The selected tab is marked by an indicator the
 width of its label, which slides to the tab chosen (not under reduced motion), and by its label in ink and bold;
-each label keeps its bold width, so choosing a tab never moves the row. `actions` puts controls for the whole window,
+each label keeps its bold width, so choosing a tab never moves the row. Left and Right step along the strip as it
+reads, swapped under `dir="rtl"`; Home and End go to the first and last tab. `actions` puts controls for the whole window,
 such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
 can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
 which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
@@ -576,7 +581,8 @@ before its label, and clicking it chooses.
 
 A disclosure folds the settings most people leave alone behind one line, and its `summary` says what they
 are set to: a chip for each one off its default, so the folded line is never a mystery. The body stays
-mounted while folded, so a field keeps its value. A chip is one thing that is set or chosen; with `onRemove`
+mounted while folded, so a field keeps its value. Folded, its caret points along the line, so left in a right-to-left
+page or subtree; open, it points down. A chip is one thing that is set or chosen; with `onRemove`
 it ends in a × that takes it away, named by `removeLabel`.
 
 ```tsx
@@ -612,7 +618,8 @@ a pale fill that keeps the label and × at 4.5:1 in light and dark for any hue; 
 or focused one shows Desk's own selected fill and focus ring, and a forced palette, a colour the browser can't read or
 a browser without relative colour leaves the chip's own surface.
 Backspace at the start of the text selects the token before it
-and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's
+and a second removes it; the arrows move between tokens and the text (Left and Right along the line, swapped under
+`dir="rtl"`; from typed text, by the text's own direction), Shift with them (or a press on the field's
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
@@ -1017,9 +1024,11 @@ selection, Enter or a double click opens a row, and a sortable heading says whic
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
 account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). A heading wraps and is
-shown whole, folding or not, an address with no spaces in it too. When there are many
+shown whole, folding or not, an address with no spaces in it too: an address breaks after its @ and before its dots,
+and anywhere only where one piece is still too long. When there are many
 sections, one per account, a section marked `collapsible` folds away under its heading, as a Mac's Finder and Mail sidebars
-do: the heading is a disclosure button (a click, Space or Return, and Left to fold or Right to unfold while it has focus),
+do: the heading is a disclosure button (a click, Space or Return, and while it has focus the arrow towards the line's start
+to fold and the one towards its end to unfold: Left and Right, swapped under `dir="rtl"`, read at the heading),
 with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and
 on a touch screen. It folds over 200 ms, with no movement under reduced motion. Hold the state yourself with `collapsed` and
 `onCollapsedChange`, or leave it to the section, folded at first with `defaultCollapsed`, remembered in this browser under
@@ -1037,8 +1046,9 @@ const ACCOUNTS = accounts.map(account => ({
 
 An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
-row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
-child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
+row. It is a tree to the keyboard: up and down through the rows, the arrow towards the line's start out to the
+parent and the one towards its end in to the first child (Left and Right, swapped under `dir="rtl"`, read at the
+outline). Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
 hierarchy cannot indent itself out of the list. A row is one line, cut with an ellipsis and whole on hover.
 When what is on show runs past the chosen row — a page that holds three headings — name the others in
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
@@ -1134,7 +1144,9 @@ an action's calls it while it is enabled. So an action given a `shortcut` needs 
 yours for that key, or it acts twice (a toggle opens and closes again). Where the app must keep its own handler for
 the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
 rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
-the bar, arrow keys move between menus and items (skipping separators and disabled items), typing a name
+the bar, arrow keys move between menus and items (skipping separators and disabled items; Left and Right step
+along the bar as it reads, swapped under `dir="rtl"`; Home and End go to the first and last title, or in an open
+menu to its first and last item), typing a name
 jumps to its item (the same letter again moves on to the next one it starts), Enter or Space chooses, Escape
 closes, and Escape again leaves the bar for where the keyboard was.
 
@@ -2266,7 +2278,8 @@ const shell = useRef<HostShellHandle>(null)
 />
 ```
 
-- The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
+- The switcher is one Tab stop, moved through with the arrow keys (Left and Right along the line, swapped
+  in right to left), Home and End; arriving on a workspace
   says its title once through a polite live region. `switcher={false}` leaves it out, for a host that
   shows the workspaces another way: its room goes to the apps (the insets' `top` is 0), and the switching
   keys, the Workspaces button and the overview stay. Its height is `--desk-shell-top`, set on the page's
@@ -2708,7 +2721,7 @@ that owns several menus and panels, as the dock, can hand over from one to the n
 
 A Finder's icons, in rows that follow the window's width. A click selects and a double-click opens;
 `openOn="single"` opens on one click, for a launcher. Arrows move through the grid (up and down by however
-many fit in a row), Home and End go to the ends, typing a name jumps to it (the same letter again moves on to the next one it starts),
+many fit in a row; Left and Right along the line, as the rows run right to left under `dir="rtl"`), Home and End go to the ends, typing a name jumps to it (the same letter again moves on to the next one it starts),
 Return opens, and the Menu key
 opens the item's context menu. With `drag`, an icon can be carried to a drop target such as the dock.
 

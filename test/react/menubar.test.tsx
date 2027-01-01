@@ -602,6 +602,60 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(title('Garage'))
   })
 
+  // HIG §9: the titles lie along the line, so Left and Right follow it (desk#603): in right to left the next menu is to the left.
+  const mountIn = (dirs: readonly ('ltr' | 'rtl')[]) => {
+    const desk = createDesk()
+    const bar = <DeskProvider desk={desk}><Bar desk={desk} onAbout={() => {}} /></DeskProvider>
+    render(dirs.reduceRight((inner, dir) => <div dir={dir}>{inner}</div>, bar))
+  }
+
+  it('moves to the next title on Left where the bar reads right to left; Home and End stay first and last', () => {
+    mountIn(['rtl'])
+    act(() => title('Garage').focus())
+    key('ArrowLeft')
+    expect(document.activeElement).toBe(title('Ride'))
+    key('ArrowRight')
+    expect(document.activeElement).toBe(title('Garage'))
+    key('ArrowRight')
+    expect(document.activeElement).toBe(title('Service, 2 due'))
+    key('Home')
+    expect(document.activeElement).toBe(title('Garage'))
+    key('End')
+    expect(document.activeElement).toBe(title('Service, 2 due'))
+  })
+
+  it('opens the next menu on Left from an open menu where the bar reads right to left; Up and Down stay in it', () => {
+    mountIn(['rtl'])
+    act(() => title('Garage').focus())
+    key('ArrowDown')
+    key('ArrowLeft')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+    key('ArrowDown')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+    key('ArrowRight')
+    expect(title('Garage').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('reads the direction as the key is pressed, for a menu opened by a click in a bar turned right to left since it drew', () => {
+    mountIn(['ltr'])
+    document.querySelector('[dir]')!.setAttribute('dir', 'rtl')
+    fireEvent.click(title('Garage'))
+    key('ArrowLeft')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('reads the direction at the bar, so a left-to-right one in a right-to-left page moves on with Right', () => {
+    mountIn(['rtl', 'ltr'])
+    act(() => title('Garage').focus())
+    key('ArrowRight')
+    expect(document.activeElement).toBe(title('Ride'))
+    key('ArrowLeft')
+    expect(document.activeElement).toBe(title('Garage'))
+    key('ArrowDown')
+    key('ArrowRight')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('opens a status menu from its trailing edge, so one at the end of the bar stays on screen', () => {
     mount()
     const slot = (name: string) => title(name).closest('.desk-menubar-slot')!

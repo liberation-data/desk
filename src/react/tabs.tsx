@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { lineKey } from './direction.js'
 import { observeSize } from './place.js'
 
 /*
@@ -49,7 +50,8 @@ export interface TabsProps<T extends string> {
   readonly className?: string
 }
 
-const KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' } as const
+// Left and Right by the line (lineKey), as WAI-ARIA tabs follow the strip's visual order; Home and End are its ends.
+const KEYS = { end: 1, start: -1, Home: 'first', End: 'last' } as const
 
 export function Tabs<T extends string>({ tabs, value, onChange, label, actions, children, className }: TabsProps<T>) {
   const id = useId()
@@ -88,7 +90,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
   useEffect(() => observeSize(strip.current, place), [])
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const key = KEYS[event.key as keyof typeof KEYS]
+    const key = KEYS[(lineKey(event) ?? event.key) as keyof typeof KEYS]
     // A tab disabled with a reason is a stop, so the reason is heard; one disabled plainly is passed by.
     const stops = tabs.filter(t => t.disabled !== true)
     if (key === undefined || !stops.length) return

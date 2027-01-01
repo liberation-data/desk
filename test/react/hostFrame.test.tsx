@@ -204,12 +204,14 @@ describe('a bare window', () => {
     mountDesk()
     const inbox = shown('inbox')
     expect(inbox.hasAttribute('data-bare')).toBe(true)
-    expect(inbox.querySelector('.desk-titlebar, .desk-edge, .desk-grip')).toBeNull()
+    expect(inbox.querySelector('.desk-titlebar')).toBeNull()
+    expect(document.querySelector('[data-desk-edges="inbox"]')).toBeNull()
     expect(screen.getByRole('region', { name: 'Inbox' })).toBe(inbox)
     // The others keep their frames, and float over it.
     const compose = shown('compose')
     expect(compose.hasAttribute('data-bare')).toBe(false)
     expect(compose.querySelector('.desk-titlebar')).toBeTruthy()
+    expect(document.querySelector('[data-desk-edges="compose"] .desk-edge')).toBeTruthy()
     expect(compose.dataset.mode).toBe('floating')
   })
 
@@ -547,7 +549,7 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       drag(bar('a'), [500, 150], [500, 0])
       expect(drawn('a').getBoundingClientRect().top).toBe(ROW)
       act(() => desk.float('a', { x: 300, y: 100, width: 400, height: 300 }))
-      drag(drawn('a').querySelector('[data-edge="top"]')!, [500, 136], [500, 0])
+      drag(document.querySelector('[data-desk-edges="a"] [data-edge="top"]')!, [500, 136], [500, 0])
       expect(frameOf(desk, 'a')).toEqual({ x: 300, y: 0, width: 400, height: 400 })
     })
 
@@ -616,6 +618,51 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       drag(strip()!, [500, 10], [560, 200])
       drag(drawn('inbox'), [500, 10], [560, 200])
       expect(desk.getState().windows).toEqual(before.windows)
+    })
+
+    it('brings its top band inside at the strip’s bottom, so the strip still drags the host window, and not lower down', () => {
+      const style = document.createElement('style')
+      style.textContent = readFileSync('src/css/windows.css', 'utf8')
+      document.head.append(style)
+      try {
+        const desk = mounted(hostWindow().frame)
+        const out = () => getComputedStyle(document.querySelector('[data-desk-edges="a"]')!).getPropertyValue('--desk-edge-out-top').trim()
+        // Free, at the top of the room below the controls: its band would lie over the strip's bottom 4px.
+        act(() => desk.open('a', { frame: { x: 300, y: 0, width: 400, height: 300 } }))
+        expect(out()).toBe('0px')
+        act(() => desk.float('a', { x: 300, y: 20, width: 400, height: 300 }))
+        expect(out()).toBe('4px')
+        // Filling the desk, it starts at the strip's bottom too.
+        act(() => desk.fill('a'))
+        expect(drawn('a').dataset.mode).toBe('filled')
+        expect(out()).toBe('0px')
+      } finally {
+        style.remove()
+      }
+    })
+
+    it('measures the top band’s room from the stage’s top in full screen, where there is no strip', () => {
+      const style = document.createElement('style')
+      style.textContent = readFileSync('src/css/windows.css', 'utf8')
+      document.head.append(style)
+      try {
+        const { frame, set } = hostWindow()
+        const desk = mounted(frame)
+        const out = () => getComputedStyle(document.querySelector('[data-desk-edges="a"]')!).getPropertyValue('--desk-edge-out-top').trim()
+        act(() => desk.open('a', { frame: { x: 300, y: 10, width: 400, height: 300 } }))
+        set({ fullScreen: true })
+        expect(strip()).toBeNull()
+        // 10px below the stage's top: room for the whole band, not the strip's row taken from it.
+        expect(out()).toBe('4px')
+        act(() => desk.float('a', { x: 300, y: 2, width: 400, height: 300 }))
+        expect(out()).toBe('2px')
+        // Out of full screen the strip is back, and the room is from its bottom again.
+        set({ fullScreen: false })
+        expect(strip()).toBeTruthy()
+        expect(out()).toBe('2px')
+      } finally {
+        style.remove()
+      }
     })
 
     it('leaves the row to the controls in a corner of widgets too', () => {

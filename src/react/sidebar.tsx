@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { recalled, remember, useStorageScope } from './context.js'
+import { lineKey } from './direction.js'
 
 /*
  * A source list: the places inside a window. It is navigation, not a menu, so
@@ -35,7 +36,8 @@ export interface SidebarSection {
   readonly items: readonly SidebarItem[]
   /**
    * The section folds away under its heading, which becomes a disclosure button: a click, Space or Return toggles it,
-   * and with the heading focused Left folds and Right unfolds. Needs a `label`. Default false.
+   * and with the heading focused Left folds and Right unfolds, swapped where the heading reads right to left. Needs a
+   * `label`. Default false.
    */
   readonly collapsible?: boolean
   /** Folded, when the app holds the state; with it, the section folds only when told, and asks by `onCollapsedChange`. */
@@ -69,6 +71,25 @@ export interface SidebarProps {
    * arrow keys then only move between the items, and Enter or a click chooses one. Otherwise moving chooses.
    */
   readonly focusOnly?: boolean
+}
+
+/** A word that is an address: something, an @, something, with no spaces and no second @. */
+const ADDRESS = /^[^\s@]+@[^\s@]+$/
+
+/**
+ * A heading's name, with a <wbr> after an address's @ and before each of its dots but one that ends it, so a name too long
+ * for the list breaks where an address reads apart, not mid-word (desk#562); overflow-wrap: anywhere still breaks a
+ * piece too long on its own. A <wbr> adds no text: the name's text, copied or read out, is unchanged. A name with no
+ * address comes back as it is.
+ */
+function breakingAddresses(name: string): ReactNode {
+  const words = name.split(/(\s+)/)
+  if (!words.some(word => ADDRESS.test(word))) return name
+  return words.flatMap((word, w) => {
+    if (!ADDRESS.test(word)) return [word]
+    // After the @ and before a dot with something after it: a dot that ends the word stays on its line.
+    return word.split(/(?<=@)|(?=\..)/).flatMap((piece, p) => (p ? [<wbr key={`${w}.${p}`} />, piece] : [piece]))
+  })
 }
 
 /** A section's remembered fold: true, false, or undefined for none (or anything storage holds that isn't one). */
@@ -151,19 +172,21 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                       onClick={() => setFolded(section, !folded)}
                       onKeyDown={event => {
                         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                        const line = lineKey(event)
+                        if (!line) return
                         event.preventDefault()
-                        setFolded(section, event.key === 'ArrowLeft')
+                        // Towards the line's start folds, as a tree's keys do: Right in right to left, read at the heading.
+                        setFolded(section, line === 'start')
                       }}
                     >
-                      <span className="desk-sidebar-fold-label" dir="auto">{section.label}</span>
+                      <span className="desk-sidebar-fold-label" dir="auto">{breakingAddresses(section.label)}</span>
                       {folded && section.summary != null && <span className="desk-sidebar-summary">{section.summary}</span>}
                       <span className="desk-disclosure-caret" aria-hidden="true" />
                     </button>
                   </>
                 ) : (
                   // Inline, so the heading keeps the list's direction, and with it its padding and alignment.
-                  <span dir="auto">{section.label}</span>
+                  <span dir="auto">{breakingAddresses(section.label)}</span>
                 )}
               </p>
             )}

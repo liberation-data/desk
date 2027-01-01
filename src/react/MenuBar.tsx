@@ -18,6 +18,7 @@ import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
 import { useHosted, useHostMenu } from './hosted.js'
 import { deskIcon } from './icons.js'
+import { lineKey } from './direction.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 import { WindowControls } from './windowControls.js'
 import { useHostWindowState } from './hostWindowState.js'
@@ -666,9 +667,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     }
     const onKey = (event: KeyboardEvent) => {
       const handled = (() => {
-        switch (event.key) {
-          case 'ArrowRight': openMenu(menuIndex + 1, open.via); return true
-          case 'ArrowLeft': openMenu(menuIndex - 1, open.via); return true
+        // The keys reach the document, not the bar: Left and Right are read at the bar, whose titles lie along the line.
+        switch ((bar.current && lineKey({ key: event.key, currentTarget: bar.current })) ?? event.key) {
+          case 'end': openMenu(menuIndex + 1, open.via); return true
+          case 'start': openMenu(menuIndex - 1, open.via); return true
           case 'Enter':
           case ' ': activate(open.items[open.active]); return true
           case 'Tab': close(false); done('away'); return false
@@ -730,9 +732,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
         titles.current.get(next.id)?.focus()
       }
     }
-    switch (event.key) {
-      case 'ArrowRight': move(index + 1); break
-      case 'ArrowLeft': move(index - 1); break
+    // Left and Right by the line (lineKey), as the titles run right to left where the bar reads so; Home and End are its ends.
+    switch (lineKey(event) ?? event.key) {
+      case 'end': move(index + 1); break
+      case 'start': move(index - 1); break
       case 'Home': move(0); break
       case 'End': move(all.length - 1); break
       case 'ArrowDown':

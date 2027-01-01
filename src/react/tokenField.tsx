@@ -12,6 +12,7 @@ import type {
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
 import type { DraggableResult } from './dnd.js'
+import { lineKey } from './direction.js'
 import { DragContext, DragProvider, dragged } from './dragContext.js'
 import type { Drag } from './dragContext.js'
 import { useLayer } from './layers.js'
@@ -608,7 +609,8 @@ function Field<T>({
     const mine = shown && sameOwner(shown.owner, owner) ? shown : null
     const highlighted = mine?.open && mine.active >= 0 ? mine.items[mine.active] : undefined
     const field = event.currentTarget
-    switch (event.key) {
+    // Left and Right by the line, read at the text: the arrow towards its start is Right where it reads right to left.
+    switch (lineKey(event) ?? event.key) {
       case 'ArrowDown':
       case 'ArrowUp': {
         if (modified) return
@@ -655,7 +657,7 @@ function Field<T>({
         return
       }
       case 'Backspace':
-      case 'ArrowLeft': {
+      case 'start': {
         // At the very start of the text, the token before it is next: selected, never half removed.
         const last = ids[ids.length - 1]
         if (entry !== 'main' || modified || last === undefined) return
@@ -819,13 +821,15 @@ function Field<T>({
     const at = indexOf(selectionFocus ?? tokenId)
     // What the keys act on: the selection, else this token. Ids, so a cut or paste that lands later acts on these.
     const targets = selected.length ? selected : [tokenId]
-    switch (event.key) {
-      case 'ArrowLeft':
-      case 'ArrowRight': {
+    // Left and Right by the line, read at the token: in right to left the one before is to the right.
+    const line = lineKey(event)
+    switch (line ?? event.key) {
+      case 'start':
+      case 'end': {
         // With ⌘, Ctrl or Alt an arrow is the browser's or the host's, not a step between tokens (HIG.md §9).
         if (mod || event.altKey) return
         event.preventDefault()
-        if (event.key === 'ArrowLeft') return select(ids[Math.max(0, at - 1)] as number, event.shiftKey)
+        if (line === 'start') return select(ids[Math.max(0, at - 1)] as number, event.shiftKey)
         if (at >= last && !event.shiftKey) {
           toText()
           return

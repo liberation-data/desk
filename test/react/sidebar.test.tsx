@@ -143,6 +143,37 @@ describe('a sidebar section that folds (desk#513)', () => {
     expect(document.activeElement).toBe(button)
   })
 
+  // The keys follow the line, as a tree's do (desk#599): in right to left the section's contents run left, so Right folds.
+  it('folds on Right and unfolds on Left in a right-to-left subtree, each only one way', () => {
+    render(<div dir="rtl"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div>)
+    const button = fold('work')!
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(false)
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(false)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('reads the direction at the heading, so a left-to-right subtree in a right-to-left page folds on Left', () => {
+    render(<div dir="rtl"><div dir="ltr"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div></div>)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(false)
+  })
+
+  it('follows a dir changed after it drew, as the key is pressed', () => {
+    const { container } = render(<div dir="ltr"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div>)
+    ;(container.firstElementChild as HTMLElement).dir = 'rtl'
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+  })
+
   it('leaves Left and Right with a modifier held to the host and system (HIG §9)', () => {
     mail()
     fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft', altKey: true })
@@ -477,5 +508,62 @@ describe('a sidebar heading’s weight (desk.css)', () => {
       expect(label).not.toBeNull()
       expect(SEMIBOLD, section).toContain(weight(label))
     }
+  })
+})
+
+/* An address in a heading breaks where it reads apart, after the @ and before each dot, not mid-word (desk#562). */
+describe('an address in a sidebar heading', () => {
+  /** The name's text, a | where the line may break: the <wbr>s in the element that holds it. */
+  const breaks = (section: string) => {
+    const name = document.querySelector(`[data-section="${section}"] .desk-sidebar-fold-label`) ?? heading(section)!.firstElementChild!
+    return [...name.childNodes].map(node => (node.nodeName === 'WBR' ? '|' : node.nodeType === Node.TEXT_NODE ? node.textContent : `<${node.nodeName}>`)).join('')
+  }
+  const drawHeadings = (labels: readonly string[], more: Partial<SidebarSection> = {}) =>
+    render(
+      <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={labels.map((label, index) => (
+        { id: `s${index}`, label, asWritten: true, ...more, items: [{ id: index === 0 ? 'inbox' : `i${index}`, label: 'Inbox' }] }
+      ))} />,
+    )
+
+  it.each([false, true])('may break after the @ and before each dot, its text unchanged (collapsible %s)', collapsible => {
+    drawHeadings(['robin.kim@longaccountname.example.com'], { collapsible })
+    expect(breaks('s0')).toBe('robin|.kim@|longaccountname|.example|.com')
+    expect(heading('s0')!.textContent).toBe('robin.kim@longaccountname.example.com')
+  })
+
+  it('keeps a folding heading’s name and its summary as they were', () => {
+    render(
+      <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[
+        { id: 'work', label: 'robin.kim@work.example', asWritten: true, collapsible: true, defaultCollapsed: true,
+          summary: <span role="img" aria-label="3 unread">3</span>, items: [{ id: 'sent', label: 'Sent' }] },
+      ]} />,
+    )
+    expect(breaks('work')).toBe('robin|.kim@|work|.example')
+    // jsdom lays out no boxes, so it puts no space between the name and the summary, as a browser does between flex items.
+    expect(screen.getByRole('button', { name: /^robin\.kim@work\.example ?3 unread$/ })).toBe(fold('work'))
+  })
+
+  it('breaks only inside the address in a heading that says more', () => {
+    drawHeadings(['Mail for alex@example.com', 'Shared with alex@example.com.'])
+    expect(breaks('s0')).toBe('Mail for alex@|example|.com')
+    expect(breaks('s1')).toBe('Shared with alex@|example|.com.')
+    expect(heading('s1')!.textContent).toBe('Shared with alex@example.com.')
+  })
+
+  it.each([
+    ['alex@.example.com', 'alex@|.example|.com'],
+    ['.alex@example.com', '.alex@|example|.com'],
+    ['alex@example..com', 'alex@|example|.|.com'],
+    ['  alex@example.com\t and\u00a0 robin@example.org ', '  alex@|example|.com\t and\u00a0 robin@|example|.org '],
+  ])('breaks %j once at each place, its spacing as it was', (label, marked) => {
+    drawHeadings([label])
+    expect(breaks('s0')).toBe(marked)
+    expect(heading('s0')!.textContent).toBe(label)
+  })
+
+  it.each(['Places', 'Version 1.2', 'Notes.app', 'Sales @ Example', '@team', '@team.example', 'alex@', 'alex@robin@example.com', 'e.g. this'])('leaves %j as it is', label => {
+    drawHeadings([label])
+    expect(heading('s0')!.querySelector('wbr')).toBeNull()
+    expect(breaks('s0')).toBe(label)
   })
 })

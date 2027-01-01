@@ -742,7 +742,8 @@ function WorkspaceRow({ workspaces, current, onChoose }: { readonly workspaces: 
       aria-label="Workspaces"
       className="desk-shell-switcher"
       // A held modifier makes the arrow a switching key, which the page's listener handles: roveFocus leaves it.
-      onKeyDown={event => roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })}
+      // Left and Right follow the line, as the row runs right to left where the page reads so.
+      onKeyDown={event => roveFocus(event, { next: ['end'], previous: ['start'] })}
     >
       {workspaces.map(w => (
         <button

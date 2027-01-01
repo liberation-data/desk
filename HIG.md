@@ -302,9 +302,15 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
 3. **An arrangement is placed, not held.** After Arrange every window is an ordinary window; moving or
    resizing one changes that window and nothing else. Nothing reflows into the space — as on a Mac.
 4. Dragging a filled window by its title bar frees it where it sits, so it never jumps under the pointer.
-5. A window resizes from all four edges and all four corners. The top edge and corners are shallow
-   enough to pass above the title bar's controls, so the rest of the bar still moves the window and a
-   click on close still closes it.
+5. A window resizes from all four edges and all four corners, from a band just outside its frame and over
+   its border, as on a Mac. Out there it covers nothing in the window, so a scroll bar against its side or
+   bottom takes its own presses. Where the desk's edge leaves no room outside, against it or filling it, that
+   side's band comes inside instead. Under a host window's own controls the desk's top edge is the bottom of
+   the strip the host window is dragged by, so the strip keeps all of its presses. Brought in, the top edge
+   and corners are shallow, so the rest of the title bar still moves the window and a click on close still
+   closes it. They pass above the Mac and GNOME looks' controls. The Windows look's controls are full height,
+   so the top band covers their top 4px, and where the side by close is brought in too, close also loses a
+   4px strip down that side.
 6. Dragging a window against the left or right edge gives it that half of the desk, with a preview of where
    it will land.
 7. Double-clicking a title bar, or pressing the green control, **zooms**: a free window fills the desk, a
@@ -748,9 +754,10 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 - A sidebar section may **fold under its heading** (`SidebarSection` `collapsible`) when the sidebar is long enough to
   scroll and holds sections a person may not need open, such as one per account. In a short sidebar only such a
   section folds; its main places stay in sight.
-  - The heading is the control: a click, Space or Return folds it, and Left and Right fold and unfold. Its chevron
-    shows on hover and focus in the Mac look, as a Mac's does, and always in the other looks and under touch. Each
-    folding heading is a Tab stop of its own, as a disclosure is.
+  - The heading is the control: a click, Space or Return folds it, and the arrows follow the line, as a tree's do:
+    the one towards its start folds and the one towards its end unfolds, Left and Right, swapped in right to left. Its
+    chevron shows on hover and focus in the Mac look, as a Mac's does, and always in the other looks and under touch.
+    Each folding heading is a Tab stop of its own, as a disclosure is.
   - A folded heading may carry a short **summary** of what is folded away: a count or a state, never a control. A
     count is said in words too: "3 unread".
   - Folding never moves the choice. A folded section over the chosen place marks its heading as holding it, in the
@@ -936,6 +943,9 @@ reach an empty desktop without knowing what to do next.
 ### Keyboard
 
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
+  Where the group's items run along the line (a menu bar's titles, a bottom dock, tabs, a segmented control, tokens, an
+  icon grid, a tree's out and in),
+  Left and Right follow it, swapped in right to left; Up, Down, Home and End are the list's order and never swap.
   An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
   such as the ones that switch workspaces.
 - Escape dismisses the topmost transient thing: a menu, a stack, a pop-up button's list or a token field's suggestions, a
