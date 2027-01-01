@@ -86,7 +86,7 @@ function breakingAddresses(name: string): ReactNode {
   return words.flatMap((word, w) => {
     if (!ADDRESS.test(word)) return [word]
     // After the @ and before a dot with something after it: a dot that ends the word stays on its line.
-    return word.split(/(?<=@)|(?=\.[^.])/).flatMap((piece, p) => (p ? [<wbr key={`${w}.${p}`} />, piece] : [piece]))
+    return word.split(/(?<=@)|(?=\..)/).flatMap((piece, p) => (p ? [<wbr key={`${w}.${p}`} />, piece] : [piece]))
   })
 }
 
