@@ -143,6 +143,37 @@ describe('a sidebar section that folds (desk#513)', () => {
     expect(document.activeElement).toBe(button)
   })
 
+  // The keys follow the line, as a tree's do (desk#599): in right to left the section's contents run left, so Right folds.
+  it('folds on Right and unfolds on Left in a right-to-left subtree, each only one way', () => {
+    render(<div dir="rtl"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div>)
+    const button = fold('work')!
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(false)
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(false)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('reads the direction at the heading, so a left-to-right subtree in a right-to-left page folds on Left', () => {
+    render(<div dir="rtl"><div dir="ltr"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div></div>)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(false)
+  })
+
+  it('follows a dir changed after it drew, as the key is pressed', () => {
+    const { container } = render(<div dir="ltr"><Sidebar label="Mailboxes" sections={ACCOUNTS} value="inbox" onChange={() => {}} /></div>)
+    ;(container.firstElementChild as HTMLElement).dir = 'rtl'
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(true)
+  })
+
   it('leaves Left and Right with a modifier held to the host and system (HIG §9)', () => {
     mail()
     fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft', altKey: true })
