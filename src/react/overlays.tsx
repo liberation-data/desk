@@ -169,6 +169,12 @@ export interface SheetProps {
   /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. A destructive button is never the default, and never where focus starts: where it would be the first stop (no field before it), focus starts on Cancel. */
   readonly actions?: ReactNode
   readonly children?: ReactNode
+  /**
+   * Where it stands. 'center' (the default): centred at the top of its window. 'bottom': rising from the window's foot
+   * (the page's, for a desk sheet), as wide as the window up to a sheet's width, where a thumb reaches it: for a touch
+   * confirm with one prominent action (HIG.md §3). A press on its scrim dismisses it, as Escape does (desk#612).
+   */
+  readonly placement?: 'center' | 'bottom'
 }
 
 /**
@@ -176,7 +182,7 @@ export interface SheetProps {
  * that comes before the window it makes), it is the desk's sheet instead: centred on the page, modal to the
  * whole desk, dock and menu bar included, and focus goes back to whatever opened it.
  */
-export function Sheet({ open, onDismiss, title, description, actions, children }: SheetProps) {
+export function Sheet({ open, onDismiss, title, description, actions, placement = 'center', children }: SheetProps) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const windowId = useWindowId()
@@ -233,6 +239,11 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
+  // A bottom sheet is a touch confirm, and a press beside it is how a thumb says no (desk#612): on the scrim itself, from
+  // the press's start, so one that starts in the sheet (selecting its text) and is let go over the scrim keeps it. A
+  // centred sheet is a task in its window, and a stray press must not lose what was typed in it: only Cancel or Escape.
+  const pressedScrim = useRef(false)
+  const bottom = placement === 'bottom'
   if (!open || !host) return null
 
   return createPortal(
@@ -240,14 +251,21 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       ref={scrim}
       className="desk-sheet-scrim"
       data-level={level}
+      data-placement={bottom ? 'bottom' : undefined}
       onKeyDown={onKeyDown ?? keepFromCovered}
       onKeyUp={keepFromCovered}
       onKeyPress={keepFromCovered}
+      onPointerDown={bottom ? event => void (pressedScrim.current = event.target === event.currentTarget) : undefined}
+      onClick={bottom ? event => {
+        if (pressedScrim.current && event.target === event.currentTarget) onDismiss()
+        pressedScrim.current = false
+      } : undefined}
     >
       <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}><OwnerContext.Provider value={panel}>
         {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
         <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
-          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
+          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet"
+          data-placement={bottom ? 'bottom' : undefined} onKeyDown={onReturn}>
           <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
           {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
           {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}

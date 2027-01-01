@@ -34,7 +34,7 @@ type Extra = Partial<Pick<SheetProps, 'placement'>>
 function Confirm({ onDismiss = () => {}, placement, level = 'window' }: Extra & { readonly onDismiss?: () => void; readonly level?: 'window' | 'desk' }) {
   const [open, setOpen] = useState(false)
   const sheet = (
-    <Sheet open={open} placement={placement} title="Send the invoice?" description="Alex gets it by email at once."
+    <Sheet open={open} {...(placement ? { placement } : {})} title="Send the invoice?" description="Alex gets it by email at once."
       onDismiss={() => (onDismiss(), setOpen(false))}
       actions={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button intent="default">Send</Button></>} />
   )
@@ -114,9 +114,10 @@ describe('Sheet placement="bottom" (desk#612)', () => {
     const { sheet } = draw({ placement: 'bottom' })
     const reduced = rules.filter(rule => inMedia(rule, REDUCED))
     const still = winner(reduced, sheet, 'animation')?.decls.get('animation')
-    const [name, duration, ...rest] = still!.split(/ (?![^(]*\))/)
-    expect(duration).toBe('min(var(--desk-duration-feedback), 120ms)')
+    const [name, ...rest] = still!.split(' ')
     expect(rest).toEqual(['var(--desk-ease)'])
+    // Held at the cap, in a longhand after the shorthand, as the other fades kept under reduced motion are.
+    expect(winner(reduced, sheet, 'animation-duration')?.decls.get('animation-duration')).toBe('min(var(--desk-duration-feedback), 120ms)')
     const frames = rules.filter(rule => rule.at.includes(`@keyframes ${name}`))
     expect(frames.length).toBeGreaterThan(0)
     for (const frame of frames) expect([...frame.decls.keys()]).toEqual(['opacity'])

@@ -295,8 +295,12 @@ describe('the safe area (#608)', () => {
         const sheet = scrim.querySelector('.desk-sheet')!
         expect(sides(scrim, 'padding')).toEqual({ top: 16, right: 0, bottom: 0, left: 0 })
         expect(sides(sheet, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
-        // The stage keeps the window off the home bar, and dims its band with the scrim, as under any sheet.
-        expect(sides(document.querySelector('.desk-stage')!, 'padding').bottom).toBe(50 + 34)
+        // The stage keeps the window off the home bar; its band there is the sheet's surface, so the sheet runs to the
+        // screen's foot, while the others dim with the scrim, fading as under any sheet.
+        const stage = document.querySelector('.desk-stage')!
+        expect(sides(stage, 'padding').bottom).toBe(34)
+        expect(value(stage, 'background')).toBe('linear-gradient(var(--desk-surface), var(--desk-surface)) bottom / 100% var(--desk-safe-bottom) no-repeat, color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface))')
+        expect(value(stage, 'animation')).toBe('desk-bands-dim .16s var(--desk-ease)')
       })
 
       it('with no window, the desk\'s, runs its surface to the foot of the page and keeps what it holds above the home bar', () => {

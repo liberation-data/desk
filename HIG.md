@@ -365,6 +365,9 @@ the stage.
   a sheet), so it reads as the whole screen; a sheet, popover, list or action sheet placed in it keeps clear too. An
   app that wants its own colour at an edge, or its list scrolling under the home bar, zeroes that side's safe token on
   the stage and pads its own content instead; what Desk places in the window then reaches that edge again.
+- A confirm with one prominent action — a title, a sentence, the action and Cancel — rises from the window's foot,
+  where a thumb reaches it (`Sheet`'s `placement="bottom"`); a press beside it, like Escape, is Cancel. A form, or a
+  task with several fields, stays a centred sheet.
 - A tablet with a trackpad or mouse attached uses the pointer arrangement.
 - Links and history are the same on every device: a link opens the same windows everywhere, shown one at a
   time on touch.

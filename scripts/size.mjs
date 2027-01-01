@@ -145,6 +145,9 @@
  *   refresh (#580): in core, watching a trackpad and a touch screen for a pull (pull.ts), whose run
  *   tracking the swipe now shares; in react, usePull and Pane's `pull`; in css, the gap, its spinner and reduced motion's
  *   (34.2, 106.1 and 19.7 measured, from 32.6, 105.0 and 19.4).
+ * `css` went from 20.7 to 21.9 on 2027-01-01 with the bottom sheet (#612): Sheet's placement="bottom" at its window's
+ *   foot, its top corners, its rise and reduced motion's fade, and a bare window's home-bar band in its surface under it
+ *   (20.9 measured; 20.9 + 1).
  * `react` went from 107.1 to 107.7 on 2026-12-31 as what its placing and layers do without React moved to files of its
  *   own (follow, layerStack), for `references` to use in a page that has none: the same code, compressed as four files
  *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).
@@ -182,7 +185,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 21.9, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

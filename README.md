@@ -1126,6 +1126,9 @@ import { ActionSheet, Alert, Popover, Sheet, ToastProvider, useToast } from '@li
 
 <Sheet open={exporting} onDismiss={cancel} title="Export rides" actions={…}>…</Sheet>
 
+<Sheet open={sending} onDismiss={cancel} placement="bottom" title="Send the invoice?"
+       description="Alex gets it by email at once." actions={…} />
+
 <ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unloadButton}
              title="Qwen3 4B is pinned" actions={[
                { label: 'Unload', destructive: true, onSelect: unload },
@@ -1142,7 +1145,12 @@ toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore
 A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. It closes too as a sheet opens in its window, from a shortcut, say, or a desk-level sheet or an `Alert` opens over the whole desk, from a timer, rather than float over it: the focus goes into the sheet, and back to the popover's control as the sheet closes. An alert asked from inside the popover (a press in it, or in a menu or popover opened from it, or an `Alert` rendered in it, asked after an `await`, say) leaves it open under the alert, and the focus goes back into it after Cancel. One asked open while such a sheet is already up closes at once, and the focus stays in the sheet. One inside a sheet stays open until another sheet opens over that one. So a sheet a popover's button opens is rendered beside the `Popover`, not inside it, where closing would take it away. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
-desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
+desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. With
+`placement="bottom"` it is a touch confirm instead (HIG.md §3): a title, a sentence and one prominent button, rising from
+the window's foot (the page's, for a desk sheet) where a thumb reaches it, as wide as the window up to a sheet's width and
+centred on a wide one, its top corners rounded. It keeps clear of a phone's home bar as a window does, and a press on its
+scrim dismisses it, as Escape does; focus, Return and everything else are a sheet's. Under reduced motion it fades
+rather than rises. Without `placement` a sheet is centred, and only Cancel or Escape closes it. Return
 in a sheet performs its default button (`intent="default"` in `actions`) while it is enabled, from a field
 or anywhere that doesn't keep Return for itself (a button, a text area, a select, a menu, a field whose form
 has its own submit button). A destructive action is never the default, and a sheet never opens on one: where

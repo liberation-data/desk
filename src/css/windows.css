@@ -165,6 +165,16 @@
   animation: desk-bands-dim-again .16s var(--desk-ease);
 }
 
+/*
+ * A bottom sheet over it (Sheet's placement="bottom", desk#612) stands on the window's foot, just above the home bar:
+ * that band is the sheet's surface, not dimmed, so the sheet runs to the screen's foot as a phone's does. The rest of
+ * the bands dim, and fade, as under any sheet. While it is the window's last, the sheet on top.
+ */
+.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim[data-placement="bottom"]:not([data-level="desk"]):last-child) {
+  background: linear-gradient(var(--desk-surface), var(--desk-surface)) bottom / 100% var(--desk-safe-bottom) no-repeat,
+    color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface));
+}
+
 @keyframes desk-bands-dim-again {
   from {
     background-color: color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface));

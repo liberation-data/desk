@@ -453,6 +453,8 @@ describe('a forced palette', () => {
       '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]))',
       '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]))',
       '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]) ~ .desk-sheet-scrim:not([data-level="desk"]))',
+      // And under a bottom sheet (desk#612) the home bar's band in the sheet's surface: Canvas under a forced palette, as the sheet is.
+      '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim[data-placement="bottom"]:not([data-level="desk"]):last-child)',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',
