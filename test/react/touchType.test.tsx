@@ -214,3 +214,94 @@ describe('PaneHeader large', () => {
     expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('none')
   })
 })
+
+/*
+ * Control heights under the touch ramp (#629). At body 17 times 150% a button's words filled the desk's 28px and
+ * grew it to their own line, with no room above or below. Under the touch ramp the two control heights are a phone's,
+ * 44 and 34 (iOS's and Material's 44–48 for a regular control at body 16–17), times the text size, so a control keeps
+ * its room round its words at every size. Without the ramp they are the desk's 28 and 22, whatever the size: a control
+ * there grows past them only when its words need it.
+ */
+describe('control heights under the touch ramp (#629)', () => {
+  const height = (at?: Element) => px('var(--desk-control-height)', at)
+  const small = (at?: Element) => px('var(--desk-control-height-small)', at)
+  const SCALES = [0.9, 1, 1.1, 1.25, 1.5]
+
+  it('without it, are the desk’s 28 and 22 at every text size', () => {
+    for (const by of SCALES) {
+      scale(by)
+      expect([height(), small()]).toEqual([28, 22])
+    }
+  })
+
+  it.each(SCALES)('with it, are 44 and 34 times the text size (%s)', by => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(by)
+    expect(height()).toBeCloseTo(44 * by, 6)
+    expect(small()).toBeCloseTo(34 * by, 6)
+  })
+
+  it('on one element, are that element’s alone', () => {
+    const { container } = render(
+      <div>
+        <div data-type-ramp="touch"><p id="inside">In</p></div>
+        <p id="outside">Out</p>
+      </div>,
+    )
+    scale(1.5)
+    expect(height(container.querySelector('#inside')!)).toBe(66)
+    expect(small(container.querySelector('#inside')!)).toBe(51)
+    expect(height(container.querySelector('#outside')!)).toBe(28)
+    expect(small(container.querySelector('#outside')!)).toBe(22)
+  })
+
+  it('any other value keeps the desk’s', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'desk')
+    scale(1.5)
+    expect([height(), small()]).toEqual([28, 22])
+  })
+
+  /* Every control drawn at the desk's heights takes the ramp's: each is as tall as its token, with the ramp and without. */
+  it.each([
+    ['a button', '<button class="desk-button" data-probe>Save</button>', 44],
+    ['an icon-only button, square', '<button class="desk-button" data-probe data-icon-only>+</button>', 44],
+    ['a small button', '<button class="desk-button" data-probe data-size="small">Save</button>', 34],
+    ['a text field', '<input class="desk-input" data-probe>', 44],
+    ['a pop-up button', '<button class="desk-popup-button" data-probe>One</button>', 44],
+    ['a small pop-up button', '<button class="desk-popup-button" data-probe data-size="small">One</button>', 34],
+    ['a segment', '<div class="desk-segmented"><button class="desk-segment" data-probe>All</button></div>', 44],
+    ['a small segment', '<div class="desk-segmented" data-size="small"><button class="desk-segment" data-probe>All</button></div>', 34],
+    ['a token field', '<div class="desk-token-field" data-probe></div>', 44],
+    ['a token field’s input', '<div class="desk-token-field"><input class="desk-token-input" data-probe></div>', 34],
+    ['a chip', '<span class="desk-chip" data-probe>Alex</span>', 34],
+    ['a disclosure', '<button class="desk-disclosure-toggle" data-probe>More</button>', 34],
+    ['a composer field', '<textarea class="desk-composer-field" data-probe></textarea>', 44],
+  ] as const)('%s', (_, html, touch) => {
+    const { container } = render(<div dangerouslySetInnerHTML={{ __html: html }} />)
+    const control = container.querySelector('[data-probe]')!
+    const drawn = () => px(value(control, 'min-height')!, control)
+    const desk = touch === 44 ? 28 : 22
+    scale(1.5)
+    expect(drawn()).toBe(desk)
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    expect(drawn()).toBe(touch * 1.5)
+    if (control.hasAttribute('data-icon-only')) expect(px(value(control, 'width')!, control)).toBe(touch * 1.5)
+  })
+
+  /* A toolbar and a pane's title band are as tall as a control and their padding, so a row of controls stays even in them. */
+  it.each(['desk-toolbar', 'desk-pane-title'])('.%s holds a control and its padding', className => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.5)
+    const { container } = render(<div className={className} />)
+    const bar = container.firstElementChild!
+    expect(px(value(bar, 'min-height')!, bar)).toBe(66 + 8 * 2 + 1)
+  })
+
+  /* The ramp's body still fits the taller control with room to spare: 1.2 × 17 is 20.4, in 44; at 150%, 30.6 in 66. */
+  it.each(SCALES)('still holds the ramp’s body line with room round it (%s)', by => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(by)
+    expect(height() - step('body') * 1.2).toBeGreaterThanOrEqual(20 * by)
+    expect(small() - step('small') * 1.2).toBeGreaterThanOrEqual(14 * by)
+  })
+})
