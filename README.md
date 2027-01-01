@@ -270,13 +270,14 @@ The browser then reports the screen's safe area, and Desk reads it into four tok
 |---|---|---|
 | `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
 
-In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area while the
-wallpaper runs under the system's bars. A bare window (`bare`, below) is the app's whole screen, as a phone's app is: it
-stands inside the safe area with no other stage padding round it (`--desk-inset-bottom` is still left at the bottom), and
-the stage paints the bands under the notch and the home bar in the window's surface colour, dimmed with it while a sheet
-is open, so the two read as one. The window's box is the safe area, so anything placed in it keeps clear: a sheet, an
-action sheet, a popover or a control's list. Toasts keep clear of the tokens in either layout. The desktop layout reads
-none of them otherwise, and on a desktop they are `0px`, so nothing there moves.
+In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area, and so
+does its sheet over the stage, while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
+app's whole screen, as a phone's app is: it stands inside the safe area with no other stage padding round it
+(`--desk-inset-bottom` is still left at the bottom), and the stage paints the bands under the notch and the home bar
+in the window's surface colour, dimmed with it while a sheet is open, so the two read as one. The window's box is the
+safe area, so anything placed in it keeps clear: a sheet, an action sheet, a popover or a control's list. Toasts keep
+clear of the tokens in either layout. The desktop layout reads none of them otherwise, and on a desktop they are
+`0px`, so nothing there moves.
 
 The tokens are the screen's, so they fit a stage that reaches the screen's edges. Where something stands between the
 stage and an edge and keeps clear of the safe area itself, the stage doesn't keep clear a second time: Desk sets that

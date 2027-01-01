@@ -214,6 +214,48 @@ describe('the safe area (#608)', () => {
       expect(still(stage)).toBe(true)
     })
 
+    it('dims the bands with a sheet over a sheet as the two scrims dim the window, fading from one to two', () => {
+      phone(PORTRAIT)
+      const desk = createDesk()
+      desk.open('inbox')
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop layout="fullscreen" title={id => id} bare={() => true}
+            renderWindow={() => <Sheet open onDismiss={() => {}} title="Rename"><Sheet open onDismiss={() => {}} title="Sure?" /></Sheet>} />
+        </DeskProvider>,
+      )
+      const stage = document.querySelector('.desk-stage')!
+      const scrims = document.querySelectorAll('[data-desk-window="inbox"] > .desk-sheet-scrim')
+      expect(scrims).toHaveLength(2)
+      const once = 'color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface))'
+      expect(value(stage, 'background')).toBe(`color-mix(in srgb, rgb(0 0 0) 35%, ${once})`)
+      const [name, ...own] = value(stage, 'animation')!.split(' ')
+      const [, ...timing] = value(scrims[1]!, 'animation')!.split(' ')
+      expect(own).toEqual(timing)
+      const from = rules.find(rule => rule.at.includes(`@keyframes ${name}`) && rule.selectors.includes('from'))
+      expect(from?.decls.get('background-color')).toBe(once)
+      expect(rules.some(rule => inMedia(rule, 'prefers-reduced-motion: reduce') && rule.decls.get('animation') === 'none' && rule.selectors.some(s => stage.matches(s)))).toBe(true)
+    })
+
+    it('leaves the ground as it was round a framed window in front of a bare one whose sheet is up, and keeps its own sheet clear', () => {
+      phone(PORTRAIT)
+      const { stage, window } = mount('fullscreen', 'compose', true)
+      expect(window('inbox').querySelector(':scope > .desk-sheet-scrim')).not.toBeNull()
+      expect(value(stage, 'background')).toBe('var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat')
+      expect(value(stage, 'animation')).toBeUndefined()
+      // The framed window's scrim covers the stage, as it always has, so its sheet keeps clear of the notch by its padding.
+      const scrim = window('compose').querySelector(':scope > .desk-sheet-scrim')!
+      expect(sides(scrim, 'padding')).toEqual({ top: 16 + 47, right: 16, bottom: 16 + 34, left: 16 })
+      cleanup()
+      phone(LANDSCAPE)
+      const turned = mount('fullscreen', 'compose', true)
+      expect(sides(turned.window('compose').querySelector(':scope > .desk-sheet-scrim')!, 'padding')).toEqual({ top: 16, right: 16 + 47, bottom: 16 + 21, left: 16 + 47 })
+      cleanup()
+      // And in the desktop layout its scrim is the window's own, padded as ever.
+      const still = mount('desktop', 'compose', true)
+      expect(sides(still.window('compose').querySelector(':scope > .desk-sheet-scrim')!, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
+    })
+
     it('leaves the bands the surface with no sheet, and to a desk-level sheet\'s own scrim', () => {
       phone(PORTRAIT)
       const { stage, window } = mount('fullscreen', 'inbox')

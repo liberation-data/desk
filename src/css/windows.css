@@ -161,10 +161,32 @@
   }
 }
 
+/* A sheet opened from a sheet lays a second scrim over the window: the bands darken again, from the first. */
+.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]) ~ .desk-sheet-scrim:not([data-level="desk"])) {
+  background: color-mix(in srgb, rgb(0 0 0) 35%, color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface)));
+  animation: desk-bands-dim-again .16s var(--desk-ease);
+}
+
+@keyframes desk-bands-dim-again {
+  from {
+    background-color: color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"])) {
+  .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"])),
+  .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]) ~ .desk-sheet-scrim:not([data-level="desk"])) {
     animation: none;
   }
+}
+
+/*
+ * A framed window's sheet is drawn over the whole stage, bands and all, as the window is placed in the stage's padding:
+ * its sheet keeps clear of the safe area by its own padding.
+ */
+.desk-stage[data-layout="fullscreen"] > .desk-window:not([data-bare]) > .desk-sheet-scrim:not([data-level="desk"]) {
+  padding: calc(var(--desk-space-4) + var(--desk-safe-top)) calc(var(--desk-space-4) + var(--desk-safe-right))
+    calc(var(--desk-space-4) + var(--desk-safe-bottom)) calc(var(--desk-space-4) + var(--desk-safe-left));
 }
 
 /*
