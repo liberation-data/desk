@@ -519,7 +519,8 @@
  * band outside the window's frame, 4px wide, and over its 1px border too, so a press on the border resizes; never
  * over what is in the window, whose scroll bars reach its side and bottom. The window clips to its rounded corners,
  * so they are drawn beside it, in the stage, laid over its box by Desktop.tsx. Where the stage would cut the band off,
- * a window against its edge or filling it, Desktop.tsx brings that side in (--desk-edge-out-* below 4px), still 5px.
+ * a window against its edge or filling it, Desktop.tsx brings that side in (--desk-edge-out-* below 4px), still 5px;
+ * under a host window's controls the top's room ends at the bottom of the strip that drags the host window.
  */
 .desk-window-edges {
   --desk-edge-out-top: 4px;

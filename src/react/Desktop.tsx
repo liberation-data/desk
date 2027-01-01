@@ -596,7 +596,9 @@ const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as cons
 /**
  * Lays a window's edges over its box: beside the window, in the stage, as the window clips what is in it to its
  * corners. Where the stage would cut the band off, a window against its edge or filling it, that side comes in by as
- * much (`--desk-edge-out-*`), so it is still 5px and still resizes; elsewhere the stylesheet's band stands.
+ * much (`--desk-edge-out-*`), so it is still 5px and still resizes; elsewhere the stylesheet's band stands. Under a
+ * host window's controls the top's room ends at their strip's bottom (hostRow.ts): a band over the strip would take
+ * its presses, and the host window is dragged by them.
  */
 function placeEdges(window: HTMLElement | null, edges: HTMLElement | null) {
   const stage = window?.parentElement
@@ -609,7 +611,7 @@ function placeEdges(window: HTMLElement | null, edges: HTMLElement | null) {
   const y = box.top - from.top - stage.clientTop + stage.scrollTop
   const { width, height } = box
   Object.assign(edges.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
-  const room = { top: y, left: x, right: stage.clientWidth - x - width, bottom: stage.clientHeight - y - height }
+  const room = { top: y - hostRow(stage), left: x, right: stage.clientWidth - x - width, bottom: stage.clientHeight - y - height }
   for (const side of SIDES) {
     if (room[side] >= EDGE_OUT) edges.style.removeProperty(`--desk-edge-out-${side}`)
     else edges.style.setProperty(`--desk-edge-out-${side}`, `${Math.max(0, room[side])}px`)
