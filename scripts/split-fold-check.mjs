@@ -11,7 +11,9 @@
  *   - tokens the host sets or changes after it drew, with no resize;
  *   - a hinge with no width keeps the 1px line over the crease; one with width leaves the strip empty;
  *   - no tokens: drawn at its size, with the 1px line and no handle, as a fixed split;
- *   - fixed with a gap, the strip that wide; a gap on a split that moves, ignored.
+ *   - fixed with a gap, the strip that wide; a gap on a split that moves, ignored;
+ *   - a hinge outside the split (before it, past its end, or across its end): drawn at its size, with its line;
+ *   - a window frame moved with no resize, and a scroller around it scrolled: the panes follow the hinge.
  *
  *   npm run check:split-fold    # CHROME=/path/to/chrome for another browser
  */
@@ -132,6 +134,39 @@ for (const at of ['start', 'end']) {
   check('a gap on a split that moves is ignored: the 1px edge to drag', same(moves.edge.width, 1) && moves.handle, show(moves))
   const plain = await open('fixed', DUO)
   check('fixed with no gap: the 1px line', same(plain.edge.width, 1) && same(plain.main.left, 281), show(plain))
+}
+
+// A hinge outside the split: the split is in a window on one screen only. Drawn at its size with its line, as with no
+// tokens, not with a panel squeezed to nothing or pushed out of the split.
+for (const [name, query] of [
+  ['a hinge before the split', 'fold&left=540&width=34&offset=600'],
+  ['a hinge past the split’s end', 'fold&left=540&width=34&after=700'],
+  ['a hinge across the split’s end', 'fold&left=540&width=34&after=560'],
+]) {
+  for (const at of ['start', 'end']) {
+    for (const dir of ['ltr', 'rtl']) {
+      const b = await open(`${query}&at=${at}&dir=${dir}`, DUO)
+      const what = `${name}, at the ${at}, ${dir}`
+      // At size: 280px, or half the split where that is less.
+      check(`${what}: drawn at its size`, same(b.side.width, Math.min(280, (b.side.width + b.edge.width + b.main.width) / 2)) && same(b.edge.width, 1), show(b))
+      check(`${what}: with its line`, b.line === 1, String(b.line))
+      const [first, last] = b.side.left < b.main.left ? [b.side, b.main] : [b.main, b.side]
+      check(`${what}: the panes fill the split`, same(last.left - first.right, 1) && first.width > 0 && last.width > 0, show(b))
+    }
+  }
+}
+{
+  const v = await open('fold&orientation=vertical&top=540&height=34&offset=600', DUO_TALL)
+  check('a horizontal hinge above the split: drawn at its size', same(v.side.height, Math.min(280, (v.side.height + v.edge.height + v.main.height) / 2)) && same(v.edge.height, 1) && v.line === 1, show(v))
+}
+
+// The split moves with no resize: its window dragged in the desktop layout. The panes meet the hinge where it now is.
+{
+  await open('fold&left=540&width=34&offset=100', DUO)
+  await page.evaluate(() => window.moveFrame(40))
+  await next()
+  const b = await boxes()
+  check('a window frame moved: the panes still meet the hinge', same(b.side.right, 540) && same(b.main.left, 574), show(b))
 }
 
 await browser.close()

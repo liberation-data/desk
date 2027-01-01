@@ -988,11 +988,78 @@ describe('a fixed split, and one at a fold (desk#613)', () => {
     expect(split().dataset.fixed).toBe('')
     expect(split().style.getPropertyValue('--desk-split-x')).toBe('80px')
     expect(split().style.getPropertyValue('--desk-split-y')).toBe('40px')
+    expect(split().style.getPropertyValue('--desk-split-w')).toBe('700px')
+    expect(split().style.getPropertyValue('--desk-split-h')).toBe('700px')
     // Until the tokens are set, it is drawn at its size, as a fixed split.
     expect(size()).toBe('min(280px, 50%)')
     left = 120
     act(() => void window.dispatchEvent(new Event('resize')))
     expect(split().style.getPropertyValue('--desk-split-x')).toBe('120px')
+  })
+
+  it('fold, measures again as a window frame around it moves and as anything around it scrolls, with no resize', async () => {
+    let left = 80
+    Element.prototype.getBoundingClientRect = function () {
+      const at = this.classList.contains('desk-split') ? left : 0
+      return { left: at, top: 0, right: at + 700, bottom: 700, width: 700, height: 700, x: at, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+    render(<div data-desk-window="w"><Split side={<p>side</p>} fold><p>main</p></Split></div>)
+    const frame = document.querySelector<HTMLElement>('[data-desk-window]')!
+    left = 150
+    await act(async () => {
+      frame.style.translate = '70px 0'
+      await new Promise(done => setTimeout(done))
+    })
+    expect(split().style.getPropertyValue('--desk-split-x')).toBe('150px')
+    left = 160
+    act(() => void document.body.dispatchEvent(new Event('scroll')))
+    expect(split().style.getPropertyValue('--desk-split-x')).toBe('160px')
+  })
+
+  it('fold, stops measuring and drops what it measured as it turns off, and stops as it goes', () => {
+    let left = 80
+    Element.prototype.getBoundingClientRect = function () {
+      const at = this.classList.contains('desk-split') ? left : 0
+      return { left: at, top: 0, right: at + 700, bottom: 700, width: 700, height: 700, x: at, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+    // How many observers watch the split's own box: one for its length always, one more for its place at a fold.
+    let observing = 0
+    vi.stubGlobal('ResizeObserver', class {
+      mine = false
+      observe(element: Element) {
+        this.mine = element.classList.contains('desk-split')
+        if (this.mine) observing++
+      }
+      disconnect() {
+        if (this.mine) observing--
+      }
+    })
+    const added = vi.spyOn(window, 'addEventListener')
+    const removed = vi.spyOn(window, 'removeEventListener')
+    const resizes = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'resize').map(([, listener]) => listener)
+    try {
+      const { rerender, unmount } = render(<Split side={<p>side</p>} fold><p>main</p></Split>)
+      expect(split().style.getPropertyValue('--desk-split-x')).toBe('80px')
+      const mine = resizes(added)
+      expect(observing).toBe(2)
+      rerender(<Split side={<p>side</p>}><p>main</p></Split>)
+      expect(split().style.getPropertyValue('--desk-split-x')).toBe('')
+      expect(split().style.getPropertyValue('--desk-split-w')).toBe('')
+      expect(observing).toBe(1)
+      expect(resizes(removed)).toEqual(expect.arrayContaining(mine))
+      left = 200
+      act(() => void window.dispatchEvent(new Event('resize')))
+      expect(split().style.getPropertyValue('--desk-split-x')).toBe('')
+      rerender(<Split side={<p>side</p>} fold><p>main</p></Split>)
+      expect(split().style.getPropertyValue('--desk-split-x')).toBe('200px')
+      const again = resizes(added).filter(listener => !mine.includes(listener))
+      unmount()
+      expect(observing).toBe(0)
+      expect(resizes(removed)).toEqual(expect.arrayContaining(again))
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('fold, takes its gap from the hinge, not from gap', () => {

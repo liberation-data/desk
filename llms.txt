@@ -388,7 +388,8 @@ const mark = usePull(scrollerRef, pull)   // the same for a list that scrolls it
 // fixed: the edge doesn't move (no separator, no focus, no keys, no resize cursor); size within min/max places it; remember ignored. gap (px): with fixed only, an empty strip instead of the 1px line (the ground shows); ignored on an edge that moves and with fold.
 // fold: fixed, at an open folding phone's hinge: the panes meet it and leave its width empty, from host-set tokens in px from the viewport (Viewport Segments / Jetpack):
 //   --desk-fold-left + --desk-fold-width (side by side), --desk-fold-top + --desk-fold-height (orientation="vertical"). Physical: under rtl the side at the start is right of the hinge.
-//   The split measures its own place in the viewport (sidebar before it, framed window, safe area). min/max don't apply at a hinge; a 0px-wide hinge keeps the 1px line over the crease.
+//   The split measures its own place and size in the viewport (sidebar before it, framed window moved, scrolled, safe area). min/max don't apply at a hinge; a 0px-wide hinge keeps the 1px line over the crease; a hinge outside the split or across an end: drawn at size with its line.
+//   Jetpack FoldingFeature bounds are physical px from the app window: less the WebView's place in it, divided by devicePixelRatio.
 //   Tokens unset (no fold, folded shut): drawn at size with its line, as fixed. Set on document.documentElement.style; changes need no call:
 //   const [a, b] = window.viewport?.segments ?? []; if (a && b) { root.style.setProperty('--desk-fold-left', `${a.right}px`); root.style.setProperty('--desk-fold-width', `${b.left - a.right}px`) }
 // size, min, max: SplitSize = number (px) | '50%' (of the split, follows it as it resizes) | '200sp' (px at 100% text, times --desk-text-scale); max may also be other CSS ('30rem').

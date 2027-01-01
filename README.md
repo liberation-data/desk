@@ -612,8 +612,9 @@ const place = () => {
 }
 place()
 addEventListener('resize', place) // the segments change with a resize
-// In Capacitor: the same four tokens, from a plugin that reads Jetpack WindowManager's FoldingFeature bounds
-// (divided by devicePixelRatio, as they are physical px) each time the posture changes.
+// In Capacitor: the same four tokens, from a plugin that reads Jetpack WindowManager's FoldingFeature bounds each
+// time the posture changes. Those are physical px from the app window's corner: less the WebView's own place in that
+// window (where the app isn't edge to edge), then divided by devicePixelRatio.
 ```
 
 ```tsx
@@ -625,7 +626,9 @@ addEventListener('resize', place) // the segments change with a resize
 The section before the hinge ends at it and the one after starts past it, whichever side the side section is at and
 whichever way the layout reads (a hinge is where it is, so under `dir="rtl"` the side section at the start is the one
 on the right of it); `min` and `max` don't apply there. The split measures where it starts in the viewport, as it and
-its window resize, so it may start after a sidebar, inside a framed window, or inset by the safe area. Set the tokens
+the viewport resize, as anything around it scrolls and as a window frame around it moves, so it may start after a
+sidebar, inside a framed window, or inset by the safe area. A hinge outside the split, or across one of its ends (the
+split in a window on one screen only), is no place for the sections to meet: it is drawn at `size` with its line. Set the tokens
 on the root's own style (or in a rule after Desk's CSS, which declares them unset): the split reads them in CSS, so
 setting or changing them needs no other call. Where the screen folds with no gap (a width of `0px`), the 1px line is
 drawn over the crease, so two sections of one colour still read as two; where the hinge has width, the strip is empty.

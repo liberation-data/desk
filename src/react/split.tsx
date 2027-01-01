@@ -4,7 +4,7 @@ import { TEXT_SCALE_TOKEN } from '../core/scheme.js'
 import { THEME_CHANGE } from '../core/themeChange.js'
 import { recalled, remember as keep, useStorageScope } from './context.js'
 import { readsRightToLeft } from './direction.js'
-import { observeSize } from './place.js'
+import { followAnchor, observeSize } from './place.js'
 
 /*
  * Two panels in one window, with the edge between them to drag: a list beside its detail, a picker
@@ -90,8 +90,10 @@ export interface SplitProps {
    * `--desk-fold-top` and `--desk-fold-height` for one across with `orientation="vertical"`, in px from the
    * viewport), the panel before the hinge ends at it and the one after starts past it, whichever side the side panel
    * is at and whichever way the layout reads: a hinge is where it is. `min` and `max` don't apply there. Without
-   * them (no fold, or a phone folded shut) it is drawn at `size`, with its line, as `fixed`. The split measures its own
-   * place in the viewport, as it resizes and as the window does, so it may start after a sidebar or inside a frame.
+   * them (no fold, or a phone folded shut), or with a hinge outside the split or across one of its ends, it is drawn at
+   * `size`, with its line, as `fixed`. The split measures its own place in the viewport, as it resizes, as the window
+   * does, as anything around it scrolls and as a window frame around it moves, so it may start after a sidebar or
+   * inside a frame.
    * Default false.
    */
   readonly fold?: boolean
@@ -155,8 +157,8 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   // An edge that doesn't move: at a fold too. A gap only there, and not at a fold, whose gap is the hinge's.
   const still = fixed || fold
   const strip = still && !fold && gap !== undefined && gap > 0 ? gap : null
-  // Where the split starts in the viewport, for CSS to take from the fold tokens: measured only at a fold.
-  const [origin, setOrigin] = useState<{ readonly x: number; readonly y: number } | null>(null)
+  // Where the split's content starts in the viewport and its size, for CSS to take the fold tokens from: only at a fold.
+  const [origin, setOrigin] = useState<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null>(null)
   // Only side by side: one above the other, the bar takes width, not the height that is sized.
   const scrolls = sideScrolls && !vertical
   const [bar, setBar] = useState(0)
@@ -228,32 +230,35 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   }, [vertical])
 
   /*
-   * At a fold, where the split's content box starts in the viewport, in px, as the fold tokens are given: CSS takes it
-   * from the hinge's place, so the panes meet it wherever the split starts (after a sidebar, inside a frame, inset by
-   * the safe area). Measured again as the split resizes and as its window does, which a fold opening or turning both
-   * do. The tokens themselves are read by CSS, so a host that sets or changes them needs to tell the split nothing.
+   * At a fold, where the split's content box starts in the viewport and how big it is, in px, as the fold tokens are
+   * given: CSS takes it from the hinge's place, so the panes meet it wherever the split starts (after a sidebar, inside a
+   * frame, inset by the safe area), and tells a hinge outside the split. Measured again as the split resizes, as the
+   * viewport does (a fold opening or turning does both), as anything around it scrolls and as a window frame around it
+   * moves (followAnchor, as a popover follows its control). The tokens themselves are read by CSS, so a host that sets or
+   * changes them needs to tell the split nothing.
    */
   useLayoutEffect(() => {
     if (!fold) {
       setOrigin(null)
-      return
+      return undefined
     }
     const box = root.current!
-    const view = box.ownerDocument.defaultView
     const read = () => {
       const r = box.getBoundingClientRect()
-      const style = view?.getComputedStyle(box)
-      const x = r.left + borderOf(style?.borderLeftWidth, style?.borderLeftStyle) + (parseFloat(style?.paddingLeft ?? '') || 0)
-      const y = r.top + borderOf(style?.borderTopWidth, style?.borderTopStyle) + (parseFloat(style?.paddingTop ?? '') || 0)
-      setOrigin({ x, y })
+      const style = box.ownerDocument.defaultView?.getComputedStyle(box)
+      const px = (name: string) => parseFloat(style?.getPropertyValue(name) ?? '') || 0
+      const border = (side: string) => borderOf(style?.getPropertyValue(`border-${side}-width`), style?.getPropertyValue(`border-${side}-style`))
+      const [left, top] = [border('left') + px('padding-left'), border('top') + px('padding-top')]
+      const next = {
+        x: r.left + left,
+        y: r.top + top,
+        w: r.width - left - border('right') - px('padding-right'),
+        h: r.height - top - border('bottom') - px('padding-bottom'),
+      }
+      // Scrolling anywhere calls this: nothing to draw again while the split hasn't moved.
+      setOrigin(was => (was && was.x === next.x && was.y === next.y && was.w === next.w && was.h === next.h ? was : next))
     }
-    read()
-    const stop = observeSize(box, read)
-    view?.addEventListener('resize', read)
-    return () => {
-      stop?.()
-      view?.removeEventListener('resize', read)
-    }
+    return followAnchor(root, read, { anchor: box, content: box })
   }, [fold])
 
   /*
@@ -415,7 +420,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
         {
           '--desk-split-size': length(kept),
           ...(strip === null ? {} : { '--desk-split-gap': `${strip}px` }),
-          ...(origin ? { '--desk-split-x': `${origin.x}px`, '--desk-split-y': `${origin.y}px` } : {}),
+          ...(origin ? { '--desk-split-x': `${origin.x}px`, '--desk-split-y': `${origin.y}px`, '--desk-split-w': `${origin.w}px`, '--desk-split-h': `${origin.h}px` } : {}),
         } as CSSProperties
       }
     >
