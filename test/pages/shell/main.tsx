@@ -47,6 +47,8 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  */
 
 const params = new URLSearchParams(location.search)
+// `?dir=rtl`: the page reads right to left, as a host's in Arabic or Hebrew does.
+if (params.get('dir') === 'rtl') document.documentElement.dir = 'rtl'
 const draws = params.get('draws') === '1'
 const deskApps = params.get('app') === 'desk'
 if (deskApps) void import('../../../src/css/windows.css')
