@@ -504,8 +504,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   /** Where the marks were last placed, and in what type. */
   let placed = ''
   let frame: number | undefined
-  /** It was said that the field has no box of its own. */
+  /** The field has no box of its own, so its marks would be left behind: none are shown. */
   let alone = false
+  /** That was said, once. */
+  let saidAlone = false
   /** Placed again with the marks, where the list is open. */
   let placeList: (() => void) | undefined
 
@@ -514,10 +516,13 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     stand()
     if (!marks.firstChild) return
     // Asked of the marks: a table cell is the field's own offset parent, positioned or not. The page's body is anybody's.
-    const box = alone ? null : marks.offsetParent
-    if (box && (box !== field.parentElement || (box === document.body && getComputedStyle(box).position === 'static'))) {
-      alone = true
-      console.error('desk: a field with references needs a box of its own around it, with `position: relative`, or its marks are left behind as it moves', field)
+    // Asked each time, as the page may give it a box later. Unseen, they still find the caret for `reveal`.
+    const box = marks.offsetParent
+    alone = !!box && (box !== field.parentElement || (box === document.body && getComputedStyle(box).position === 'static'))
+    marks.style.visibility = alone ? 'hidden' : ''
+    if (alone && !saidAlone) {
+      saidAlone = true
+      console.error('desk: a field with references needs a box of its own around it, with `position: relative`, or its marks would be left behind as it moves, so none are shown', field)
     }
     const type = getComputedStyle(field)
     let [left, top, width, height] = [field.clientLeft, field.clientTop, field.clientWidth, field.clientHeight]
@@ -709,7 +714,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       panel.showPopover()
     } else panel.removeAttribute('popover')
     panel.dir = getComputedStyle(field).direction
-    const anchor = () => marks.querySelector<HTMLElement>('.desk-reference-sign') ?? field
+    const anchor = () => (alone ? null : marks.querySelector<HTMLElement>('.desk-reference-sign')) ?? field
     // On the side it opened on for as long as it is open: one that grew would jump over the text otherwise.
     const place = () => placePopover(anchor(), panel, panel.dataset.side === 'above' ? 'above' : 'below', panel.dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
     placeList = place
@@ -820,7 +825,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const [mark, reference] = [...marked].find(([, { at, end }]) => on(at, end, caret)) ?? []
     if (!mark || !reference) return false
     const { sign, kind, name, key } = reference
-    options().onInspect?.({ sign, kind, name, key }, mark)
+    // With no marks shown, what is said of one is said beside the field.
+    options().onInspect?.({ sign, kind, name, key }, alone ? field : mark)
     return true
   }
 

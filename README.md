@@ -3434,8 +3434,9 @@ The marks are laid in the box the field stands in, so whatever moves the field m
 watched: a field with references costs a busy page nothing. They are laid again as the field's own text, size or padding
 changes, and as it scrolls. So that box has to be the field's alone and its positioned ancestor: a `Composer` has one,
 `desk-reference-field` makes one, as wide as its place, and any element with `position: relative` is one. For a field in a
-component's slot it is the component's host. Move, place or zoom the box, not the field
-in it. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
+component's slot it is the component's host. A field without one works as ever, references and all, but shows no
+marks, which would be left behind, and says so once in the console; `onInspect` is then given the field. Move, place or
+zoom the box, not the field in it: a field of its own `position: fixed` or `absolute`, or `transform`, leaves its marks behind. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
 and so is a field put in another box without letting go of it.
 In a shadow root the stylesheets have to be there too, and in the page, where the list is.
 The field is one of the same document, not a frame's.
