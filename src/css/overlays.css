@@ -337,7 +337,9 @@
   display: flex;
   align-items: center;
   gap: var(--desk-space-2);
-  padding: var(--desk-space-2) var(--desk-space-2) var(--desk-space-2) var(--desk-space-3);
+  /* A little more before the words than after the last button, at the line's start: the right in right to left. */
+  padding: var(--desk-space-2);
+  padding-inline-start: var(--desk-space-3);
   border: 1px solid var(--desk-rule);
   border-radius: 10px;
   background: var(--desk-surface);
