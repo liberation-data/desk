@@ -553,6 +553,50 @@ describe('the controller in right to left', () => {
     expect(mid.offsets.arriving).toBeLessThan(0)
   })
 
+  it('gives only a little before the first workspace, which is at the right end', () => {
+    const { c, last } = setup({ rtl: true, current: 0 })
+    c.gesture(g('begin', 0))
+    // The desktops moved left bring in the one on the right: before the first, nothing.
+    c.gesture(g('move', 500))
+    expect(last().to).toBe(0)
+    expect(last().offsets.leaving).toBeLessThan(0)
+    expect(last().offsets.leaving).toBeGreaterThan(-150)
+  })
+
+  it('goes on to the next workspace with a flick to the right, the way the fingers went', async () => {
+    const { c, m, arrived } = setup({ rtl: true })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -150))
+    c.gesture(g('end', -150, -900))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([2])
+  })
+
+  it('keeps the direction a slide started with when it is caught mid-way, and reads it afresh from rest', async () => {
+    const m = manualClock()
+    const frames: SlideFrame[] = []
+    let rtl = true
+    let at = 1
+    const c = createSwipeController({ count: () => 4, current: () => at, width: () => 1000, rightToLeft: () => rtl, clock: m.clock, frame: f => frames.push(f), arrive: i => void (at = i) })
+    c.slideTo(2)
+    await m.run(120)
+    const caught = frames.at(-1)!
+    expect(caught.offsets.leaving).toBeGreaterThan(0)
+    // The page flips mid-way: the caught slide carries on as it started, the fingers turning it back on screen.
+    rtl = false
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 100))
+    expect(frames.at(-1)).toMatchObject({ from: 1, to: 2 })
+    expect(frames.at(-1)!.offsets.leaving).toBeCloseTo(caught.offsets.leaving - 100, -1)
+    c.gesture(g('end', 100, 0))
+    await m.run(SLIDE_MS + 50)
+    // From rest, left to right now: the desktops moved left bring in the next from the right.
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 300))
+    expect(frames.at(-1)).toMatchObject({ from: at, offsets: { leaving: -300 } })
+    expect(frames.at(-1)!.to).toBe(at + 1)
+  })
+
   it('leaves left to right as it was when the host says so', () => {
     const m = manualClock()
     const frames: SlideFrame[] = []

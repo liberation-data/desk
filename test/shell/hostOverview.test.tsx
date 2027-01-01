@@ -1286,6 +1286,16 @@ describe('the overview in right to left', () => {
       )
     }))
 
+  it('opens the workspace of the tile at the right, the first, on a click', () =>
+    inPage('rtl', null, async () => {
+      const { onArrive } = mount({ kind: 'open' })
+      await isOpen()
+      const rightmost = tilesOf().reduce((a, b) => (xOf(b) > xOf(a) ? b : a))
+      expect(rightmost.getAttribute('aria-label')).toBe('Notes')
+      fireEvent.click(tilesOf().reduce((a, b) => (xOf(b) < xOf(a) ? b : a)))
+      await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+    }))
+
   it('steps to the next workspace on Left and back on Right', () =>
     inPage('rtl', null, async () => {
       await opened()
