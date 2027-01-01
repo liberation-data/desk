@@ -292,6 +292,53 @@ The text stays the desk's size on touch. A phone app that wants a phone's sizes 
 
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
+### A phone app's main places: a tab bar
+
+```tsx
+import { TabBar } from '@liberation-data/desk/react'
+
+<TabBar
+  label="Mail"
+  items={[
+    { id: 'inbox', label: 'Inbox', icon: <InboxIcon />, badge: 3 },
+    { id: 'flagged', label: 'Flagged', icon: <FlagIcon /> },
+    { id: 'outbox', label: 'Outbox', icon: <OutboxIcon />, badge: 120, badgeLabel: '120 waiting to send' },
+    { id: 'settings', label: 'Settings', icon: <GearIcon /> },
+  ]}
+  value={place}
+  onChange={setPlace}
+/>
+```
+
+A phone app's two to five main places, in a capsule of glass floating over the content at the bottom, clear of the home
+bar and the screen's sides; from 600px wide (Material's line between a compact window and a medium one: an open folding
+phone, a tablet, a phone on its side) a rail at the inline start, its labels under the icons, on the right in a
+right-to-left page. It is a media query, no script: `rail` fixes either way (`true` a rail at any width, `false` a bar).
+It is navigation, as `Sidebar` is, not tabs: each place is a whole screen, not a view under a strip, so it is a `<nav>`
+named by `label` with a list of buttons, the current one `aria-current="page"`. Choosing the current place again calls
+`onChange` again, so an app can take that screen back to its top. It is one tab stop, on the current place; the arrows
+move the focus without choosing (Left and Right along the line, swapped right to left; Up, Down, Home and End in the
+list's order, on the bar and the rail alike), and Return or Space chooses.
+
+An icon is the app's own, drawn at 24px in `currentColor`, and decorative: the label names the place. A `badge` is a
+count drawn over the icon's corner, "99+" past 99, none at 0; a screen reader hears it after the name, as "Outbox,
+120 waiting to send" (`badgeLabel`, else "120 new"), and the name stays the place's alone, so a voice command or a host's
+assistant finds it by the same name whatever the count. On the bar a label keeps to one line, cut with an ellipsis if it
+must be (the bar's height stays known, below, and the whole name is still what a screen reader reads); in the rail it
+wraps to two. The current place is an opaque tint of the accent with its label heavier and its icon in the accent, so it
+is not told by colour alone. The glass is the surface at 70%, which holds the labels' ink at 4.5:1 over white and
+black content, light and dark; it is the opaque surface under less transparency, and Canvas with the current place in
+the highlight in forced colours. It is the same in every look: it is the app's navigation, not the platform's chrome.
+
+The bar floats over the content, so content keeps room for it: pad the bottom of what scrolls by
+`var(--desk-tab-bar-room)` and its inline start by `var(--desk-tab-bar-room-start)`. While a bar is drawn the first is
+its height, its distance from the screen's bottom and a gap, and the second `0px`; while it is a rail, the other way
+round; with none drawn, both `0px`. They are measured from the screen's edges and worked out on the root (set the touch
+ramp there, as a phone app does), so a list that scrolls under the home bar gets exactly the room, and one standing in
+the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
+`0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,
+`--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts. `npm run check:tabbar` lays it out in Chrome.
+
 ## Dock
 
 ![The Window menu open over a filled window, with the dock beside it](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/menus.png)
