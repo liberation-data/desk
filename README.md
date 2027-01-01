@@ -1365,7 +1365,8 @@ Nothing else in the app changes:
   `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
   from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. Nor does it carry the type ramp's steps (`--desk-text-body`, …), only the text size
   (`--desk-text-scale`): each app works out its steps from that and the ramp it asks for (`data-type-ramp`), and
-  `applyTheme` wears none a host on an older Desk still sends. A token that
+  `applyTheme` wears none a host on an older Desk still sends. So a named theme's own steps, if it sets any, stay on
+  the primary: the apps it hosts don't get them. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
@@ -2954,7 +2955,9 @@ the cascade, and the last theme's are taken off first. Its tokens are checked as
 theme: Desk's own names (`--desk-*`), plain values (`url()`, `image-set()` and anything that could load or
 escape are refused), at most 400. A token that fails is dropped, never set, and named in the result of
 `applyNamedTheme` and in a console warning; `--desk-wallpaper` and `--desk-text-scale` are the person's
-choices, so a theme can't set them. A theme with no `scheme` gets one from the luminance of its
+choices, so a theme can't set them. A theme may set the type ramp's steps (`--desk-text-body`, …), but only for
+the page that wears it: a host doesn't pass them on, so each app it hosts works out its own from the text size and
+its ramp. A theme with no `scheme` gets one from the luminance of its
 `--desk-ground` (a hex, `rgb()` or `hsl()` colour, or a `var()` to another of its tokens); a ground that
 can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
 as the scheme row's does. A load that fails (it rejects, throws, or gives back no `tokens` object), or a
