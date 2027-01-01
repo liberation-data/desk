@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import type { ReactNode } from 'react'
+import { Alert, Desktop, DeskProvider, Sheet } from '../../src/react/index.js'
 import { PARTS, parse, winner } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
@@ -213,6 +214,69 @@ describe('a window’s edges and corners', () => {
       if (saved) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', saved)
       else delete (HTMLElement.prototype as unknown as Record<string, unknown>).getBoundingClientRect
     }
+  })
+})
+
+/*
+ * Under a sheet. A window's own sheet blocks what is in that window, and not its frame: as on a Mac, the window still
+ * resizes from its band, which lies outside it, beyond the sheet's scrim. A desk-level sheet or an alert is modal to the
+ * whole desk, so the rest of the page is inert (holdDesk), the edges with it.
+ */
+describe('a window’s edges under a sheet', () => {
+  /** A press and a drag as a browser sends them: nothing to what is inert, which jsdom leaves to the page. */
+  const resize = (edge: Element, from: readonly [number, number], to: readonly [number, number]) => {
+    if (edge.closest('[inert]')) return
+    fireEvent.pointerDown(edge, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] })
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: to[0], clientY: to[1] })
+    fireEvent.pointerUp(edge, { pointerId: 1, clientX: to[0], clientY: to[1] })
+  }
+  const mountWith = (inWindow: (id: string) => ReactNode) => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const tree = (beside?: ReactNode) => (
+      <DeskProvider desk={desk}>
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <>{inWindow(id)}</>} />
+        {beside}
+      </DeskProvider>
+    )
+    const { rerender } = render(tree())
+    return { desk, beside: (node: ReactNode) => rerender(tree(node)) }
+  }
+  const frameOf = (desk: Desk, id: string) => {
+    const window = desk.getState().windows.find(w => w.id === id)
+    return window?.mode === 'floating' ? window.frame : null
+  }
+  const FRAME = { x: 100, y: 100, width: 400, height: 300 }
+
+  it('resize the window from its band while the window’s own sheet is up', () => {
+    const { desk } = mountWith(id => <Sheet open title="Rename" onDismiss={() => {}}><p>{id}</p></Sheet>)
+    act(() => desk.open('notes', { frame: FRAME }))
+    const scrim = shown('notes').querySelector('.desk-sheet-scrim[data-level="window"]')
+    expect(scrim).toBeTruthy()
+    const edges = edgesOf('notes')!
+    // Beyond the window, so the sheet's scrim, which covers the window, doesn't cover its band.
+    expect(shown('notes').contains(edges)).toBe(false)
+    expect(edges.closest('[inert]')).toBeNull()
+    resize(edges.querySelector('[data-edge="right"]')!, [501, 200], [561, 200])
+    expect(frameOf(desk, 'notes')).toEqual({ ...FRAME, width: 460 })
+  })
+
+  it.each([
+    ['a desk-level sheet', <Sheet key="sheet" open title="New mailbox" onDismiss={() => {}} />],
+    ['an alert', <Alert key="alert" open title="Delete?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />],
+  ])('are held inert with the rest of the desk while %s is up, and a press on them resizes nothing', (_, modal) => {
+    const { desk, beside } = mountWith(id => <p>{id}</p>)
+    act(() => desk.open('notes', { frame: FRAME }))
+    const edges = edgesOf('notes')!
+    expect(edges.closest('[inert]')).toBeNull()
+    beside(modal)
+    expect(document.querySelector('.desk-sheet-scrim, [role="alertdialog"]')).toBeTruthy()
+    expect(edges.closest('[inert]')).toBeTruthy()
+    resize(edges.querySelector('[data-edge="right"]')!, [501, 200], [561, 200])
+    expect(frameOf(desk, 'notes')).toEqual(FRAME)
+    // Once it closes, the band resizes again.
+    beside(null)
+    resize(edges.querySelector('[data-edge="right"]')!, [501, 200], [561, 200])
+    expect(frameOf(desk, 'notes')).toEqual({ ...FRAME, width: 460 })
   })
 })
 
