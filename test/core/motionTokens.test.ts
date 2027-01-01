@@ -121,12 +121,14 @@ describe('the durations of Desk’s own motion', () => {
   })
 
   // An app may set a token longer. Under reduced motion only fades of 120 ms or less stay (HIG §2 Motion), so each
-  // rule that reads a token is stopped there, or held at 120 ms at most.
+  // rule that reads a token is stopped there, or held at 120 ms at most: by a later rule in the same part, as an equal
+  // selector earlier loses to it, and an app may import only the parts it draws (README).
   it('stop, or hold to the HIG’s 120 ms, under reduced motion whatever an app sets the tokens to', () => {
     const reduced = RULES.filter(rule => rule.at.some(at => at.includes('prefers-reduced-motion: reduce')))
-    const held = (selector: string, property: string) => reduced.some(rule => rule.selectors.includes(selector) && (
-      rule.decls.get(property) === 'none' || rule.decls.get(`${property}-duration`) === CAP))
-    const loose = tokened.flatMap(({ rule, property }) => rule.selectors.filter(selector => !held(selector, property)).map(selector => `${rule.part} ${selector} ${property}`))
+    const held = (moving: (typeof RULES)[number], selector: string, property: string) => reduced.some(rule =>
+      rule.part === moving.part && rule.order > moving.order && rule.selectors.includes(selector) && (
+        rule.decls.get(property) === 'none' || rule.decls.get(`${property}-duration`) === CAP))
+    const loose = tokened.flatMap(({ rule, property }) => rule.selectors.filter(selector => !held(rule, selector, property)).map(selector => `${rule.part} ${selector} ${property}`))
     expect(loose).toEqual([])
   })
 
