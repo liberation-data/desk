@@ -12,6 +12,7 @@ import type { PinchFeed } from './pinch.js'
 import { pagePlatform, switchKeyAction, switchKeys, switchKeysHint } from './keys.js'
 import type { SwitchKey, SwitchKeys } from './keys.js'
 import { afterPaint, framesShow } from './paint.js'
+import { lineKey, readsRightToLeft } from '../react/direction.js'
 import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
 
@@ -301,8 +302,9 @@ export function HostOverview(props: HostOverviewProps) {
       const grown = at.fog / 0.6
       fog.current.style.clipPath = from && grown < 1 ? `circle(${grown * from.reach}px at ${from.x}px ${from.y}px)` : ''
     }
-    // The workspaces as they are now, not when a move under way started: one may come or go mid-move.
-    overviewTiles(latest.current.workspaces.length, at, width).forEach((place, i) => {
+    // The workspaces as they are now, not when a move under way started: one may come or go mid-move. The row mirrors
+    // where the overview's own layer reads right to left (desk#606), as the switcher's does: the first at the right.
+    overviewTiles(latest.current.workspaces.length, at, width, readsRightToLeft(layer.current)).forEach((place, i) => {
       const tile = tiles.current[i]
       if (!tile) return
       tile.style.transform = `translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`
@@ -772,9 +774,11 @@ export function HostOverview(props: HostOverviewProps) {
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
     // An arrow with a modifier is a switching key's, taken above or passed on by HostShell: not a step too.
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+    // Left and Right by the line (lineKey), read at the layer, as the row mirrors where it reads right to left.
+    const along = lineKey(event)
     const next =
-      event.key === 'ArrowRight' ? Math.min(index + 1, workspaces.length - 1)
-      : event.key === 'ArrowLeft' ? Math.max(index - 1, 0)
+      along === 'end' ? Math.min(index + 1, workspaces.length - 1)
+      : along === 'start' ? Math.max(index - 1, 0)
       : event.key === 'Home' ? 0
       : event.key === 'End' ? workspaces.length - 1
       : null
