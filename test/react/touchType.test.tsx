@@ -288,6 +288,61 @@ describe('control heights under the touch ramp (#629)', () => {
     if (control.hasAttribute('data-icon-only')) expect(px(value(control, 'width')!, control)).toBe(touch * 1.5)
   })
 
+  /*
+   * A one-line composer field's height as drawn, worked out as the browser lays it out and Composer's auto-grow then
+   * sets it (src/react/conversation.tsx): content-box, its height set to scrollHeight, padding and all, so the padding
+   * counts twice, as on main; border-box, its height scrollHeight and its 1px border each side.
+   */
+  function oneLine(field: Element): number {
+    const line = px(value(field, 'line-height')!, field)
+    const paddingBlock = value(field, 'padding-block')
+    const padding = paddingBlock ? px(paddingBlock, field) : px(value(field, 'padding')!.split(' ')[0]!, field)
+    const min = px(value(field, 'min-height')!, field)
+    if (value(field, 'box-sizing') === 'border-box') return Math.max(line, min - 2 * padding - 2) + 2 * padding + 2
+    const scrollHeight = Math.max(line, min) + 2 * padding
+    return scrollHeight + 2 * padding + 2
+  }
+
+  /* Without the ramp the composer field is main's: content-box, 8px round its line, and 62px tall on one line (64 at 150%). */
+  it('without it, a composer field is as on main', () => {
+    const { container } = render(<textarea className="desk-composer-field" />)
+    const field = container.firstElementChild!
+    const MAIN = { 0.9: 62, 1: 62, 1.1: 62, 1.25: 62, 1.5: 64 }
+    for (const ramp of [undefined, 'desk']) {
+      if (ramp) document.documentElement.setAttribute('data-type-ramp', ramp)
+      expect(value(field, 'box-sizing')).toBeUndefined()
+      expect(value(field, 'padding-block')).toBeUndefined()
+      expect(value(field, 'padding')).toBe('var(--desk-space-2) var(--desk-space-3)')
+      expect(value(field, 'min-height')).toBe('var(--desk-control-height)')
+      for (const by of SCALES) {
+        scale(by)
+        expect(oneLine(field)).toBeCloseTo(MAIN[by as keyof typeof MAIN], 6)
+      }
+    }
+  })
+
+  /*
+   * The composer field is a textarea, which centres nothing and is content-box unless told: under the ramp its
+   * min-height must be the whole box's, and its padding must stand one line in the middle of it, as tall as Send beside
+   * it. On the root or on an ancestor.
+   */
+  it.each(SCALES)('a one-line composer field is the control height, its line in the middle (%s)', by => {
+    for (const on of ['root', 'ancestor']) {
+      const { container, unmount } = render(
+        <div {...(on === 'ancestor' ? { 'data-type-ramp': 'touch' } : {})}><textarea className="desk-composer-field" /></div>,
+      )
+      if (on === 'root') document.documentElement.setAttribute('data-type-ramp', 'touch')
+      const field = container.querySelector('textarea')!
+      scale(by)
+      expect(value(field, 'box-sizing')).toBe('border-box')
+      const line = px(value(field, 'line-height')!, field)
+      expect(2 * px(value(field, 'padding-block')!, field) + line + 2).toBeCloseTo(44 * by, 6)
+      expect(oneLine(field)).toBeCloseTo(44 * by, 6)
+      unmount()
+      document.documentElement.removeAttribute('data-type-ramp')
+    }
+  })
+
   /* A toolbar and a pane's title band are as tall as a control and their padding, so a row of controls stays even in them. */
   it.each(['desk-toolbar', 'desk-pane-title'])('.%s holds a control and its padding', className => {
     document.documentElement.setAttribute('data-type-ramp', 'touch')
