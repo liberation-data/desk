@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { recalled, remember, useStorageScope } from './context.js'
+import { readsRightToLeft } from './direction.js'
 
 /*
  * A source list: the places inside a window. It is navigation, not a menu, so
@@ -172,7 +173,9 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
                         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                         event.preventDefault()
-                        setFolded(section, event.key === 'ArrowLeft')
+                        // Towards the line's start folds, as a tree's keys do: Right in right to left, read at the heading.
+                        const fold = readsRightToLeft(event.currentTarget) ? 'ArrowRight' : 'ArrowLeft'
+                        setFolded(section, event.key === fold)
                       }}
                     >
                       <span className="desk-sidebar-fold-label" dir="auto">{breakingAddresses(section.label)}</span>

@@ -1022,7 +1022,8 @@ account's or a folder's, takes `asWritten` and reads as it is written (capitals 
 shown whole, folding or not, an address with no spaces in it too: an address breaks after its @ and before its dots,
 and anywhere only where one piece is still too long. When there are many
 sections, one per account, a section marked `collapsible` folds away under its heading, as a Mac's Finder and Mail sidebars
-do: the heading is a disclosure button (a click, Space or Return, and Left to fold or Right to unfold while it has focus),
+do: the heading is a disclosure button (a click, Space or Return, and while it has focus the arrow towards the line's start
+to fold and the one towards its end to unfold: Left and Right, swapped under `dir="rtl"`, read at the heading),
 with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and
 on a touch screen. It folds over 200 ms, with no movement under reduced motion. Hold the state yourself with `collapsed` and
 `onCollapsedChange`, or leave it to the section, folded at first with `defaultCollapsed`, remembered in this browser under
