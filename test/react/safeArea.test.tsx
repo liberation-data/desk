@@ -237,19 +237,18 @@ describe('the safe area (#608)', () => {
       expect(rules.some(rule => inMedia(rule, 'prefers-reduced-motion: reduce') && rule.decls.get('animation') === 'none' && rule.selectors.some(s => stage.matches(s)))).toBe(true)
     })
 
-    it('leaves the ground as it was round a framed window in front of a bare one whose sheet is up, and keeps its own sheet clear', () => {
+    it('leaves the ground as it was round a framed window in front of a bare one whose sheet is up, and holds its own sheet in it', () => {
       phone(PORTRAIT)
       const { stage, window } = mount('fullscreen', 'compose', true)
       expect(window('inbox').querySelector(':scope > .desk-sheet-scrim')).not.toBeNull()
       expect(value(stage, 'background')).toBe('var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat')
       expect(value(stage, 'animation')).toBeUndefined()
-      // The framed window's scrim covers the stage, as it always has, so its sheet keeps clear of the notch by its padding.
+      // The framed window holds its sheet's scrim in its own box, as in the desktop layout: the sheet dims that window
+      // alone (it "blocks only that window"), and keeps clear of the notch as the window stands in the safe area.
+      expect(value(window('compose'), 'position')).toBe('relative')
+      expect(sides(stage, 'padding')).toEqual({ top: 12 + 47, right: 12, bottom: 12 + 34, left: 12 })
       const scrim = window('compose').querySelector(':scope > .desk-sheet-scrim')!
-      expect(sides(scrim, 'padding')).toEqual({ top: 16 + 47, right: 16, bottom: 16 + 34, left: 16 })
-      cleanup()
-      phone(LANDSCAPE)
-      const turned = mount('fullscreen', 'compose', true)
-      expect(sides(turned.window('compose').querySelector(':scope > .desk-sheet-scrim')!, 'padding')).toEqual({ top: 16, right: 16 + 47, bottom: 16 + 21, left: 16 + 47 })
+      expect(sides(scrim, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
       cleanup()
       // And in the desktop layout its scrim is the window's own, padded as ever.
       const still = mount('desktop', 'compose', true)

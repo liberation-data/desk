@@ -270,8 +270,8 @@ The browser then reports the screen's safe area, and Desk reads it into four tok
 |---|---|---|
 | `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
 
-In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area, and so
-does its sheet over the stage, while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
+In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area (its
+sheet dims that window alone, as on a desktop), while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
 app's whole screen, as a phone's app is: it stands inside the safe area with no other stage padding round it
 (`--desk-inset-bottom` is still left at the bottom), and the stage paints the bands under the notch and the home bar
 in the window's surface colour, dimmed with it while a sheet is open, so the two read as one. The window's box is the

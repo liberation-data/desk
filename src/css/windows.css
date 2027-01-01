@@ -84,9 +84,12 @@
   display: none;
 }
 
-/* One window at a time: it fills the stage, and the zoom control is not offered. */
+/*
+ * One window at a time: it fills the stage, and the zoom control is not offered. Its box holds what is drawn over it
+ * absolutely, its sheet's scrim first, as a window's does in the desktop layout.
+ */
 .desk-stage[data-layout="fullscreen"] .desk-window {
-  position: static;
+  position: relative;
   inset: auto;
   grid-area: 1 / 1;
 }
@@ -141,11 +144,6 @@
   background: var(--desk-surface);
 }
 
-/* Its box holds what is drawn over it absolutely, its sheet's scrim first, which would otherwise fill the stage. */
-.desk-stage[data-layout="fullscreen"] > .desk-window[data-bare] {
-  position: relative;
-}
-
 /*
  * A sheet over it dims the window to its edges; the bands dim with it, to the scrim's colour over the surface, fading in
  * as the scrim does (overlays.css) and gone when it is. A desk-level sheet's scrim covers the whole page itself.
@@ -178,15 +176,6 @@
   .desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]) ~ .desk-sheet-scrim:not([data-level="desk"])) {
     animation: none;
   }
-}
-
-/*
- * A framed window's sheet is drawn over the whole stage, bands and all, as the window is placed in the stage's padding:
- * its sheet keeps clear of the safe area by its own padding.
- */
-.desk-stage[data-layout="fullscreen"] > .desk-window:not([data-bare]) > .desk-sheet-scrim:not([data-level="desk"]) {
-  padding: calc(var(--desk-space-4) + var(--desk-safe-top)) calc(var(--desk-space-4) + var(--desk-safe-right))
-    calc(var(--desk-space-4) + var(--desk-safe-bottom)) calc(var(--desk-space-4) + var(--desk-safe-left));
 }
 
 /*

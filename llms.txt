@@ -319,7 +319,7 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
   empty?={ReactNode}
   layout?={'auto' | 'desktop' | 'fullscreen'}       // auto: touch screens get one window at a time
-                                                    // fullscreen keeps clear of the safe area (--desk-safe-*; page needs viewport-fit=cover): stage padding = --desk-padding + safe side (a framed window's Sheet, over the stage, pads by them too);
+                                                    // fullscreen keeps clear of the safe area (--desk-safe-*; page needs viewport-fit=cover): stage padding = --desk-padding + safe side (a window's Sheet scrim covers that window only, as on the desktop);
                                                     // a bare key window: stage padding = the safe sides only (+ --desk-inset-bottom), the bands painted --desk-surface (dimmed as the scrim under a window Sheet), so the window's box is the safe rect and a Sheet, ActionSheet or a control's list or popover in it keeps clear;
                                                     // beside an overlay dock that side's --desk-safe-* is 0px on the stage (the dock's lane keeps clear); an app wanting its own band colour or content under the home bar sets that side to 0px on the stage and pads its content by env(safe-area-inset-*, 0px), and what is placed in the window then reaches that edge
   widgets?={Widget[]}                               // glances in a corner of the desk, behind the windows unless kept in front
