@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Button, Desktop, DeskProvider, Sheet, TextField } from '../../src/react/index.js'
+import { Button, Desktop, DeskProvider, Popover, Sheet, TextField } from '../../src/react/index.js'
 import type { SheetProps } from '../../src/react/index.js'
 import { inMedia, PARTS, parse, winner } from '../stylesheet.js'
 
@@ -136,6 +136,34 @@ describe('Sheet placement="bottom" (desk#612)', () => {
     fireEvent.click(scrim)
     expect(onDismiss).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('with a popover of its own up, a press on its scrim closes only the popover, as Escape would', () => {
+    const onDismiss = vi.fn()
+    const desk = createDesk()
+    desk.open('invoices')
+    function WithPopover() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Sheet open placement="bottom" onDismiss={onDismiss} title="Send the invoice?">
+          <Popover open={open} onOpenChange={setOpen} label="Copies" trigger={props => <button type="button" {...props}>Copies</button>}>
+            <p>Two</p>
+          </Popover>
+        </Sheet>
+      )
+    }
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <WithPopover />} /></DeskProvider>)
+    const scrim = screen.getByRole('dialog', { name: 'Send the invoice?' }).parentElement!
+    expect(screen.getByRole('dialog', { name: 'Copies' })).toBeTruthy()
+    // The popover hears the press first and closes before the click lands: as a browser runs what it queued between the
+    // two, so the sheet must know at the press itself that a layer was above it.
+    fireEvent.pointerDown(scrim)
+    fireEvent.click(scrim)
+    expect(screen.queryByRole('dialog', { name: 'Copies' })).toBeNull()
+    expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.pointerDown(scrim)
+    fireEvent.click(scrim)
+    expect(onDismiss).toHaveBeenCalledOnce()
   })
 
   it('dismisses on Escape, as a sheet does', () => {

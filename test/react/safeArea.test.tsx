@@ -213,7 +213,7 @@ describe('the safe area (#608)', () => {
       expect(sides(scrim, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
       // The bands: the scrim's colour over the surface, the one the window shows under it.
       const dim = value(scrim, 'background')!.match(/^rgb\(0 0 0 \/ (\d+%)\)$/)![1]
-      expect(value(stage, 'background')).toBe(`color-mix(in srgb, rgb(0 0 0) ${dim}, var(--desk-surface))`)
+      expect(value(stage, 'background-color')).toBe(`color-mix(in srgb, rgb(0 0 0) ${dim}, var(--desk-surface))`)
       // Fading in as the scrim does, over the same time and curve, from the surface.
       const [, ...timing] = value(scrim, 'animation')!.split(' ')
       const [name, ...own] = value(stage, 'animation')!.split(' ')
@@ -241,7 +241,7 @@ describe('the safe area (#608)', () => {
       const scrims = document.querySelectorAll('[data-desk-window="inbox"] > .desk-sheet-scrim')
       expect(scrims).toHaveLength(2)
       const once = 'color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface))'
-      expect(value(stage, 'background')).toBe(`color-mix(in srgb, rgb(0 0 0) 35%, ${once})`)
+      expect(value(stage, 'background-color')).toBe(`color-mix(in srgb, rgb(0 0 0) 35%, ${once})`)
       const [name, ...own] = value(stage, 'animation')!.split(' ')
       const [, ...timing] = value(scrims[1]!, 'animation')!.split(' ')
       expect(own).toEqual(timing)
@@ -281,6 +281,33 @@ describe('the safe area (#608)', () => {
     })
 
     describe('a bottom sheet (desk#612)', () => {
+      const DIM = 'color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface))'
+      // The sheet's surface, with its side lines (its 1px border in --desk-rule) running on down to the screen's foot.
+      const SHEET_FOOT = 'linear-gradient(to right, var(--desk-rule) 1px, var(--desk-surface) 0 calc(100% - 1px), var(--desk-rule) 0)'
+      const FOOT_BOX = {
+        size: 'min(440px, 100% - var(--desk-safe-left) - var(--desk-safe-right)) var(--desk-safe-bottom)',
+        position: 'calc(50% + (var(--desk-safe-left) - var(--desk-safe-right)) / 2) 100%',
+        repeat: 'no-repeat',
+      }
+      /**
+       * The band under the sheet, as the stage paints it: the longhands, which must each beat every rule that sets the
+       * `background` shorthand there, or the shorthand's reset would wipe them.
+       */
+      const foot = (stage: Element) => {
+        const won = (name: string) => {
+          const rule = winner(plain, stage, name)
+          if (!rule) return undefined
+          const at = rule.selectors.find(s => stage.matches(s))!
+          for (const other of plain.filter(r => r.decls.has('background'))) {
+            for (const selector of other.selectors.filter(s => stage.matches(s))) {
+              expect(beats({ selector: at, order: rule.order }, { selector, order: other.order }), `${name} under ${selector}`).toBe(true)
+            }
+          }
+          return rule.decls.get(name)
+        }
+        return { image: won('background-image'), size: won('background-size'), position: won('background-position'), repeat: won('background-repeat') }
+      }
+
       it('over a bare window stands on the window\'s foot, which is the safe rect: above the home bar, not padded by it again', () => {
         phone(PORTRAIT)
         const desk = createDesk()
@@ -295,12 +322,53 @@ describe('the safe area (#608)', () => {
         const sheet = scrim.querySelector('.desk-sheet')!
         expect(sides(scrim, 'padding')).toEqual({ top: 16, right: 0, bottom: 0, left: 0 })
         expect(sides(sheet, 'padding')).toEqual({ top: 16, right: 16, bottom: 16, left: 16 })
-        // The stage keeps the window off the home bar; its band there is the sheet's surface, so the sheet runs to the
-        // screen's foot, while the others dim with the scrim, fading as under any sheet.
+        // The stage keeps the window off the home bar; the band under the sheet is the sheet's, so the sheet runs to the
+        // screen's foot, while the rest of the bands dim with the scrim, fading as under any sheet.
         const stage = document.querySelector('.desk-stage')!
         expect(sides(stage, 'padding').bottom).toBe(34)
-        expect(value(stage, 'background')).toBe('linear-gradient(var(--desk-surface), var(--desk-surface)) bottom / 100% var(--desk-safe-bottom) no-repeat, color-mix(in srgb, rgb(0 0 0) 35%, var(--desk-surface))')
+        expect(value(stage, 'background-color')).toBe(DIM)
         expect(value(stage, 'animation')).toBe('desk-bands-dim .16s var(--desk-ease)')
+        expect(foot(stage)).toEqual({ image: SHEET_FOOT, ...FOOT_BOX })
+        // As wide as the sheet is, the window's width up to a sheet's (the 440 its own width is held to), centred on the
+        // window, not the screen, should the two sides' insets differ.
+        expect(value(sheet, 'width')).toBe('min(440px, 100%)')
+      })
+
+      it('over a centred sheet keeps the band under it its own, the rest of the bands dimmed twice as the window is', () => {
+        phone(LANDSCAPE)
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true} renderWindow={() => (
+              <Sheet open onDismiss={() => {}} title="Rename"><Sheet open placement="bottom" onDismiss={() => {}} title="Discard?" /></Sheet>
+            )} />
+          </DeskProvider>,
+        )
+        const stage = document.querySelector('.desk-stage')!
+        expect(document.querySelectorAll('[data-desk-window="inbox"] > .desk-sheet-scrim')).toHaveLength(2)
+        expect(value(stage, 'background-color')).toBe(`color-mix(in srgb, rgb(0 0 0) 35%, ${DIM})`)
+        expect(foot(stage)).toEqual({ image: SHEET_FOOT, ...FOOT_BOX })
+      })
+
+      it('under a centred sheet has the band under it dimmed once, as the sheet is by the scrim over it', () => {
+        phone(PORTRAIT)
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true} renderWindow={() => (
+              <Sheet open placement="bottom" onDismiss={() => {}} title="Send?"><Sheet open onDismiss={() => {}} title="Address" /></Sheet>
+            )} />
+          </DeskProvider>,
+        )
+        const stage = document.querySelector('.desk-stage')!
+        const scrims = document.querySelectorAll('[data-desk-window="inbox"] > .desk-sheet-scrim')
+        expect(scrims).toHaveLength(2)
+        expect(value(stage, 'background-color')).toBe(`color-mix(in srgb, rgb(0 0 0) 35%, ${DIM})`)
+        // The second scrim's own colour, laid over the sheet's band.
+        const over = value(scrims[1]!, 'background')
+        expect(foot(stage)).toEqual({ image: `linear-gradient(${over}, ${over}), ${SHEET_FOOT}`, ...FOOT_BOX })
       })
 
       it('with no window, the desk\'s, runs its surface to the foot of the page and keeps what it holds above the home bar', () => {

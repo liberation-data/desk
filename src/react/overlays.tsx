@@ -242,8 +242,16 @@ export function Sheet({ open, onDismiss, title, description, actions, placement 
   // A bottom sheet is a touch confirm, and a press beside it is how a thumb says no (desk#612): on the scrim itself, from
   // the press's start, so one that starts in the sheet (selecting its text) and is let go over the scrim keeps it. A
   // centred sheet is a task in its window, and a stray press must not lose what was typed in it: only Cancel or Escape.
+  // The press is read on the document, ahead of any layer opened from the sheet (a popover in it) that closes on the
+  // same press: one that closes such a layer keeps the sheet, as Escape would, though by the click the layer is gone.
   const pressedScrim = useRef(false)
   const bottom = placement === 'bottom'
+  useEffect(() => {
+    if (!open || !bottom) return
+    const onPointerDown = (event: PointerEvent) => void (pressedScrim.current = event.target === scrim.current && !hasLayerAbove(id))
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [open, bottom, id])
   if (!open || !host) return null
 
   return createPortal(
@@ -255,7 +263,6 @@ export function Sheet({ open, onDismiss, title, description, actions, placement 
       onKeyDown={onKeyDown ?? keepFromCovered}
       onKeyUp={keepFromCovered}
       onKeyPress={keepFromCovered}
-      onPointerDown={bottom ? event => void (pressedScrim.current = event.target === event.currentTarget) : undefined}
       onClick={bottom ? event => {
         if (pressedScrim.current && event.target === event.currentTarget) onDismiss()
         pressedScrim.current = false
