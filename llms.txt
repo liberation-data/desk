@@ -777,6 +777,24 @@ The colour is named for what it looks like; what it means is the app's to say, i
 never the only thing carrying a state. Its colours are `--desk-led-*`, bright on both grounds, not the
 `--desk-ok`/`--desk-warn`/`--desk-bad` text tokens, which are dark on a light ground and look switched off.
 
+### Banners
+
+```tsx
+<Banner tone?={'info'|'warn'|'bad'} busy? action?={<Button size="small">Try again</Button>} className?>
+  Last read at 9:12. Trying again
+</Banner>
+```
+
+A status that stays in the content beside what it qualifies, for as long as it is true (not a toast, which goes;
+not a lamp, which is colour). Full width of its container; tokens only. Its words are a live region that stays in
+the page: `role="status"` in every tone, `aria-live="polite"` for info and warn and `"assertive"` for bad (its role
+never changes). A moment after it arrives it puts its words in again, so what it arrives holding is read too (the
+first render, server included, holds them); while it stays, change its words or tone rather than showing another. The mark (the info icon; "!" in a ring for
+warn, on a disc for bad), the spinner's ring (`busy`) and the action sit outside that region.
+Tones are info, warn and bad; no ok, unlike Toast's neutral/ok/bad: that things are fine needs no line that stays (say it
+with a toast). Plain words in its children and the button in `action`: the children mount again about 150 ms after it
+arrives, so a control there would lose its state and focus.
+
 ### Page dots
 
 ```tsx
