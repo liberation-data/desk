@@ -2730,7 +2730,7 @@
    A phone app's main places in a capsule of glass floating over the content at the bottom, clear of the home bar and
    the screen's sides (--desk-tab-bar-inset-*, tokens.css); from 600px wide, Material's line between a compact window
    and a medium one (an open folding phone, a tablet, a phone on its side), a rail at the inline start, its labels under
-   the icons. `rail` on TabBar fixes either (data-rail). Its words are ink on the glass, never muted (HIG §2 Materials);
+   the icons. `layout` on TabBar fixes either (data-layout). Its words are ink on the glass, never muted (HIG §2 Materials);
    the current place is an opaque tint of the accent, a shape with its label heavier, so it is not told by colour alone.
    The same in every look: it is the app's own navigation, as a sidebar is, not the platform's chrome. */
 
@@ -2869,9 +2869,9 @@
   white-space: nowrap;
 }
 
-/* The rail: from 600px wide unless the app says not, and wherever it says so. The same rules twice, one per way in. */
+/* The rail: from 600px wide unless the app says a bar, and wherever it says a rail. The same rules twice, one per way in. */
 @media (min-width: 600px) {
-  .desk-tab-bar:not([data-rail="false"]) {
+  .desk-tab-bar:not([data-layout="bar"]) {
     top: var(--desk-tab-bar-inset-top);
     bottom: auto;
     inset-inline-start: var(--desk-tab-bar-inset-side);
@@ -2884,17 +2884,17 @@
     border-radius: var(--desk-space-5);
   }
 
-  .desk-tab-bar:not([data-rail="false"]) .desk-tab-bar-items {
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-items {
     flex-direction: column;
     gap: var(--desk-space-1);
   }
 
-  .desk-tab-bar:not([data-rail="false"]) .desk-tab-bar-item {
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-item {
     padding-block: var(--desk-space-2);
     border-radius: var(--desk-space-4);
   }
 
-  .desk-tab-bar:not([data-rail="false"]) .desk-tab-bar-label {
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-label {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -2904,7 +2904,7 @@
   }
 }
 
-.desk-tab-bar[data-rail="true"] {
+.desk-tab-bar[data-layout="rail"] {
   top: var(--desk-tab-bar-inset-top);
   bottom: auto;
   inset-inline-start: var(--desk-tab-bar-inset-side);
@@ -2917,17 +2917,17 @@
   border-radius: var(--desk-space-5);
 }
 
-.desk-tab-bar[data-rail="true"] .desk-tab-bar-items {
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-items {
   flex-direction: column;
   gap: var(--desk-space-1);
 }
 
-.desk-tab-bar[data-rail="true"] .desk-tab-bar-item {
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-item {
   padding-block: var(--desk-space-2);
   border-radius: var(--desk-space-4);
 }
 
-.desk-tab-bar[data-rail="true"] .desk-tab-bar-label {
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -2937,21 +2937,40 @@
 }
 
 /* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one; none
-   for one in a view kept hidden, or in a window Desk keeps hidden (data-hidden). */
-:where(:root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *))) {
+   for one in a view kept hidden. Kept in the bar's own Desk window, whose scrollers take it, so another window on the
+   desk keeps none; the page keeps it only for a bar in no window (an app drawn without Desk's windows, where the bar is
+   over everything). A window Desk keeps hidden isn't drawn, nor is its room. */
+:where(.desk-window:has(.desk-tab-bar:not([hidden] *)), :root:has(.desk-tab-bar:not([hidden] *, .desk-window *))) {
   --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
 }
 
 @media (min-width: 600px) {
-  :where(:root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *, .desk-window[data-hidden] *))) {
+  :where(.desk-window:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *)), :root:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *, .desk-window *))) {
     --desk-tab-bar-room: 0px;
     --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
   }
 }
 
-:where(:root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *, .desk-window[data-hidden] *))) {
+:where(.desk-window:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *)), :root:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *, .desk-window *))) {
   --desk-tab-bar-room: 0px;
   --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+}
+
+/* The toasts are fixed to the screen and portalled to the page, outside every window, and the bar is fixed to the
+   screen's foot wherever it sits: so they take the room on their own box from a bar drawn anywhere, but one in a window
+   Desk keeps hidden (overlays.css reads it for their foot). None while every bar drawn is a rail. */
+:where(:root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *)) .desk-toasts) {
+  --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(:root:not(:has(.desk-tab-bar[data-layout="bar"]:not([hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+    --desk-tab-bar-room: 0px;
+  }
+}
+
+:where(:root:not(:has(.desk-tab-bar:not([data-layout="rail"], [hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+  --desk-tab-bar-room: 0px;
 }
 
 /* What Tab focuses, or a find scrolls to, in what scrolls under the bar or beside the rail, is scrolled in clear of it
@@ -2966,6 +2985,25 @@
    of the rail would keep the room twice, a blank strip at its start. */
 :where(:root, .desk-stage, .desk-body, .desk-pane-body) {
   scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+
+/* The stage holds the windows, so the token a window keeps doesn't reach it: where it scrolls them (a narrow screen,
+   windows.css) it keeps clear of a bar in one of them by its own scroll-padding. Setting the token on it would pad
+   every window in it. */
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([hidden] *))) {
+  scroll-padding-block-end: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([data-layout="bar"], [hidden] *))) {
+    scroll-padding-block-end: 0px;
+    scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+  }
+}
+
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar[data-layout="rail"]:not([hidden] *))) {
+  scroll-padding-block-end: 0px;
+  scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
 }
 
 @media (prefers-reduced-motion: reduce) {

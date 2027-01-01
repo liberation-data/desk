@@ -17,11 +17,13 @@ import { lineKey } from './direction.js'
  * arrows would otherwise open one after another on the way to the one wanted. Left and Right follow the line, swapped
  * in right to left; Up and Down, Home and End are the list's order, so the same keys work on the bar and the rail.
  *
- * A BADGE is a count drawn over the icon, at most "99+", and never at 0. It is read as words after the name
- * ("Outbox, 120 waiting to send", its `aria-describedby`), so the name stays the place's alone: the name a voice
- * command or a host's assistant uses doesn't change with the count (HIG §6, Labels make your app drivable).
+ * A COUNT is drawn over the icon, at most "99+", and never at 0. It is read after the name (its `aria-describedby`),
+ * so the name stays the place's alone: the name a voice command or a host's assistant uses doesn't change with the
+ * count (HIG §6, Labels make your app drivable). Read in the app's words, `countLabel(count)` ("Outbox, 120 waiting to
+ * send"): Desk has no words of its own for what is counted, in English or any language, so without them the number
+ * alone is read, as the Dock reads a badge (Dock.tsx, Badge).
  *
- * The bar or the rail: a media query, at 600px (stylesheet), unless the app says which with `rail`.
+ * The bar or the rail: `layout`, 'auto' by a media query at 600px (stylesheet), or 'bar' or 'rail' whatever the width.
  *
  * WHERE IT GOES: after the content it switches, so Tab reaches it last; in a Desk window, inside the window, whose
  * sheets then cover it (outside, it is over them: fixed, above the window's layer).
@@ -34,10 +36,16 @@ export interface TabBarItem {
   /** A picture of the place, drawn at 24px in the label's colour (`currentColor`), decorative: the label names it. */
   readonly icon: ReactNode
   /** How many things wait there (unread, to send). Drawn over the icon, as "99+" past 99; none at 0. */
-  readonly badge?: number
-  /** The count in words, read after the name. Default "3 new". */
-  readonly badgeLabel?: string
+  readonly count?: number
+  /**
+   * The count in the app's words, read after the name: `n => \`${n} unread\``, given the whole number (120, not 99+).
+   * Without it the number alone is read: Desk has no English, or any, default.
+   */
+  readonly countLabel?: (count: number) => string
 }
+
+/** A bar at the bottom, a rail at the inline start, or 'auto': the rail from 600px wide. */
+export type TabBarLayout = 'auto' | 'bar' | 'rail'
 
 export interface TabBarProps {
   /** The accessible name of the navigation, usually the app's: "Mail". */
@@ -48,8 +56,8 @@ export interface TabBarProps {
   readonly value: string
   /** Called with the place chosen, the current one too, which an app may take back to its top, as iOS does. */
   readonly onChange: (id: string) => void
-  /** A rail (true) or a bar (false) whatever the width. Left out, a rail from 600px wide. */
-  readonly rail?: boolean
+  /** 'bar' or 'rail' whatever the width; 'auto' (the default) a rail from 600px wide. */
+  readonly layout?: TabBarLayout
   readonly className?: string
 }
 
@@ -57,7 +65,7 @@ export interface TabBarProps {
 const shown = (count: number | undefined) =>
   count === undefined || !Number.isFinite(count) || count < 1 ? undefined : count > 99 ? '99+' : String(Math.floor(count))
 
-export function TabBar({ label, items, value, onChange, rail, className }: TabBarProps) {
+export function TabBar({ label, items, value, onChange, layout = 'auto', className }: TabBarProps) {
   const id = useId()
   const nav = useRef<HTMLElement>(null)
   const stop = Math.max(0, items.findIndex(item => item.id === value))
@@ -84,13 +92,13 @@ export function TabBar({ label, items, value, onChange, rail, className }: TabBa
       ref={nav}
       className={['desk-tab-bar', className].filter(Boolean).join(' ')}
       aria-label={label}
-      data-rail={rail === undefined ? undefined : String(rail)}
+      data-layout={layout}
       onKeyDown={move}
     >
       <ul className="desk-tab-bar-items">
         {items.map((item, index) => {
-          const count = shown(item.badge)
-          const words = `${id}-${index}-badge`
+          const count = shown(item.count)
+          const words = `${id}-${index}-count`
           return (
             <li key={item.id}>
               <button
@@ -112,7 +120,7 @@ export function TabBar({ label, items, value, onChange, rail, className }: TabBa
                 </span>
                 {count && (
                   <span id={words} hidden>
-                    {item.badgeLabel ?? `${Math.floor(item.badge!)} new`}
+                    {item.countLabel ? item.countLabel(Math.floor(item.count!)) : Math.floor(item.count!)}
                   </span>
                 )}
               </button>

@@ -306,7 +306,8 @@
   z-index: 1500;
   /* Clear of a phone's home bar and, on its side, its notch (--desk-safe-*, #608); none on a desktop. */
   right: calc(var(--desk-space-4) + var(--desk-safe-right));
-  /* And above a TabBar (desk#617), whose places a toast would otherwise cover; 0px with none. */
+  /* And above a TabBar (desk#617), whose places a toast would otherwise cover: the toasts take the room on their own
+     box from a bar in any window, being outside them all (controls.css); 0px with none, or beside a rail. */
   bottom: max(calc(var(--desk-space-4) + var(--desk-safe-bottom)), var(--desk-tab-bar-room));
   display: flex;
   flex-direction: column;
