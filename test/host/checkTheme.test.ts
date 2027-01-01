@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkTheme, isPlainValue } from '../../src/host/index.js'
+import { EASINGS_REFUSED, EASINGS_TAKEN } from '../easings.js'
 
 const ORIGIN = 'http://127.0.0.1:5173'
 const base = { mode: 'dark', look: 'gnome', tokens: { '--desk-accent': '#3478f6' } }
@@ -28,6 +29,9 @@ describe('isPlainValue', () => {
     'expression(alert(1))',
     'x'.repeat(301),
   ])('refuses %s', value => expect(isPlainValue(value)).toBe(false))
+
+  it.each(EASINGS_TAKEN)('takes the easing %s (#637)', value => expect(isPlainValue(value)).toBe(true))
+  it.each(EASINGS_REFUSED)('refuses the easing %s (#637)', value => expect(isPlainValue(value)).toBe(false))
 })
 
 describe('checkTheme', () => {
@@ -39,6 +43,15 @@ describe('checkTheme', () => {
   it('refuses a token that loads something', () => {
     const checked = checkTheme({ ...base, tokens: { '--desk-ground': 'url(https://elsewhere.example/track.png)' } }, ORIGIN)
     expect(checked.ok).toBe(false)
+  })
+
+  it('passes a host’s easing of four numbers, and refuses any other (#637)', () => {
+    for (const ease of EASINGS_TAKEN) {
+      expect(checkTheme({ ...base, tokens: { '--desk-ease': ease } }, ORIGIN)).toEqual({ ok: true, theme: { ...base, tokens: { '--desk-ease': ease } } })
+    }
+    for (const ease of EASINGS_REFUSED) {
+      expect(checkTheme({ ...base, tokens: { '--desk-ease': ease } }, ORIGIN)).toEqual({ ok: false, reason: '--desk-ease is not a plain value' })
+    }
   })
 
   it('refuses a token that is not a custom property', () => {

@@ -137,6 +137,26 @@ describe('the switcher, beyond what every adapter is held to', () => {
     return { under, switcher: new WorkspaceSwitcher({ order: () => ['a', 'b', 'c'], front: 'a', views: under.views, motion: m, ...(gestures ? { gestures } : {}) }) }
   }
 
+  // The host tells the switcher which way its page reads (desk#606), read as each slide begins.
+  it('slides mirrored where the host reads right to left, as each slide begins', async () => {
+    let rtl = true
+    const m = motion()
+    const under = fakeViews(['a', 'b', 'c'])
+    const s = new WorkspaceSwitcher({ order: () => ['a', 'b', 'c'], front: 'a', views: under.views, motion: m.motion, rightToLeft: () => rtl })
+    const first = s.switchTo('b')
+    // Placed beside the desktop before anything moves: on its left, where the next one is.
+    await m.sliding(1)
+    expect(under.placement('b')).toBe(-800)
+    ;(await m.sliding(1)).land()
+    await first
+    rtl = false
+    const second = s.switchTo('c')
+    await m.sliding(2)
+    expect(under.placement('c')).toBe(800)
+    ;(await m.sliding(2)).land()
+    await second
+  })
+
   it('puts a swipe under the fingers back, and gives a switch to a swipe settling', async () => {
     const calls: string[] = []
     let busy = false

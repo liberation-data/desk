@@ -187,9 +187,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   at most for a window. They are tokens: `--desk-duration-feedback` (120ms), `--desk-duration-appear` (200ms) and
   `--desk-duration-screen` (300ms); an app's own motion reads them, so it moves as Desk does. One easing curve:
   `--desk-ease`.
-- Motion is the host's: a host passes its duration tokens (`--desk-duration-*`) to the apps it hosts, so
-  they move in step with the shell. They are set, not worked out from another token as the type ramp's
-  steps are (Typography), so they cross.
+- Motion is the host's: a host passes its durations (`--desk-duration-*`) and its easing (`--desk-ease`, a keyword
+  or a `cubic-bezier()` of four plain numbers) to the apps it hosts, so they move in step with the shell. They are
+  set, not worked out from another token as the type ramp's steps are (Typography), so they cross. Other easing
+  functions (`steps()`, `linear()`) don't cross: a hosted app keeps Desk's curve.
 - When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
   120 ms or less. The one exception is a wait's indicator (`Spinner`): it may keep a slow opacity pulse that moves
   nothing, because a ring that simply stops looks like a view that has stopped. Nothing else loops under reduced motion.
@@ -273,6 +274,7 @@ grows with the text, so its narrowest (`min`) is in sp (`"200sp"`, chosen at 100
 a larger text size; a section that shares the window with the rest, as a chat beside a reader does, is a
 fraction (`"50%"`), so it follows the window; px are for what holds no text, such as a picture of a set size. Dragging from one section to the other is the ordinary
 drag and drop, which works the same inside a window as between windows.
+On an open folding phone the sections meet the hinge and leave its width empty (`Split fold`).
 
 Not everything an app keeps going is a window. What has to be true while a window is shut, such as a
 count on its dock item, or ready when it opens, such as the list it shows first, belongs to a service

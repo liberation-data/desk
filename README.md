@@ -269,6 +269,10 @@ The browser then reports the screen's safe area, and Desk reads it into four tok
 | Token | From | On a desktop |
 |---|---|---|
 | `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
+| `--desk-fold-left`, `--desk-fold-width`, `--desk-fold-top`, `--desk-fold-height` | the host, on an open folding phone | unset |
+
+The fold tokens are the host's to set: the browser reports no hinge in CSS. A `Split` with `fold` meets the hinge
+([On a folding phone](#on-a-folding-phone-at-the-hinge)).
 
 In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area (its
 sheet dims that window alone, as on a desktop), while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
@@ -573,6 +577,64 @@ editor over the results it runs: `at` is then the top or the bottom, the sizes a
 and down. Dragging from one section to the other is the ordinary
 `useDragSource` and `useDropTarget` (see [Dragging between windows](#dragging-between-windows)), which
 works the same inside one window. The garage sample's Workshop window is Service beside Rides.
+
+`fixed` is an edge that doesn't move, for panes a layout places itself: no edge to grab, focus or announce (no
+separator), no keys and no resize cursor. `size`, within `min` and `max`, places it, and `remember` is ignored.
+`gap` (px) with `fixed` leaves an empty strip that wide between the sections, where the 1px line would be: no line is
+drawn, and what is behind the split (the window's ground) shows; in forced colours, where both sections are `Canvas`, a 1px
+`CanvasText` line runs down its middle. A `gap` on an edge that moves is ignored, as that
+edge needs its line to grab.
+
+#### On a folding phone: at the hinge
+
+`fold` puts the edge at an open folding phone's hinge: the sections meet it exactly, and its width is left empty. It
+is fixed, as `fixed`. Where the hinge is comes from the host, which reads it natively and sets four tokens, in px from
+the viewport, as the Viewport Segments API and Jetpack WindowManager give them:
+
+| Token | What | Without a hinge |
+|---|---|---|
+| `--desk-fold-left`, `--desk-fold-width` | a hinge from top to bottom, the sections side by side | unset |
+| `--desk-fold-top`, `--desk-fold-height` | a hinge across, with `orientation="vertical"` | unset |
+
+```js
+// On the web: the Viewport Segments API (window.viewport.segments), where the browser has it.
+const place = () => {
+  const [first, second] = window.viewport?.segments ?? []
+  const root = document.documentElement.style
+  for (const token of ['left', 'width', 'top', 'height']) root.removeProperty(`--desk-fold-${token}`)
+  if (!first || !second) return // one segment: no hinge, or folded shut
+  if (second.left > first.left) {
+    root.setProperty('--desk-fold-left', `${first.right}px`)
+    root.setProperty('--desk-fold-width', `${second.left - first.right}px`)
+  } else {
+    root.setProperty('--desk-fold-top', `${first.bottom}px`)
+    root.setProperty('--desk-fold-height', `${second.top - first.bottom}px`)
+  }
+}
+place()
+addEventListener('resize', place) // the segments change with a resize
+// In Capacitor: the same four tokens, from a plugin that reads Jetpack WindowManager's FoldingFeature bounds each
+// time the posture changes. Those are physical px from the app window's corner: less the WebView's own place in that
+// window (where the app isn't edge to edge), then divided by devicePixelRatio.
+```
+
+```tsx
+<Split side={<Mailboxes />} fold>
+  <Message />
+</Split>
+```
+
+The section before the hinge ends at it and the one after starts past it, whichever side the side section is at and
+whichever way the layout reads (a hinge is where it is, so under `dir="rtl"` the side section at the start is the one
+on the right of it); `min` and `max` don't apply there. The split measures where it starts in the viewport, as it and
+the viewport resize, as anything around it scrolls, as an animation or transition ends (a sheet it opened in has slid
+into place) and as a window frame around it moves, so it may start after a sidebar, inside a framed window, or inset
+by the safe area. A hinge outside the split, or across one of its ends (the split in a window on one screen only), is
+no place for the sections to meet: it is drawn at `size` with its line. Set the tokens on the root's own style (or in a rule after Desk's CSS, which declares them unset): the split reads them in CSS, so
+setting or changing them needs no other call. Where the screen folds with no gap (a width of `0px`), the 1px line is
+drawn over the crease, so two sections of one colour still read as two; where the hinge has width, the strip is empty.
+Without the tokens (a desktop, a phone that doesn't fold, or one folded shut) the split is drawn at `size` with its
+line, as `fixed`.
 
 `InfoTip` is an (i) holding what the view would explain if asked, so a window does not open with a
 paragraph everyone reads once. Explanation only: a warning belongs in front of people, not behind a
@@ -1493,7 +1555,8 @@ rules above, so every transport keeps them alike:
   that has it. When the
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
-  lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
+  lengths, font names, gradients, and an easing as `cubic-bezier()` of four plain numbers, x1 and x2
+  from 0 to 1; not `steps()` or `linear()`) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
   (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
 - **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
@@ -2533,8 +2596,10 @@ const shell = useRef<HostShellHandle>(null)
   a host that turns shortcuts into native accelerators maps it to its Super.
 - The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
   under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
-  can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
-  no gap. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
+  can start mid-flight; `slideOffsets(progress, direction, width, rightToLeft?)` places both views in whole pixels with
+  no gap, the next coming in from the right, or from the left where the host's page reads right to left (#606), as the
+  switcher's row runs; `WorkspaceSwitcher` and `createSwipeController` take a `rightToLeft()` for it, read as each
+  slide or swipe starts. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
   dock. `animate({ durationMs, step, clock: timerClock() })` steps them from a main process, and jumps to
   the end if frames stop, as they do for a hidden window.
 
@@ -2588,7 +2653,8 @@ and does what the overlay says:
   overview mirrors it, none where it is already in the middle; under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
-  keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
+  keys (Left and Right along the line, swapped in right to left), Home and End move the focus (a row too long to show
+  whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. It is modal: Tab and Shift+Tab keep the focus on the tile
   it is on, never the page beneath (#380), and a Tab from outside it, the dock's, comes to the tile highlighted. As in
   Mission Control, the dock and switcher still take clicks (#382): a workspace chosen there is chosen through the
@@ -2598,7 +2664,8 @@ and does what the overlay says:
   from assistive tech while it is open (`aria-modal`). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
   pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
   it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
-  with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
+  with their modifiers still held: ← moves the focus to the previous workspace and → to the next (in right to left
+  too, unlike the plain arrows, #658), and letting go of the modifiers
   goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
   it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).
   An arrow with Ctrl, Alt, ⌘ or Shift is never a plain one. They are `keys`, the platform's defaults when left
@@ -2614,11 +2681,13 @@ and does what the overlay says:
   size, at the same depth, on one line, the current one told by its focus and `aria-current`. A longer one is
   centred on the current workspace, or the focused one, its neighbours further back, running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
-  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle. The focus goes back where it was when the
+  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle.
+  Where the overview reads right to left (its own layer's `direction`, so a `dir="ltr"` part of the page keeps left to
+  right) the row mirrors, as the switcher's does: the first workspace at the right (#606). The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity, slide? }`, `slide` how far a row that fits has slid its centred workspace to the middle), `poseAt(plan, ms)` where they stand, and
-  `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
+  `overviewTiles(count, pose, width, rightToLeft?)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still; held, it counts as a pinch, so HostShell's dock, switcher,
   switching keys and Workspaces control act as during one (#386).
 
@@ -2659,7 +2728,8 @@ the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gestur
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
-slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
+slide still settling, a key's included (`slideTo`). Right to left (`rightToLeft()`) the next workspace is on the left and
+the desktops still follow the fingers: moving them right brings it in. A host closing calls `stop()`: no more frames, and no `arrive`.
 
 - **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
   mouse's sideways scroll on the background with Alt held looks like a swipe: a tilt wheel, or a high-resolution wheel
@@ -3267,6 +3337,10 @@ their duration is one of these, so an app's motion that reads them moves as Desk
 ```css
 .my-panel { transition: opacity var(--desk-duration-appear) var(--desk-ease); }
 ```
+
+A host passes these four to the apps it hosts with the rest of its theme, so they move in step with its shell. Its
+easing crosses as a keyword (`ease`, `ease-in-out`, …) or a `cubic-bezier()` of four plain numbers (x1 and x2 from
+0 to 1); `steps()` and `linear()` don't, and a hosted app keeps Desk's curve.
 
 Under reduced motion Desk stops movement rule by rule, not by shortening the tokens; stop your own the same way.
 
