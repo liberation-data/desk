@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
+import { lineKey } from './direction.js'
 
 /*
  * An outline: a list that shows how deep each row sits. A document's headings, a schema, a folder.
@@ -70,15 +71,16 @@ export function Outline({ rows, value, onChange, showing = NONE, label, classNam
     const here = rows[at]!
     const usable = (row: OutlineRow) => !row.disabled
     const target: OutlineRow | undefined = (() => {
-      switch (event.key) {
+      // Left and Right by the line, read at the tree: in right to left a row's contents sit to its left.
+      switch (lineKey(event) ?? event.key) {
         case 'ArrowDown': return rows.slice(at + 1).find(usable)
         case 'ArrowUp': return rows.slice(0, at).reverse().find(usable)
         case 'Home': return enabled[0]
         case 'End': return enabled.at(-1)
         // Out to what this row sits inside, as a tree does.
-        case 'ArrowLeft': return rows.slice(0, at).reverse().find(row => row.depth < here.depth && usable(row))
+        case 'start': return rows.slice(0, at).reverse().find(row => row.depth < here.depth && usable(row))
         // In to the first row inside this one, if it has any.
-        case 'ArrowRight': {
+        case 'end': {
           const inside = rows.slice(at + 1)
           const end = inside.findIndex(row => row.depth <= here.depth)
           return (end < 0 ? inside : inside.slice(0, end)).find(usable)
