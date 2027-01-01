@@ -1017,6 +1017,40 @@ describe('a fixed split, and one at a fold (desk#613)', () => {
     expect(split().style.getPropertyValue('--desk-split-x')).toBe('160px')
   })
 
+  it.each([
+    ['animationend', 'in the page'],
+    ['transitionend', 'in the page'],
+    ['animationend', 'in a shadow root'],
+  ])('fold, measures again at %s around it %s: a sheet it opened in slides, with no resize or scroll', (type, where) => {
+    let left = 80
+    Element.prototype.getBoundingClientRect = function () {
+      const at = this.classList.contains('desk-split') ? left : 0
+      return { left: at, top: 0, right: at + 700, bottom: 700, width: 700, height: 700, x: at, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = where === 'in a shadow root' ? host.attachShadow({ mode: 'open' }) : host
+    const container = root.appendChild(document.createElement('div'))
+    const added = vi.spyOn(EventTarget.prototype, 'addEventListener')
+    const removed = vi.spyOn(EventTarget.prototype, 'removeEventListener')
+    const { unmount } = render(<Split side={<p>side</p>} fold><p>main</p></Split>, { container })
+    const box = container.querySelector<HTMLElement>('.desk-split')!
+    left = 102
+    // Neither crosses a shadow root's edge, and neither bubbles to the split from the ancestor that moved.
+    act(() => void container.dispatchEvent(new Event(type, { bubbles: true })))
+    expect(box.style.getPropertyValue('--desk-split-x')).toBe('102px')
+    // The split's own listeners, on the document and on its shadow root (React's are on the container, and stay).
+    const mine = added.mock.calls.map((call, i) => [added.mock.contexts[i], ...call] as const)
+      .filter(([on, name]) => name === type && on !== container)
+    unmount()
+    expect(mine.length).toBe(where === 'in the page' ? 1 : 2)
+    for (const [on, name, listener] of mine) {
+      expect(removed.mock.calls.some((call, i) => removed.mock.contexts[i] === on && call[0] === name && call[1] === listener)).toBe(true)
+    }
+    added.mockRestore()
+    removed.mockRestore()
+    host.remove()
+  })
+
   it('fold, measures again where its window moves in the same change that takes the key window from it', async () => {
     let left = 80
     Element.prototype.getBoundingClientRect = function () {

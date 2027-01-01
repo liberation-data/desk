@@ -92,8 +92,8 @@ export interface SplitProps {
    * is at and whichever way the layout reads: a hinge is where it is. `min` and `max` don't apply there. Without
    * them (no fold, or a phone folded shut), or with a hinge outside the split or across one of its ends, it is drawn at
    * `size`, with its line, as `fixed`. The split measures its own place in the viewport, as it resizes, as the window
-   * does, as anything around it scrolls and as a window frame around it moves, so it may start after a sidebar or
-   * inside a frame.
+   * does, as anything around it scrolls, as an animation or transition ends and as a window frame around it moves,
+   * so it may start after a sidebar or inside a frame.
    * Default false.
    */
   readonly fold?: boolean
@@ -233,7 +233,8 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
    * At a fold, where the split's content box starts in the viewport and how big it is, in px, as the fold tokens are
    * given: CSS takes it from the hinge's place, so the panes meet it wherever the split starts (after a sidebar, inside a
    * frame, inset by the safe area), and tells a hinge outside the split. Measured again as the split resizes, as the
-   * viewport does (a fold opening or turning does both), as anything around it scrolls and as a window frame around it
+   * viewport does (a fold opening or turning does both), as anything around it scrolls, as an animation or transition
+   * ends (a sheet it opened in has slid into place) and as a window frame around it
    * moves (followPlace, as a popover follows its control, though nothing here floats or closes). The tokens themselves are read by CSS, so a host that sets or
    * changes them needs to tell the split nothing.
    */
@@ -260,9 +261,15 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     }
     const stop = followPlace(root, read, box)
     const sizes = observeSize(box, read)
+    // Measured mid-way through an entrance (a sheet sliding in, a wizard's step), it would stay out by what was left of
+    // the slide: nothing resizes or scrolls as that ends. Neither event leaves a shadow root, so the split's is heard too.
+    const roots = new Set<Node>([box.ownerDocument, box.getRootNode()])
+    const ends = ['animationend', 'transitionend']
+    for (const end of ends) for (const root of roots) root.addEventListener(end, read, true)
     return () => {
       stop()
       sizes?.()
+      for (const end of ends) for (const root of roots) root.removeEventListener(end, read, true)
     }
   }, [fold])
 
