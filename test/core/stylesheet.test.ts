@@ -447,6 +447,8 @@ describe('a forced palette', () => {
       // The recessed ground under a source list and behind cards (desk#391): its rows and cards are drawn.
       '.desk-sidebar', '.desk-pane-body[data-recessed]', '.desk-recessed',
       '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark',
+      // A large title over a recessed pane stands on the recess, as the list does (desk#609): its words are drawn.
+      '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pane-header > .desk-pane-title[data-large]',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',

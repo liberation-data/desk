@@ -46,6 +46,12 @@ export interface PaneHeaderProps {
   readonly beside?: ReactNode
   /** What acts on everything in the pane — Refresh — on the title's line, at the trailing end. */
   readonly actions?: ReactNode
+  /**
+   * Draws the title as a phone's large title (desk#609): the largest step of the ramp (`--desk-text-hero`, 34px under
+   * the touch ramp), bold, standing in the content rather than on a band. For the top of a phone's screen; off, it is
+   * the pane's title as ever.
+   */
+  readonly large?: boolean
   readonly className?: string
 }
 
@@ -55,9 +61,9 @@ export interface PaneHeaderProps {
  * Sized from the type scale and padded to the window's clear edge, so every pane in an app titles
  * itself the same way without each one choosing a size.
  */
-export function PaneHeader({ title, beside, actions, className }: PaneHeaderProps) {
+export function PaneHeader({ title, beside, actions, large, className }: PaneHeaderProps) {
   return (
-    <div className={['desk-pane-title', className].filter(Boolean).join(' ')}>
+    <div className={['desk-pane-title', className].filter(Boolean).join(' ')} {...(large ? { 'data-large': '' } : {})}>
       <h2 className="desk-pane-title-text">{title}</h2>
       {drawsSomething(beside) && <div className="desk-pane-title-beside">{beside}</div>}
       {actions != null && <div className="desk-pane-title-actions">{actions}</div>}

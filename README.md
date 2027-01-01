@@ -257,6 +257,9 @@ moved or arranged. Windows you are not looking at stay mounted — their drafts,
 and are simply offstage and `inert`. A tablet with a trackpad reports a fine pointer, so it gets the
 desktop. Pass `layout="desktop"` or `layout="fullscreen"` to decide for yourself.
 
+The text stays the desk's size on touch. A phone app that wants a phone's sizes asks for them with
+`data-type-ramp="touch"` and titles its screens with `PaneHeader` `large` ([Inside a window: a pane](#inside-a-window-a-pane)).
+
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
 ## Dock
@@ -442,6 +445,19 @@ reading pane's messages; the header stays on the band. `Section` is a
 titled group inside it. Text that is not body text picks a step of the scale by class — `desk-text-small`,
 `desk-text-caption`, `desk-text-muted` — and the sizes themselves are tokens (`--desk-text-body`,
 `--desk-text-title`, …), so a window that has to differ does it by token, on purpose.
+
+A phone app asks for a phone's sizes with one attribute, `data-type-ramp="touch"`, on `<html>` or on any element it
+should size: body 17 instead of 14, up to a large title of 34 instead of 30 (caption 13, small 15, body 17, lead 20,
+title 22, display 28, hero 34), each still times the person's text size. Nothing turns it on by itself, not the
+fullscreen layout nor a touch screen, so an app that doesn't ask looks as it did. A phone's screen titles itself with
+a large title, in the content rather than on a band: `PaneHeader` `large` draws it at `--desk-text-hero`, bold, with
+`beside` and `actions` on its line.
+
+```tsx
+document.documentElement.dataset.typeRamp = 'touch'   // or <html data-type-ramp="touch"> in the page
+
+<Pane header={<PaneHeader large title="Inbox" actions={<Button>Edit</Button>} />}>…</Pane>
+```
 
 A list that can be refreshed takes `pull`: pulling it down past its top, on a trackpad or a touch screen, refreshes it.
 

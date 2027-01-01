@@ -378,7 +378,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Pane pull={{ label: 'Checking for new mail', busy, onPull }} …>   // pulled down past its top, on a trackpad or touch: onPull sets busy at once; the content stays down until it is false. A shortcut only: keep a Refresh or a menu command. busy begun elsewhere draws nothing
 const mark = usePull(scrollerRef, pull)   // the same for a list that scrolls itself: draw {mark} right before the scroller, in a parent without a gap
 // Without React, from the core: watchPulls(element, { onMove(drawnPx), onPull, onCancel }, { ready?: () => boolean }) → stop: counts at 120 px, drawn 64 px down at most
-<PaneHeader title={ReactNode} beside?={ReactNode} actions?={ReactNode} />   // the pane's title, a control beside it (outside the heading), and its Refresh, on one row
+<PaneHeader title={ReactNode} beside?={ReactNode} actions?={ReactNode} large?={boolean} />   // the pane's title, a control beside it (outside the heading), and its Refresh, on one row. large: a phone's large title, --desk-text-hero (34 under the touch ramp, else 30) bold, on the content's ground with no band or rule; still the h2
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
 <Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} sideScrolls? label?={string}>{rest}</Split>
@@ -401,6 +401,7 @@ const mark = usePull(scrollerRef, pull)   // the same for a list that scrolls it
 // --desk-page-tint (4% light, 5% dark) is how much --desk-accent is mixed into the page; 0% for the neutral alone.
 // text size by class, never px: desk-text-body | desk-text-small | desk-text-caption, plus desk-text-muted.
 // the scale is tokens: --desk-text-caption 12, -small 13, -body 14, -lead 16, -title 18, -display 24, -hero 30 (px at text size 100%, times --desk-text-scale).
+// the touch ramp, opt-in: data-type-ramp="touch" on <html> or any element → caption 13, small 15, body 17, lead 20, title 22, display 28, hero 34 (still times --desk-text-scale); for a phone app. Never automatic: fullscreen and a coarse pointer don't turn it on.
 <InfoTip label={string} placement?={'below'|'above'} align?={'start'|'end'}>{explanation}</InfoTip>
 // the (i) wears --desk-info (the title bar's green) so it is seen; retint it there, not in the selector.
 ```

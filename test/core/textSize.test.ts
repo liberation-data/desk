@@ -32,7 +32,9 @@ describe('the type scale', () => {
     const tokens = readFileSync('src/css/tokens.css', 'utf8')
     expect(tokens).toContain('--desk-text-scale: 1;')
     const sizes = [...tokens.matchAll(/--desk-text-(\w+): ([^;]+);/g)].filter(([, name]) => name !== 'scale')
-    expect(sizes.length).toBe(7)
+    // Seven steps, each set on the root and again by the touch ramp an app asks for (desk#609).
+    expect(new Set(sizes.map(([, name]) => name)).size).toBe(7)
+    expect(sizes.length).toBe(14)
     for (const [, , value] of sizes) expect(value).toMatch(/^calc\(\d+px \* var\(--desk-text-scale\)\)$/)
     expect(tokens).toContain('--desk-text-body: calc(14px * var(--desk-text-scale));')
   })
