@@ -39,6 +39,20 @@ describe('the type ramp and a theme passed on (#609)', () => {
     expect(root().style.getPropertyValue('--desk-text-scale')).toBe('1.25')
     expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
   })
+
+  it('a host passes on its easing, so a hosted app moves on the same curve as the shell (#637)', () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/tokens.css', 'utf8')
+    document.head.append(style)
+    made = [style]
+    root().style.setProperty('--desk-ease', 'cubic-bezier(.2, 0, 0, 1)')
+    const passed = appliedTheme()
+    root().style.removeProperty('--desk-ease')
+    expect(passed.tokens['--desk-ease']).toBe('cubic-bezier(.2, 0, 0, 1)')
+    applyTheme(passed)
+    expect(root().style.getPropertyValue('--desk-ease')).toBe('cubic-bezier(.2, 0, 0, 1)')
+    root().style.removeProperty('--desk-ease')
+  })
 })
 
 describe('a theme from a host on an older Desk (#609)', () => {
