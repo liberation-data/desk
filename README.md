@@ -795,7 +795,7 @@ import { TokenField } from '@liberation-data/desk/react'
   validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
   suggestionDetail={p => p.foundAs}              // optional: a suggestion's second line ("Mum (Robin Sample)"); '' for none
-  suggestionIcon={p => <Avatar person={p} />}    // optional: a picture before each suggestion, 24px, never read
+  suggestionIcon={p => <Avatar name={p.name || p.address} size="small" decorative />} // optional: a picture before each suggestion, 24px, never read
   tokenTint={p => p.colour}                      // optional: a CSS colour per token (the initials circle's), or undefined
   markMatch                                      // optional: the typed letters marked in each suggestion
   tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
@@ -832,8 +832,8 @@ token's edit, the selection and the focus follow the token itself as the value c
 keeps them; removed, its edit ends with nothing put back (its changed text moves into the field's text if that is
 empty, else it is dropped and announced). A suggestion shows `fullText` under its label when the two differ;
 `suggestionDetail` gives a line of the app's own instead (how the person was found, the address alone), `''` none,
-and `undefined` keeps `fullText`. `suggestionIcon` draws a picture before each one, an avatar's photo or initials,
-24px and hidden from assistive technology, so an option's name stays its label and its second line. `markMatch`
+and `undefined` keeps `fullText`. `suggestionIcon` draws a picture before each one, an avatar's photo or initials (a small `Avatar`, `decorative`),
+24px at the default text size and hidden from assistive technology, so an option's name stays its label and its second line. `markMatch`
 marks the typed letters, the first match of the trimmed text in any case, in bold in the row's own ink, cut from
 plain text and never read as HTML. As the list opens and its count changes, the field says it politely: "4
 suggestions", "1 suggestion", or "No suggestions" when a search finds none. Typing on says nothing while the count
@@ -947,6 +947,52 @@ full width of its container, its words no wider than the measure, and short of r
 - **`action`** is one button, what the person can do about it. Leave it out where trying again can't help, and say
   what to do instead (HIG.md §8, "No Try again where trying again can't help").
 - A look changes only its radius, a step inside the window's. Forced colours keep its edge and the mark's shape.
+
+## Avatars
+
+```tsx
+import { Avatar, avatarInitials } from '@liberation-data/desk/react'
+
+<Avatar name="Alex Rivera" />                                  // a person's circle, "AR", a hue from the name
+<Avatar name="Alex" seed={contact.id} src={contact.photo} />   // the photo once it loads; "A" until then, and if it fails
+<Avatar name="Build bot 2" kind="agent" tone="accent" size="large" />
+<Avatar name="Build bot 2" kind="agent" background={look.fill} foreground={look.ink}>{look.pattern}</Avatar>
+<Avatar name={person.name} size="small" decorative />          // the name written beside it: a row, a suggestion
+```
+
+Who, at a glance: a person is a circle, an agent a rounded square, so people and agents side by side are told apart by
+shape. A picture of someone, never a control: for something to press, put it in a `Button` or a row.
+
+- **Named by `name`.** It is `role="img"` with `name` as its label, and what is drawn in it is hidden from the reader.
+  Where the name is written beside it (a row, a TokenField suggestion), `decorative` hides it altogether
+  (`aria-hidden`), so the name is read once.
+- **Initials** (`avatarInitials(name)`, exported for an app's own use): the first letter of each of the first two words,
+  split on anything that isn't a letter, upper-cased. One word gives one letter ("Alex" → "A"); an address is read by
+  its part before the @ ("alex.rivera@example.org" → "AR"); a Chinese, Japanese or Korean name gives its first character
+  ("山田太郎" → "山"); a letter keeps its combining marks; a letter that upper-cases to two (ß) stays as it is. Where no
+  letter is left (an emoji, a number) it is "?", never empty. Their own direction (`dir="auto"`), so a right-to-left
+  name's letters are in its order.
+- **`children`** replace the initials: an app's own letters (as its server computes them) or mark (an SVG fills the
+  shape, in the avatar's ink as `currentColor`). Drawn in the shape at the initials' size, and hidden from the reader too.
+- **`src`**: a picture's URL (a `data:` URL too), over the initials once it has loaded, cropped to the shape. Until
+  then the initials show, and for good if it fails, so there is never a broken image; a new `src` starts again. It is
+  `loading="lazy"`, `decoding="async"` and `referrerPolicy="no-referrer"`, with `alt=""`: the avatar's name says who.
+- **The fill.** `tone`: `neutral` (a quiet fill of the ink, with ink), `accent` (the accent under white, as the default
+  button), `ok` and `bad` (`--desk-ok-fill` and `--desk-bad-fill` under white). Without a tone, one of eight hues
+  (`--desk-avatar-1` … `--desk-avatar-8`, under `--desk-on-avatar`) chosen by a stable hash of `seed`, the name unless
+  given: pass the person's id, and two people called Alex differ. Each tone and hue holds its letters at 4.5:1 or more,
+  light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
+- **`background` and `foreground`**: an app's own colours (an agent's chosen look), any CSS colours, over the tone and
+  the hue. They are set on the avatar as `--desk-avatar-background` and `--desk-avatar-foreground`; their contrast is
+  then the app's to keep.
+- **A tone is never a state by itself.** "Needs you" or "Working" is said in words beside it (HIG.md §2, never colour
+  alone); there is no status dot.
+- **Sizes**: `small`, `regular` (the default) and `large`, 24, 32 and 44px at the default text size, and times the
+  person's text size, as a control that holds text is; the letters are from the type scale at about 0.4 of the size
+  (caption, small and title), so they are never cropped at 150% or on the touch ramp. `small` fits a TokenField
+  suggestion's slot, which grows with the text too; `large` is a phone's 44px row.
+- The same in every look: an avatar is content, not chrome. Forced colours drop the fill and keep the shape with a
+  line. It is laid out in logical properties and is not drawn while `hidden`.
 
 ## Page dots
 

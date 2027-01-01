@@ -779,6 +779,9 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 ### Lists and tables
 
 - A list row has one primary line and at most one secondary line.
+- **Who is marked by shape** (`Avatar`): a person is a circle and an agent a rounded square, so people and agents side by
+  side are told apart without colour. An avatar's tone is never a state by itself: "Needs you" is said in words beside
+  it. Beside a written name it is a picture, hidden from the reader; alone, the name is its label.
 - **Which list.** A desktop's lists are `Table` (rows people read, sort and choose from) and `Sidebar` (a few places in
   a window), 28px rows under a pointer. A phone's or a tablet's screen built for a finger, above all a settings-like one,
   is **inset-grouped lists** (`List`): rounded cards on the recess, rows 44px at the least and split by hairlines, a quiet

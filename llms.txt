@@ -766,7 +766,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // changes, else insert + take(); edit, selection, focus, drags and the menu's token follow
                                                   // the token by id, never its place or an equal item; itemKey matches items made anew
                                                   // a suggestion's second line: suggestionDetail ('' none, undefined → fullText
-                                                  // when it differs); suggestionIcon: a 24px picture first (aria-hidden, out of the
+                                                  // when it differs); suggestionIcon: a 24px picture first (<Avatar size="small" decorative>; aria-hidden, out of the
                                                   // name); markMatch: typed letters bold (<mark>, plain text, not read); the count
                                                   // said politely as it changes ("4 suggestions", "No suggestions")
 <CodeBlock code language?={'python'|'typescript'|'javascript'|'kotlin'|'yaml'|'shell'|'json'|'text'}
@@ -814,6 +814,30 @@ warn, on a disc for bad), the spinner's ring (`busy`) and the action sit outside
 Tones are info, warn and bad; no ok, unlike Toast's neutral/ok/bad: that things are fine needs no line that stays (say it
 with a toast). Plain words in its children and the button in `action`: the children mount again about 150 ms after it
 arrives, so a control there would lose its state and focus.
+
+### Avatars
+
+```tsx
+<Avatar name kind?={'person'|'agent'} src? tone?={'neutral'|'accent'|'ok'|'bad'} seed? background? foreground?
+        size?={'small'|'regular'|'large'} decorative? className?>{children? in place of the initials}</Avatar>
+avatarInitials(name: string): string
+```
+
+Who, at a glance: a person a circle, an agent a rounded square (the same in every look). Not a control: put it in a
+Button or a row. `role="img"` named by `name`; `decorative` (the name written beside it: a row, a TokenField
+suggestion) makes it `aria-hidden`. What is drawn in it is always hidden from the reader. Initials
+(`avatarInitials`): the first letter of each of the first two words, split on non-letters (\p{L}, combining marks
+kept), upper-cased; one word → one letter; an address → its part before the @ ("alex.rivera@example.org" → "AR");
+a CJK name → its first character; "?" when no letter is left, never empty; `dir="auto"`. `children` replace the initials (an app's
+own letters, or an SVG mark filling the shape in `currentColor`). `src`: shown over the initials once loaded; the initials
+until then and for good if it fails (no broken image); a new `src` starts again; lazy, async, no referrer, `alt=""`.
+Fill: `tone` if given (neutral: ink on a 14% ink fill; accent: `--desk-accent-filled` under `--desk-on-accent`; ok/bad:
+`--desk-ok-fill`/`--desk-bad-fill` under white), else one of eight hues `--desk-avatar-1..8` under `--desk-on-avatar`
+by a stable FNV-1a hash of `seed` (default `name`; pass an id so two of one name differ). All 4.5:1 or more light and
+dark. `background`/`foreground` (any CSS colour, set as `--desk-avatar-background`/`-foreground` on it) win over both,
+and their contrast is the app's. A tone is never a state alone: say "Needs you" in words beside it; no status dot. Sizes
+24/32/44px at the default text size, times `--desk-text-scale`; letters `--desk-text-caption`/`-small`/`-title`.
+Forced colours: the fill goes, a CanvasText line keeps the shape.
 
 ### Page dots
 
