@@ -112,6 +112,10 @@ describe('a window’s edges and corners', () => {
       Object.assign(at, { left: 300, top: 200 })
       act(() => desk.float('notes', { x: 300, y: 200, width: 400, height: 300 }))
       expect(SIDES.map(out)).toEqual(['', '', '', ''])
+      // Part way off the stage, the side off it comes to the frame, never further in over what is in the window.
+      Object.assign(at, { left: -50, top: 200 })
+      act(() => desk.float('notes', { x: -50, y: 200, width: 400, height: 300 }))
+      expect(SIDES.map(out)).toEqual(['', '0px', '', ''])
     } finally {
       for (const [name, descriptor] of saved) {
         if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
@@ -214,7 +218,9 @@ describe('a window’s edges and corners', () => {
 
 /* The stylesheet's geometry: from a window's frame, how far out each part reaches and how far in. */
 describe('the band’s geometry (windows.css, looks.css)', () => {
-  const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))).filter(rule => rule.at.length === 0)
+  // With, last, what Desktop.tsx sets on the layer for a side the stage leaves no room outside: every side, here.
+  const inside = `.desk-window-edges[data-in] { ${SIDES.map(side => `--desk-edge-out-${side}: 0px`).join('; ')} }`
+  const rules = parse([...PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })), { part: 'inline', css: inside }]).filter(rule => rule.at.length === 0)
 
   /** The declared value of `name` for `element`: its own rules, then, for a custom property, its parents'. */
   const declared = (element: Element | null, name: string): string | undefined => {
@@ -241,8 +247,8 @@ describe('the band’s geometry (windows.css, looks.css)', () => {
     return Number(new Function(`return (${sum})`)())
   }
 
-  const build = (look?: string) => {
-    document.body.innerHTML = `<div ${look ? `data-look="${look}"` : ''}><div class="desk-window-edges">${SIDES.map(side => `<div class="desk-edge" data-edge="${side}"></div>`).join('')}${CORNERS.map(corner => `<div class="desk-grip" data-corner="${corner}"></div>`).join('')}</div></div>`
+  const build = (look?: string, brought = false) => {
+    document.body.innerHTML = `<div ${look ? `data-look="${look}"` : ''}><div class="desk-window-edges"${brought ? ' data-in' : ''}>${SIDES.map(side => `<div class="desk-edge" data-edge="${side}"></div>`).join('')}${CORNERS.map(corner => `<div class="desk-grip" data-corner="${corner}"></div>`).join('')}</div></div>`
     return document.querySelector('.desk-window-edges')!
   }
   const across = (side: string) => (side === 'left' || side === 'right' ? 'width' : 'height')
@@ -274,6 +280,27 @@ describe('the band’s geometry (windows.css, looks.css)', () => {
       const reach = look === 'windows' && corner === 'top-right' ? 5 : vertical === 'top' ? 10 : 16
       expect(rowLength + sideOffset).toBe(reach)
       expect(columnLength + rowOffset).toBe(reach)
+    },
+  )
+
+  it.each(SIDES)('brought in, the %s edge is 5px inside the frame', side => {
+    const edge = build(undefined, true).querySelector(`[data-edge="${side}"]`)!
+    const offset = px(edge, declared(edge, side))
+    const thickness = px(edge, declared(edge, across(side)))
+    expect({ out: -offset, in: thickness + offset }).toEqual({ out: 0, in: 5 })
+  })
+
+  it.each(['mac', 'gnome', 'windows'].flatMap(look => CORNERS.map(corner => [look, corner] as const)))(
+    'brought in, in the %s look, the %s corner is 5px inside along both edges, and reaches no further along them',
+    (look, corner) => {
+      const grip = build(look, true).querySelector(`[data-corner="${corner}"]`)!
+      const [vertical, horizontal] = corner.split('-') as [string, string]
+      const rowOffset = px(grip, declared(grip, vertical))
+      const sideOffset = px(grip, declared(grip, horizontal))
+      expect({ out: [-rowOffset, -sideOffset], row: px(grip, declared(grip, 'height')), column: px(grip, after(grip, 'width')) }).toEqual({ out: [0, 0], row: 5, column: 5 })
+      // Clear of the close control, 12px in and 8px down on a Mac, flush to the corner on Windows.
+      const reach = look === 'windows' && corner === 'top-right' ? 5 : vertical === 'top' ? 10 : 16
+      expect({ along: px(grip, declared(grip, 'width')), down: px(grip, after(grip, 'height')) }).toEqual({ along: reach, down: reach })
     },
   )
 

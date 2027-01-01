@@ -54,6 +54,7 @@ describe('widgets', () => {
     expect(stage?.firstElementChild).toBe(box())
     // The window's edges are drawn beside it, after it.
     expect(stage?.lastElementChild?.previousElementSibling?.getAttribute('data-desk-window')).toBe('rides')
+    expect(stage?.lastElementChild?.getAttribute('data-desk-edges')).toBe('rides')
     expect(box()?.dataset.corner).toBe('top-right')
     update({ widgets: THREE, widgetCorner: 'bottom-left' })
     expect(box()?.dataset.corner).toBe('bottom-left')
