@@ -55,7 +55,7 @@ const MAX_SCALE = 1000
 const VELOCITY_MS = 80
 
 const outsideWindows = (target: EventTarget | null) =>
-  typeof Element !== 'undefined' && target instanceof Element && !target.closest(`[${WINDOW_ATTRIBUTE}], .desk-widget-list`)
+  typeof Element !== 'undefined' && target instanceof Element && !target.closest(`[${WINDOW_ATTRIBUTE}], .desk-window-edges, .desk-widget-list`)
 
 /** Watches `element` for swipes and pinches that start on its background and passes each on. Returns a stop. */
 export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) => void, options: SwipeOptions = {}): () => void {

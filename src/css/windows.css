@@ -515,12 +515,25 @@
 }
 
 /*
- * Edges and corners a window resizes from: invisible, only the cursor says they are there. Inside the
- * window, so nothing clips them. The top ones are shallow enough to pass above the title bar's controls.
+ * Edges and corners a window resizes from: invisible, only the cursor says they are there. As on a Mac, they are a
+ * band outside the window's frame, 4px wide, and over its 1px border too, so a press on the border resizes; never
+ * over what is in the window, whose scroll bars reach its side and bottom. The window clips to its rounded corners,
+ * so they are drawn beside it, in the stage, laid over its box by Desktop.tsx. Where the stage would cut the band off,
+ * a window against its edge or filling it, Desktop.tsx brings that side in (--desk-edge-out-* below 4px), still 5px.
  */
+.desk-window-edges {
+  --desk-edge-out-top: 4px;
+  --desk-edge-out-left: 4px;
+  --desk-edge-out-right: 4px;
+  --desk-edge-out-bottom: 4px;
+  position: absolute;
+  pointer-events: none;
+}
+
 .desk-edge,
 .desk-grip {
   position: absolute;
+  pointer-events: auto;
   touch-action: none;
 }
 
@@ -533,11 +546,11 @@
 }
 
 .desk-edge[data-edge="left"] {
-  left: 0;
+  left: calc(-1 * var(--desk-edge-out-left));
 }
 
 .desk-edge[data-edge="right"] {
-  right: 0;
+  right: calc(-1 * var(--desk-edge-out-right));
 }
 
 .desk-edge[data-edge="top"],
@@ -549,34 +562,65 @@
 }
 
 .desk-edge[data-edge="top"] {
-  top: 0;
+  top: calc(-1 * var(--desk-edge-out-top));
 }
 
 .desk-edge[data-edge="bottom"] {
-  bottom: 0;
+  bottom: calc(-1 * var(--desk-edge-out-bottom));
 }
 
+/*
+ * A corner is an L in the same band, from its outer corner along both edges as far as the grip reaches in: the grip is
+ * the arm along the top or bottom, its ::after the arm up or down the side. The top ones reach 10px, so even brought
+ * in they stay clear of the Mac's close control, 12px in and 8px down, and of GNOME's at the other end.
+ */
 .desk-grip {
-  width: 16px;
-  height: 16px;
+  --desk-grip-reach: 16px;
+  width: calc(var(--desk-grip-reach) + var(--desk-grip-out-x));
+  height: 5px;
 }
 
-/* Clear of the Mac's close control, 12px in and 8px down, and of GNOME's at the other end. */
+.desk-grip::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: calc(var(--desk-grip-reach) + var(--desk-grip-out-y));
+}
+
 .desk-grip[data-corner^="top"] {
+  --desk-grip-reach: 10px;
+  --desk-grip-out-y: var(--desk-edge-out-top);
+  top: calc(-1 * var(--desk-grip-out-y));
+}
+
+.desk-grip[data-corner^="top"]::after {
   top: 0;
-  width: 10px;
-  height: 10px;
 }
 
 .desk-grip[data-corner^="bottom"] {
+  --desk-grip-out-y: var(--desk-edge-out-bottom);
+  bottom: calc(-1 * var(--desk-grip-out-y));
+}
+
+.desk-grip[data-corner^="bottom"]::after {
   bottom: 0;
 }
 
 .desk-grip[data-corner$="left"] {
+  --desk-grip-out-x: var(--desk-edge-out-left);
+  left: calc(-1 * var(--desk-grip-out-x));
+}
+
+.desk-grip[data-corner$="left"]::after {
   left: 0;
 }
 
 .desk-grip[data-corner$="right"] {
+  --desk-grip-out-x: var(--desk-edge-out-right);
+  right: calc(-1 * var(--desk-grip-out-x));
+}
+
+.desk-grip[data-corner$="right"]::after {
   right: 0;
 }
 

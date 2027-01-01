@@ -143,10 +143,9 @@
   align-self: center;
 }
 
-/* Close is flush to the corner here, so the corner takes no more of it than the top edge does. */
+/* Close is flush to the corner here, so a corner brought in takes no more of it than the top edge does. */
 [data-look="windows"] .desk-grip[data-corner="top-right"] {
-  width: 5px;
-  height: 5px;
+  --desk-grip-reach: 5px;
 }
 
 /* The (i) is first in the document, at the start of the bar: the end is the controls'. */

@@ -204,12 +204,14 @@ describe('a bare window', () => {
     mountDesk()
     const inbox = shown('inbox')
     expect(inbox.hasAttribute('data-bare')).toBe(true)
-    expect(inbox.querySelector('.desk-titlebar, .desk-edge, .desk-grip')).toBeNull()
+    expect(inbox.querySelector('.desk-titlebar')).toBeNull()
+    expect(document.querySelector('[data-desk-edges="inbox"]')).toBeNull()
     expect(screen.getByRole('region', { name: 'Inbox' })).toBe(inbox)
     // The others keep their frames, and float over it.
     const compose = shown('compose')
     expect(compose.hasAttribute('data-bare')).toBe(false)
     expect(compose.querySelector('.desk-titlebar')).toBeTruthy()
+    expect(document.querySelector('[data-desk-edges="compose"] .desk-edge')).toBeTruthy()
     expect(compose.dataset.mode).toBe('floating')
   })
 
@@ -547,7 +549,7 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       drag(bar('a'), [500, 150], [500, 0])
       expect(drawn('a').getBoundingClientRect().top).toBe(ROW)
       act(() => desk.float('a', { x: 300, y: 100, width: 400, height: 300 }))
-      drag(drawn('a').querySelector('[data-edge="top"]')!, [500, 136], [500, 0])
+      drag(document.querySelector('[data-desk-edges="a"] [data-edge="top"]')!, [500, 136], [500, 0])
       expect(frameOf(desk, 'a')).toEqual({ x: 300, y: 0, width: 400, height: 400 })
     })
 

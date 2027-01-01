@@ -28,6 +28,7 @@ import { TitleProgress } from './windowProgress.js'
 import { AssistSignLabel, useAssistSign } from './assistSign.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
 import { WindowControls } from './windowControls.js'
+import { observeSize } from './place.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 
@@ -587,6 +588,28 @@ function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest
   }
 }
 
+/** How far outside its frame a window's resize band reaches (windows.css), where the stage leaves room for it. */
+const EDGE_OUT = 4
+const SIDES = ['top', 'left', 'right', 'bottom'] as const
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
+
+/**
+ * Lays a window's edges over its box: beside the window, in the stage, as the window clips what is in it to its
+ * corners. Where the stage would cut the band off, a window against its edge or filling it, that side comes in by as
+ * much (`--desk-edge-out-*`), so it is still 5px and still resizes; elsewhere the stylesheet's band stands.
+ */
+function placeEdges(window: HTMLElement | null, edges: HTMLElement | null) {
+  const stage = window?.parentElement
+  if (!window || !edges || !stage) return
+  const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = window
+  Object.assign(edges.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
+  const room = { top: y, left: x, right: stage.clientWidth - x - width, bottom: stage.clientHeight - y - height }
+  for (const side of SIDES) {
+    if (room[side] >= EDGE_OUT) edges.style.removeProperty(`--desk-edge-out-${side}`)
+    else edges.style.setProperty(`--desk-edge-out-${side}`, `${Math.max(0, room[side])}px`)
+  }
+}
+
 function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, hostControls = false, children }: WindowViewProps) {
   const desk = useDesk()
   const look = useLook()
@@ -595,6 +618,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const [live, setLive] = useState<Frame | null>(null)
   const element = useRef<HTMLElement>(null)
   const bar = useRef<HTMLElement>(null)
+  const edges = useRef<HTMLDivElement>(null)
   const [progress, setProgress] = useState<WindowProgress | undefined>(undefined)
   // What the content reports in place of the note and the (i) it was given: nothing, until it does.
   const [reportedNote, setNote] = useState<ReactNode>(undefined)
@@ -637,7 +661,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     event.preventDefault()
     const stage = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)
     const stageBox = stage && stageOrigin(stage)
-    const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
+    const windowBox = element.current?.getBoundingClientRect()
     // A filled window is freed exactly where it already sits, so it does not jump under the pointer; a capped one
     // is pulled from the size it is drawn at, which may not be its frame's.
     // One being moved from the keyboard starts from where it is shown: this press ends that mode, too late for this render.
@@ -709,6 +733,16 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const zoom = () => {
     if (layout === 'desktop' && !bare) desk.toggleMode(window.id)
   }
+
+  // Its edges follow its box, placed after every render (a drag's too) and as it or the stage changes size.
+  const framed = layout === 'desktop' && !bare && !hidden
+  useLayoutEffect(() => placeEdges(element.current, edges.current))
+  useEffect(() => {
+    if (!framed) return undefined
+    const place = () => placeEdges(element.current, edges.current)
+    const stops = [observeSize(element.current, place), observeSize(element.current?.parentElement, place)]
+    return () => stops.forEach(stop => stop?.())
+  }, [framed])
 
   const frame = layout === 'desktop' && !bare ? (live ?? keyed ?? (window.mode === 'floating' ? window.frame : null)) : null
   /*
@@ -869,17 +903,17 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
           </header>
         )}
         <div className="desk-body">{children}</div>
-        {layout === 'desktop' && !bare && (
-          <>
-            {(['top', 'left', 'right', 'bottom'] as const).map(side => (
-              <div key={side} className="desk-edge" data-edge={side} aria-hidden="true" onPointerDown={startGesture(side)} />
-            ))}
-            {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map(corner => (
-              <div key={corner} className="desk-grip" data-corner={corner} aria-hidden="true" onPointerDown={startGesture(corner)} />
-            ))}
-          </>
-        )}
       </section>
+      {framed && (
+        <div ref={edges} className="desk-window-edges" data-desk-edges={window.id} aria-hidden="true" style={{ zIndex: 10 + depth }} onPointerDownCapture={bringForward}>
+          {SIDES.map(side => (
+            <div key={side} className="desk-edge" data-edge={side} onPointerDown={startGesture(side)} />
+          ))}
+          {CORNERS.map(corner => (
+            <div key={corner} className="desk-grip" data-corner={corner} onPointerDown={startGesture(corner)} />
+          ))}
+        </div>
+      )}
     </OwnerContext.Provider></WindowContext.Provider>
   )
 }
