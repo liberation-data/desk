@@ -243,11 +243,14 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
 
   // A press on the row's words, its picture or its padding is its switch's or checkbox's, as the title's <label> passes
   // it on: never one on the control, on something else pressed, or on the title, which the browser passes on already.
+  // A click that ends a drag selecting the row's words selects them and presses nothing, as the browsers' labels do.
   const press = (event: MouseEvent<HTMLDivElement>) => {
     const title = label.current
     const control = title?.control
     const from = event.target as Element
     if (!title || !control?.matches(TOGGLED) || event.defaultPrevented || title.contains(from)) return
+    const selection = event.currentTarget.ownerDocument.getSelection()
+    if (selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return
     const own = from.closest('.desk-list-trailing, a, button, input, select, textarea, label, [tabindex]')
     if (own && event.currentTarget.contains(own)) return
     control.click()

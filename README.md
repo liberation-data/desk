@@ -1146,7 +1146,7 @@ row is the target, a chevron at its end (pointing left in right to left), and `d
 words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
 not a button, the control is. Its title is the `<label>` of a switch, a checkbox, a field or a select there with no label of
 its own (a Toggle or a Checkbox without `label`; the control's own `aria-label` comes first), and a press on the row's
-words or picture presses its switch or checkbox, as a phone's settings row does; a pop-up or a plain button is left to
+words or picture presses its switch or checkbox, as a phone's settings row does (a drag that selects the words presses nothing); a pop-up or a plain button is left to
 its own press. Any other control names itself: a button by its words or `aria-label`, a control of your own that isn't a
 button or an input by `aria-label`. In a row that opens
 something, `trailing` is part of its button, so only a badge or words go there. `selected` marks the row whose page is

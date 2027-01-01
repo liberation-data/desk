@@ -168,6 +168,32 @@ describe('a ListRow', () => {
     expect(box.checked).toBe(true)
   })
 
+  it('flips nothing on a click that ends a drag selecting the row’s subtitle, nor a disabled switch, nor for a link in its subtitle', async () => {
+    const user = userEvent.setup()
+    const followed = vi.fn((event: Event) => event.preventDefault())
+    const sync = vi.fn()
+    render(
+      <List label="Ride">
+        <ListRow title="Wi-Fi" subtitle={<>Home, <a href="#networks" onClick={e => followed(e.nativeEvent)}>other networks</a></>} trailing={<Wifi />} />
+        <ListRow title="Sync rides" subtitle="Needs an account" trailing={<Toggle checked={false} onChange={sync} disabled />} />
+      </List>,
+    )
+    const wifi = screen.getByRole('switch', { name: 'Wi-Fi' })
+    // The click a browser sends at the end of a drag, with its selection made (a drag on the title is the label's, which
+    // the browsers already leave alone: scripts/list-check.mjs).
+    const home = screen.getByText(/^Home/)
+    getSelection()!.selectAllChildren(home)
+    act(() => void home.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
+    expect(wifi.getAttribute('aria-checked')).toBe('true')
+    getSelection()!.removeAllRanges()
+    await user.click(screen.getByText('other networks'))
+    expect(followed).toHaveBeenCalledOnce()
+    expect(wifi.getAttribute('aria-checked')).toBe('true')
+    await user.click(screen.getByText('Needs an account'))
+    await user.click(screen.getByText('Sync rides'))
+    expect(sync).not.toHaveBeenCalled()
+  })
+
   it('leaves a press on the words of a row whose control isn’t a switch or checkbox alone: a pop-up doesn’t open, a button isn’t pressed', async () => {
     const user = userEvent.setup()
     const signOut = vi.fn()
