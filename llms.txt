@@ -686,7 +686,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
 ### Controls
 
 ```tsx
-<Button intent?={'normal'|'default'|'tinted'|'quiet'|'destructive'} size?={'regular'|'small'} icon? … />  // tinted: a secondary action beside the default (touch layouts mostly): accent words on 14% accent in the surface, an accent edge 3:1 on every ground; never the default
+<Button intent?={'normal'|'default'|'tinted'|'quiet'|'destructive'} size?={'regular'|'small'} icon? … />  // tinted: a secondary action beside the default (touch layouts mostly): accent words on 14% accent in the surface, an accent edge 3:1 on every opaque ground (normal's words and edge without relative colour); never the default
 <SegmentedControl options={{value,label,accessibleLabel? (said instead of a shorthand label: 'Chat (6)' shown, 'Chat, 6 matches' said),icon?,disabled?}[]} value onChange label size? disabled? width?={fit|fill} />  // arrows, Home/End; 2–5 options best, a filter row may have more: they scroll sideways, the selection kept in view
                                                   // selection is one sliding `.desk-segment-thumb`, not a fill on the option;
                                                   // on dark it is the surface lightened and tinted 14% with the accent;

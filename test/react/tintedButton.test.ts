@@ -62,6 +62,9 @@ function resolve(text: string, t: Tokens, accent: string, supports = true): Rgb 
   }
   const token = /^var\((--[\w-]+)\)$/.exec(text)?.[1]
   if (token) return named[token]?.() ?? (() => { throw new Error(`no value for ${text}`) })()
+  // An app's input Desk never sets (--desk-control-edge): its fallback.
+  const input = /^var\((--[\w-]+), ([\s\S]+)\)$/.exec(text)
+  if (input) return named[input[1]!]?.() ?? resolve(input[2]!, t, accent, supports)
   const mixed = /^color-mix\(in srgb, ([\s\S]+)\)$/.exec(text)
   if (mixed) {
     const [a, b] = splitTop(mixed[1]!).map(arg => { const m = /^([\s\S]+?)(?: (\d+)%)?$/.exec(arg)!; return { colour: m[1]!, share: m[2] ? Number(m[2]) / 100 : undefined } })
@@ -71,20 +74,26 @@ function resolve(text: string, t: Tokens, accent: string, supports = true): Rgb 
   throw new Error(`can't read ${text}`)
 }
 
-/** What a state ends with, as the cascade picks it: the state's own rule, else the intent's; with `supports`, the @supports rules read too. */
-const declared = (state: string, name: string, supports = true) => {
-  const last = (selector: string) => controls.filter(rule => rule.at.every(at => supports && at.startsWith('@supports')) && rule.opened.includes(selector) && rule.decls.has(name)).at(-1)?.decls.get(name)
-  return (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`)) ?? last(TINTED)
-}
+/** The last rule for exactly this selector that declares `name`; with `supports`, the @supports rules read too. */
+const last = (selector: string, name: string, supports: boolean) =>
+  controls.filter(rule => rule.at.every(at => supports && at.startsWith('@supports')) && rule.opened.includes(selector) && rule.decls.has(name)).at(-1)?.decls.get(name)
 
-/** The plain button's edge, which a tinted one keeps where it declares none of its own (HIG §6, controlEdge.test.ts). */
-const PLAIN_EDGE = 'color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))'
+/** What the tinted button itself declares for a state: the state's own rule, else the intent's. */
+const declared = (state: string, name: string, supports = true) =>
+  (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`, name, supports)) ?? last(TINTED, name, supports)
+
+/** What a state ends with, as the cascade picks it by specificity: the tinted state, the plain button's state, the
+    tinted button's, the plain button's. So where it declares no words or edge (without relative colour), the plain
+    button's own rules, hover's deeper edge included, are what is measured. */
+const computed = (state: string, name: string, supports = true) =>
+  (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`, name, supports) ?? last(`.desk-button:${state}:not(:disabled)`, name, supports))
+  ?? last(TINTED, name, supports) ?? last('.desk-button', name, supports)
 
 const STATES = ['rest', 'hover', 'active']
 const rows = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t, grounds }) => ACCENTS.flatMap(accent => STATES.map(state => {
-  const fill = resolve(declared(state, 'background', supports) ?? 'transparent', t, accent, supports)
-  const words = resolve(declared(state, 'color', supports) ?? 'var(--desk-ink)', t, accent, supports)!
-  const edge = resolve(declared(state, 'border-color', supports) ?? PLAIN_EDGE, t, accent, supports)
+  const fill = resolve(computed(state, 'background', supports)!, t, accent, supports)
+  const words = resolve(computed(state, 'color', supports)!, t, accent, supports)!
+  const edge = resolve(computed(state, 'border-color', supports) ?? /^\S+ \S+ (.+)$/.exec(computed(state, 'border', supports)!)![1]!, t, accent, supports)
   const under = grounds.map(g => ground(t, g, hex(accent)))
   return {
     at: `${name}, ${accent}, ${state}${supports ? '' : ', without relative colour'}`,
@@ -134,8 +143,9 @@ describe('the tinted button (#610)', () => {
   })
 
   it('is flat and secondary: no raised shadow, not the default\'s weight', () => {
-    expect(declared('rest', 'box-shadow')).toBe('none')
+    expect(computed('rest', 'box-shadow')).toBe('none')
     expect(declared('rest', 'font-weight')).toBeUndefined()
+    expect(computed('rest', 'font-weight')).toBe('500')
   })
 
   it('keeps its own edge when disabled, dimmed as every button is', () => {

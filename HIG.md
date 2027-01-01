@@ -627,7 +627,8 @@ at all. An app in a desktop window of its own (Electron, Tauri) is installed: it
   fill of the accent, with an edge in the accent, so they read as a step below the filled default, never as a second
   default: Return doesn't press one, and it is never the default. Not for Cancel (a normal button), not for
   something destructive, and not more than one beside a default; on a desktop layout a normal button is usually right.
-  In forced colours it is drawn as a normal button.
+  In forced colours it is drawn as a normal button, and without relative colour it keeps the pale fill with a normal
+  button's words and edge.
 - **Return never does what can't be taken back.** An action that overrides, deletes or grants access is never
   `intent="default"`: mark it destructive, or make the safe choice the default. A destructive `Alert` starts
   with the focus on Cancel, so Return cancels. A `Sheet` never starts on a destructive button: where one
