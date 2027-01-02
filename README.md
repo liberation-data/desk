@@ -967,7 +967,7 @@ shape. A picture of someone, never a control: for something to press, put it in 
   Where the name is written beside it (a row, a TokenField suggestion), `decorative` hides it altogether
   (`aria-hidden`), so the name is read once.
 - **Initials** (`avatarInitials(name)`, exported for an app's own use): the first letter of each of the first two words,
-  split on anything that isn't a letter, upper-cased. What is in brackets, round, square or curly (full-width too), is
+  split on anything that isn't a letter, upper-cased (the same in every locale, so a server and a browser agree). What is in brackets, round, square or curly (full-width too), is
   a note on the name and skipped ("Sam (ops)" → "S", "[bot] Build" → "B"), unless nothing else is left ("(ops)" → "O").
   One word gives one letter ("Alex" → "A"); an address is read by its part before the @ ("alex.rivera@example.org" →
   "AR"); a Chinese, Japanese or Korean name gives its first character ("山田太郎" → "山"); a letter keeps its combining

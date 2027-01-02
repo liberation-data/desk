@@ -82,8 +82,9 @@ for (const look of ['mac', 'gnome', 'windows']) {
               size: avatar.dataset.size,
               box: box.width,
               font: parseFloat(letters.fontSize),
-              ink: right - left + 1 / scale,
-              clearance,
+              // Null where nothing was drawn: an Infinity would not survive the trip out of the page.
+              ink: clearance === Infinity ? null : right - left + 1 / scale,
+              clearance: clearance === Infinity ? null : clearance,
             }
           })
         },
@@ -92,8 +93,8 @@ for (const look of ['mac', 'gnome', 'windows']) {
       for (const m of measured) {
         checked++
         rows.push({ where, ...m })
-        if (!(m.clearance >= MARGIN))
-          failures.push(`${where}: ${m.kind} ${m.size} "${m.initials}" ${m.clearance === Infinity ? 'draws nothing' : `is ${m.clearance.toFixed(2)}px inside its ${m.box}px shape, not ${MARGIN}`}`)
+        if (m.clearance === null || m.clearance < MARGIN)
+          failures.push(`${where}: ${m.kind} ${m.size} "${m.initials}" ${m.clearance === null ? 'draws nothing' : `is ${m.clearance.toFixed(2)}px inside its ${m.box}px shape, not ${MARGIN}`}`)
       }
     }
   }
@@ -103,7 +104,7 @@ await browser.close()
 await server.close()
 if (table) {
   console.log('where | kind | size | initials | box | font | ink width | clearance')
-  for (const r of rows) console.log(`${r.where} | ${r.kind} | ${r.size} | ${r.initials} | ${r.box} | ${r.font} | ${r.ink.toFixed(2)} | ${r.clearance.toFixed(2)}`)
+  for (const r of rows) console.log(`${r.where} | ${r.kind} | ${r.size} | ${r.initials} | ${r.box} | ${r.font} | ${r.ink?.toFixed(2) ?? '-'} | ${r.clearance?.toFixed(2) ?? '-'}`)
 }
 for (const failure of failures) console.log(failure)
 console.log(`${checked - failures.length} of ${checked} avatars keep their initials ${MARGIN}px inside the shape.`)

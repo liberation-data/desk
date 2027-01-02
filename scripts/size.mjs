@@ -188,7 +188,7 @@
  *   With main merged in later that day (List #616 and the day's other merges), `react` fits under List's 112.7
  *   (112.2 measured) and `css` went to 23.8 (22.8 measured, + 1).
  * `react` went from 114.2 to 115.4 on 2027-01-02 with Avatar (#614): a person's circle or an agent's square, its
- *   initials (avatarInitials), the seed's hue, a picture shown once loaded and dropped if it fails (114.4 measured, + 1).
+ *   initials (avatarInitials), the seed's hue, a picture shown once loaded and dropped if it fails (114.4 measured, + 1). Its review's fixes took it to 114.7, under that.
  *   `css` needed no raise: its sizes, tones, hues and the palette's tokens fit under 24.5 (24.4 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme

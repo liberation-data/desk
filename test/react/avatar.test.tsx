@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
 import { contrast, fromOklch, hex, mix, oklch } from '../contrast.js'
 import type { Rgb } from '../contrast.js'
@@ -57,6 +57,19 @@ describe('avatarInitials', () => {
     expect(avatarInitials('sam lee')).toBe('SL')
     // ß upper-cases to SS: two letters for one would read as two initials.
     expect(avatarInitials('ßam')).toBe('ß')
+  })
+
+  it('upper-cases the same in every locale, so a server and a browser draw the same initials', () => {
+    // A default locale of Turkish, where i upper-cases to İ.
+    const inLocale = String.prototype.toLocaleUpperCase
+    const spy = vi.spyOn(String.prototype, 'toLocaleUpperCase').mockImplementation(function (this: string) {
+      return inLocale.call(this, 'tr')
+    })
+    try {
+      expect(avatarInitials('ivy irwin')).toBe('II')
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('reads an address by its part before the @', () => {
@@ -217,6 +230,19 @@ describe('Avatar', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.org/c.png')
   })
 
+  it('tries a picture again when it comes back after another, or after none', () => {
+    const { container, rerender } = render(<Avatar name="Alex Rivera" src="https://example.org/a.png" />)
+    fireEvent.error(container.querySelector('img')!)
+    // Another, not yet loaded or failed, then the first again: a new src, so it is tried.
+    rerender(<Avatar name="Alex Rivera" src="https://example.org/b.png" />)
+    rerender(<Avatar name="Alex Rivera" src="https://example.org/a.png" />)
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.org/a.png')
+    fireEvent.error(container.querySelector('img')!)
+    rerender(<Avatar name="Alex Rivera" />)
+    rerender(<Avatar name="Alex Rivera" src="https://example.org/a.png" />)
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.org/a.png')
+  })
+
   it('shows a picture that loaded before it was watched, as one hydrated from the server’s page', () => {
     const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete')
     const natural = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
@@ -363,6 +389,12 @@ describe('Avatar’s stylesheet', () => {
   it('colours from tokens, not colours of its own', () => {
     const colours = mine.flatMap(rule => [...rule.decls].filter(([name]) => /color|background|border|fill|ink/.test(name)).map(([, value]) => value))
     for (const value of colours) expect(value, value).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i)
+  })
+
+  it('works the filled accent out on itself, so an accent set round an avatar is the one its accent tone takes', () => {
+    const defining = RULES.filter(rule => rule.part === 'tokens' && rule.decls.has('--desk-accent-filled'))
+    expect(defining.length).toBeGreaterThan(0)
+    for (const rule of defining) expect(rule.opened.join(',')).toMatch(/[ (,]\.desk-avatar[,)]/)
   })
 
   it('keeps its shape in a forced palette, where its fill is dropped', () => {

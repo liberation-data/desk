@@ -62,9 +62,12 @@ const JOINING = /^[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mon
 /** Drawn between two letters of a joining script, it keeps them apart as two letters, each in its own form. */
 const ZWNJ = '\u200c'
 
-/** Upper case, unless that makes one letter two (ß to SS), which would read as two initials. */
+/**
+ * Upper case, unless that makes one letter two (ß to SS), which would read as two initials. In no locale, so a server and
+ * a browser in different ones (Turkish: i to İ) draw the same initials.
+ */
 function upper(letter: string): string {
-  const up = letter.toLocaleUpperCase()
+  const up = letter.toUpperCase()
   return [...up].length === [...letter].length ? up : letter
 }
 
@@ -134,7 +137,8 @@ export function Avatar({
   className,
 }: AvatarProps) {
   const [picture, setPicture] = useState<Loading | null>(null)
-  // A new src starts again: what was known was about the old one.
+  // A new src starts again: what was known was about the old one, and is forgotten, so one that comes back is tried again.
+  if (picture !== null && picture.src !== src) setPicture(null)
   const state = src !== undefined && picture?.src === src ? picture.state : 'loading'
   const settle = useCallback((of: string, next: Loading['state']) => setPicture({ src: of, state: next }), [])
   // A picture that loaded before React watched it (hydrated from the server's page, or from the cache) fires no load.

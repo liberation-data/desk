@@ -827,7 +827,7 @@ Who, at a glance: a person a circle, an agent a rounded square (the same in ever
 Button or a row. `role="img"` named by `name`; `decorative` (the name written beside it: a row, a TokenField
 suggestion) makes it `aria-hidden`. What is drawn in it is always hidden from the reader. Initials
 (`avatarInitials`): the first letter of each of the first two words, split on non-letters (\p{L}, combining marks
-kept), upper-cased; bracketed parts ((), [], {} and full-width) skipped unless nothing else is left ("Sam (ops)" → "S",
+kept), upper-cased (in no locale); bracketed parts ((), [], {} and full-width) skipped unless nothing else is left ("Sam (ops)" → "S",
 "(ops)" → "O"); one word → one letter; an address → its part before the @ ("alex.rivera@example.org" → "AR");
 a CJK name → its first character; "?" when no letter is left, never empty; `dir="auto"`; two letters of a joining
 script (Arabic, Syriac, N'Ko, Mongolian…) drawn with U+200C between them (avatarInitials returns the letters alone). `children` replace the initials (an app's
