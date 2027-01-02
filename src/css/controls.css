@@ -1528,6 +1528,18 @@
   overflow: hidden;
 }
 
+/* Keep one column for portraits, including rows with a glyph or no picture (desk#666).
+   Size it for a 24px photo or initials at the user's larger text size, before any image loads. */
+.desk-sidebar-items > ul:has(.desk-sidebar-icon > :is(.desk-avatar, [data-avatar])) {
+  --desk-sidebar-portrait: calc(var(--desk-space-5) * max(1, var(--desk-text-scale)));
+  --desk-sidebar-placeholder: "";
+  --desk-sidebar-selection: color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface));
+  --desk-sidebar-selected-weight: var(--desk-weight-title);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--desk-space-1);
+}
+
 .desk-sidebar-section[data-folded] .desk-sidebar-items {
   grid-template-rows: 0fr;
   visibility: hidden;
@@ -1550,13 +1562,13 @@
   cursor: pointer;
 }
 
-.desk-sidebar-item:hover:not(:disabled) {
+.desk-sidebar-item:hover:not(:disabled, [data-current]) {
   background: color-mix(in srgb, var(--desk-ink) 7%, transparent);
 }
 
 .desk-sidebar-item[data-current] {
-  background: color-mix(in srgb, var(--desk-accent) 18%, transparent);
-  font-weight: 500;
+  background: var(--desk-sidebar-selection, color-mix(in srgb, var(--desk-accent) 18%, transparent));
+  font-weight: var(--desk-sidebar-selected-weight, 500);
 }
 
 .desk-sidebar-item:focus-visible {
@@ -1569,13 +1581,34 @@
   cursor: not-allowed;
 }
 
+.desk-sidebar-item:not(:has(> .desk-sidebar-icon))::before {
+  content: var(--desk-sidebar-placeholder, none);
+}
+
+/* Only a portrait changes the column. A glyph stays 16px even in that wider column. */
+.desk-sidebar-item:not(:has(> .desk-sidebar-icon))::before,
 .desk-sidebar-icon {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: var(--desk-sidebar-portrait, var(--desk-space-4));
+  height: var(--desk-sidebar-portrait, var(--desk-space-4));
   flex: none;
   color: var(--desk-muted);
+}
+
+.desk-sidebar-icon > * {
+  max-inline-size: var(--desk-space-4);
+  max-block-size: var(--desk-space-4);
+}
+
+.desk-sidebar-icon > :is(.desk-avatar, [data-avatar]) {
+  max-inline-size: var(--desk-sidebar-portrait);
+  max-block-size: var(--desk-sidebar-portrait);
+}
+
+/* An app's initials may outgrow their picture at larger text sizes. Keep the gap clear. */
+.desk-sidebar-icon:has(> [data-avatar]) {
+  overflow: hidden;
 }
 
 /* The accent as a mark on the recess's selected tint: held dark enough to stay 3:1 there (desk#391; tokens.css). */
@@ -1600,6 +1633,13 @@
   font-size: var(--desk-text-caption);
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+/* In a row with a portrait the count is secondary to the name. */
+:where(.desk-sidebar-items > ul:has(.desk-sidebar-icon > :is(.desk-avatar, [data-avatar]))) .desk-sidebar-badge {
+  padding: 0;
+  background: none;
+  text-align: end;
 }
 
 .desk-sidebar-footer {

@@ -438,6 +438,69 @@ const cascaded = (rules: readonly Rule[], element: Element | null, name: string,
   return inherited || value === 'inherit' ? cascaded(rules, element.parentElement, name, inherited) : undefined
 }
 
+describe('a sidebar’s icon column (desk#666)', () => {
+  const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }]).filter(rule => !rule.at.length)
+  // jsdom has no layout. Check the column inherited by every row, including one without a picture.
+  const column = (element: Element) => cascaded(rules, element, '--desk-sidebar-portrait', true)
+  const glyph = <svg role="img" width="16" height="16" />
+
+  it.each([
+    ['an image icon', <img alt="" src="inbox.svg" width="16" height="16" />],
+    ['an emoji', <span role="img" aria-label="Inbox">📥</span>],
+    ['a text glyph', '📥'],
+    ['an SVG', glyph],
+  ] as const)('keeps the whole section compact for %s', (_, icon) => {
+    mail([{ id: 'mail', items: [
+      { id: 'inbox', label: 'Inbox', icon, badge: 3 },
+      { id: 'wide', label: 'Wider label', icon: glyph },
+      { id: 'news', label: 'News' },
+    ] }])
+    const slot = item('inbox').querySelector('.desk-sidebar-icon')
+    expect(column(item('wide'))).toBeUndefined()
+    expect(cascaded(rules, slot, 'width', false)).toContain('var(--desk-space-4)')
+    expect(cascaded(rules, slot, 'min-inline-size', false)).not.toBe('min-content')
+    expect(cascaded(rules, item('inbox'), '--desk-sidebar-selection', true)).toBeUndefined()
+    expect(cascaded(rules, screen.getByText('3'), 'background', false)).toContain('var(--desk-ink)')
+  })
+
+  it.each([
+    ['initials', <span data-avatar style={{ width: 24, height: 24, fontSize: 10 }}>WM</span>],
+    ['a photo', <img data-avatar alt="" width="24" height="24" />],
+    ['a decorative avatar', <span className="desk-avatar" data-size="small" role="img" aria-label="Wren Mills">WM</span>],
+  ] as const)('aligns the section with %s and reads the name only once', (_, icon) => {
+    mail([
+      { id: 'mail', items: [{ id: 'inbox', label: 'Inbox', icon: glyph }] },
+      { id: 'people', items: [
+        { id: 'wren', label: 'Wren Mills', icon },
+        { id: 'team', label: 'Team', icon: glyph, badge: 3 },
+        { id: 'alex', label: 'Alex' },
+      ] },
+    ], 'wren')
+    const row = screen.getByRole('button', { name: 'Wren Mills' })
+    const slot = row.querySelector('.desk-sidebar-icon')
+    expect(slot?.getAttribute('aria-hidden')).toBe('true')
+    expect(column(row)).toContain('var(--desk-space-5)')
+    expect(column(row)).toContain('var(--desk-text-scale)')
+    expect(column(item('team'))).toBe(column(row))
+    expect(column(item('alex'))).toBe(column(row))
+    expect(column(item('inbox'))).toBeUndefined()
+    expect(cascaded(rules, slot, 'width', false)).toContain('var(--desk-sidebar-portrait,')
+    expect(cascaded(rules, row, 'gap', false)).toBe('var(--desk-space-2)')
+    expect(cascaded(rules, screen.getByText('3'), 'background', false)).toBe('none')
+    const selection = cascaded(rules, row, '--desk-sidebar-selection', true)
+    expect(selection).toContain('color-mix(in srgb, var(--desk-accent)')
+    expect(selection).toContain('var(--desk-surface)')
+    expect(cascaded(rules, row, '--desk-sidebar-selected-weight', true)).toBe('var(--desk-weight-title)')
+  })
+
+  it('keeps wide initials inside the picture column at larger text sizes', () => {
+    const icon = <span data-avatar style={{ width: 24, height: 24 }}>WW</span>
+    mail([{ id: 'people', items: [{ id: 'will', label: 'Will West', icon }] }], 'will')
+    const slot = item('will').querySelector('.desk-sidebar-icon')
+    expect(cascaded(rules, slot, 'overflow', false)).toBe('hidden')
+  })
+})
+
 /* A foldable heading's name wraps as a plain heading's does, whole, never cut with an ellipsis (desk#518). */
 describe('a folding heading’s name (controls.css, looks.css)', () => {
   const rules = parse([
