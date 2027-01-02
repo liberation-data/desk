@@ -2335,11 +2335,12 @@
    palette's ink, CanvasText, whatever it stands in (GrayText in a disabled row). In the palette, or a highlighted row,
    which takes itself out of it, would keep the fill. On such a row it follows the row as the row's icons do: no fill,
    and its letters and line in HighlightText on the highlight. Back in the palette there, it drew a Canvas disc under the
-   row's HighlightText letters, which are Canvas: a blank disc. */
+   row's HighlightText letters, which are Canvas: a blank disc. Not in a chip, button or segmented control in a selected
+   table cell, which goes back to the palette (above): an avatar in one is off the highlight. */
 @media (forced-colors: active) {
   .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto; color: CanvasText; }
   :is(.desk-list-row[data-disabled], .desk-popup-option[aria-disabled], .desk-menu-item[aria-disabled="true"]) .desk-avatar { color: GrayText; }
-  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected], .desk-outline-row:is([data-current], [data-showing]), .desk-sidebar-item[data-current], .desk-sidebar-fold[data-holds-current], .desk-popup-option[data-active], .desk-token[data-selected], .desk-tab-bar-item[aria-current="page"], :root .desk-menu .desk-menu-item[data-active], :root .desk-menubar-title[aria-expanded="true"], .desk-search-row[data-active], .desk-reference-option[data-active], .desk-shell-workspace[aria-current="true"]) .desk-avatar {
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected], .desk-outline-row:is([data-current], [data-showing]), .desk-sidebar-item[data-current], .desk-sidebar-fold[data-holds-current], .desk-popup-option[data-active], .desk-token[data-selected], .desk-tab-bar-item[aria-current="page"], :root .desk-menu .desk-menu-item[data-active], :root .desk-menubar-title[aria-expanded="true"], .desk-search-row[data-active], .desk-reference-option[data-active], .desk-shell-workspace[aria-current="true"]) .desk-avatar:not(.desk-table tbody tr[data-selected] :is(button, .desk-chip:not(.desk-token[data-selected]), .desk-segmented) *) {
     forced-color-adjust: none;
     background: none;
     color: HighlightText;

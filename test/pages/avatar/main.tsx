@@ -35,6 +35,7 @@ const TONES: readonly (AvatarTone | undefined)[] = [undefined, 'neutral']
 const ROWS: Record<string, (avatars: ReactNode) => ReactNode> = {
   list: a => <div className="desk-list-row" data-selected=""><span className="desk-list-leading">{a}</span></div>,
   table: a => <table className="desk-table"><tbody><tr data-selected=""><td>{a}</td></tr></tbody></table>,
+  'chip in a table': a => <table className="desk-table"><tbody><tr data-selected=""><td><span className="desk-chip">{a}</span></td></tr></tbody></table>,
   sidebar: a => <button type="button" className="desk-sidebar-item" data-current="">{a}</button>,
   outline: a => <div className="desk-outline-row" data-current="">{a}</div>,
   'pop-up option': a => <div className="desk-popup-option" data-active="">{a}</div>,

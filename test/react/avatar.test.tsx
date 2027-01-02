@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
 import { contrast, fromOklch, hex, mix, mixOklab, oklch } from '../contrast.js'
 import type { Rgb } from '../contrast.js'
-import { inMedia, parse, PARTS, SEPARATE, winner } from '../stylesheet.js'
+import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
 import type { CatalogEntry } from '../../website/src/catalog/types.js'
 
 /*
@@ -731,7 +731,9 @@ describe('Avatar’s stylesheet', () => {
   // Canvas, a blank disc (HIG.md §2, forced colours keep shape and state). So on such a row it follows the row as its
   // icons do: no fill, its letters and its line in HighlightText; off one, in the palette's own ink on its ground.
   describe('in a forced palette, follows a highlighted row as the row’s icons do', () => {
-    const every = parse([...PARTS, ...SEPARATE, 'references'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    // Every stylesheet there is, so a new one's highlighted part is found too.
+    const sheets = readdirSync('src/css', { recursive: true }).filter(file => file.endsWith('.css'))
+    const every = parse(sheets.map(file => ({ part: file.slice(0, -4), css: readFileSync(`src/css/${file}`, 'utf8') })))
     const forced = every.filter(rule => inMedia(rule, FORCED))
     /** Each part a forced palette fills in the highlight, and a place in it an avatar can be. */
     const HIGHLIGHTED: Record<string, string> = {
@@ -797,6 +799,20 @@ describe('Avatar’s stylesheet', () => {
           expect(value(element, 'forced-color-adjust'), `${html} ${avatar}`).toBe('auto')
           expect(value(element, 'color'), `${html} ${avatar}`).toBe('CanvasText')
           expect(value(element, 'outline'), `${html} ${avatar}`).toBe('1px solid CanvasText')
+        }
+    })
+
+    // A chip, a button or a segmented control in a selected table cell goes back to the palette (above): an avatar in it
+    // is off the highlight, and HighlightText there drew a blank disc on the control's Canvas.
+    it('in a control a selected table cell puts back in the palette, in the palette’s own ink', () => {
+      for (const control of ['<button>@</button>', '<span class="desk-chip">@</span>', '<div class="desk-segmented"><button>@</button></div>'])
+        for (const avatar of AVATARS) {
+          const element = place(`<table class="desk-table"><tbody><tr data-selected><td>${control}</td></tr></tbody></table>`, avatar)
+          const at = `${control} ${avatar}`
+          expect(value(element, 'forced-color-adjust'), at).toBe('auto')
+          expect(value(element, 'color'), at).toBe('CanvasText')
+          expect(value(element, 'outline'), at).toBe('1px solid CanvasText')
+          expect(winner(every, element.firstElementChild!, 'color')?.decls.get('color'), at).not.toBe('HighlightText')
         }
     })
 
