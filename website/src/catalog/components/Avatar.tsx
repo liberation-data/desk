@@ -87,7 +87,7 @@ const entry: CatalogEntry = {
         },
         {
           // One pair for both schemes, as an agent's chosen look is: the fill 3:1 or more on the light and the dark
-          // window (3.7 and 4.8), its mark 5.3:1 on it. A dark fill such as #1e293b would vanish on the dark window.
+          // window (3.7 and 4.7), its mark 5.3:1 on it. A dark fill such as #1e293b would vanish on the dark window.
           caption: 'A picture, and an agent’s own mark and colours, which hold on a light and a dark window',
           view: () => (
             <Side>
