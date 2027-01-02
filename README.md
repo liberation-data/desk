@@ -990,7 +990,7 @@ shape. A picture of someone, never a control: for something to press, put it in 
   or more on the window (the hues, ok and bad by their fill), light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
 - **Dark mode: light fills with dark letters**, as Google Contacts draws them. Each hue is a light one of its light
   hue, and `--desk-on-avatar` is a dark ink; ok and bad take `--desk-avatar-ok` and `--desk-avatar-bad`, and the
-  accent the filled accent with `--desk-avatar-accent-white` (65%) of white, all under `--desk-on-avatar-tone`. Set only
+  accent the filled accent with `--desk-avatar-accent-white` (70%) of white, all under `--desk-on-avatar-tone`. Set only
   in dark, so light's status fills stay a destructive button's. A deep fill would hold only about 3:1 on the dark window
   and fall under it on a selected or hovered row's tint; these hold 3:1 or more with no edge on every dark surface (a
   `Page` and GNOME's shell included) and every selected, current, hovered or pressed row's tint: 5:1 or more in a window.

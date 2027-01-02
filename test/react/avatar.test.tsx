@@ -585,6 +585,18 @@ describe('Avatar’s stylesheet', () => {
           for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${fill} on ${where}`).toBeGreaterThanOrEqual(3)
       })
 
+      it('in the accent tone, for any app’s accent: the darkest, black, and a vivid one of every hue at the fill’s cap', () => {
+        const white = 1 - share(rootOr('--desk-avatar-accent-white', true) ?? '0%')
+        const letters = hex(root('--desk-on-avatar-tone', true)!)
+        const accents: Record<string, Rgb> = { black: [0, 0, 0], white: [255, 255, 255] }
+        for (let h = 0; h < 360; h += 30) accents[`hue ${h}°`] = fromOklch(0.53, 0.3, (h * Math.PI) / 180)
+        for (const [name, filled] of Object.entries(accents)) {
+          const colour = mixOklab(filled, [255, 255, 255], white)
+          expect(contrast(letters, colour), `${name}: its letters`).toBeGreaterThanOrEqual(4.5)
+          for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${name} on ${where}`).toBeGreaterThanOrEqual(3)
+        }
+      })
+
       it('neutral, by its edge in its scope’s ink', () => {
         for (const [name, { ground, ink, surface }] of Object.entries(GROUNDS)) {
           const edge = mix(ink, surface, 0.55)

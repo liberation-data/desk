@@ -325,8 +325,8 @@
        window and 2.6 on a Page, GNOME's shell or a selected or hovered row; these hold their letters at 6.7 (bad) to
        9.3:1 and their shape at 7.2:1 or more on the window, 5.7 on a Page and GNOME's shell, 5.0 on every row's tint in
        a window and 3.7 in GNOME's shell (the hues 6.3 and 4.6) (test/react/avatar.test.tsx). The accent tone is the
-       filled accent with 65% white, worked out on the avatar so an app's accent is the one (Desk's: 9.9:1 under the
-       letters; black's, the darkest, 5.1). */
+       filled accent with 70% white, worked out on the avatar so an app's accent is the one (Desk's: 10.7:1 under the
+       letters; black's, the darkest, 6.2, and 3.4 on a pressed row's tint in GNOME's shell, which 65% left at 2.8). */
     --desk-avatar-1: #fea386;
     --desk-avatar-2: #f6ac5b;
     --desk-avatar-3: #34d8cb;
@@ -339,7 +339,7 @@
     --desk-avatar-ok: #51d492;
     --desk-avatar-bad: #ff7e77;
     --desk-on-avatar-tone: #1b1f27;
-    --desk-avatar-accent-white: 65%;
+    --desk-avatar-accent-white: 70%;
     --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
     --desk-overview-shadow: rgb(0 0 0 / 0.55);
   }
@@ -413,7 +413,7 @@
   --desk-avatar-ok: #51d492;
   --desk-avatar-bad: #ff7e77;
   --desk-on-avatar-tone: #1b1f27;
-  --desk-avatar-accent-white: 65%;
+  --desk-avatar-accent-white: 70%;
   --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
   --desk-overview-shadow: rgb(0 0 0 / 0.55);
 }
