@@ -1014,10 +1014,11 @@ shape. A picture of someone, never a control: for something to press, put it in 
   look). `small` fits a TokenField
   suggestion's slot, which grows with the text too; `large` is a phone's 44px row.
 - The same in every look: an avatar is content, not chrome. Forced colours drop the fill and keep the shape with a
-  line, its letters and the line in `CanvasText` (`GrayText` in a disabled row). On a row the palette fills in the
-  highlight (a selected List, Table or outline row, the current Sidebar item or tab, a reached option, menu item or
-  search row, a selected token) it follows the row as the row's icons do: no fill, its letters and line in
-  `HighlightText` on `Highlight`. It is laid out in logical properties and is not drawn while `hidden`.
+  line, its letters and the line in the ink of whatever it stands in: `CanvasText`, `ButtonText` in a button, `GrayText`
+  in a disabled row. On a row the palette fills in the highlight (a selected List, Table or outline row, the current
+  Sidebar item or tab, a reached option, menu item or search row, a selected token) it follows the row as the row's
+  icons do: no fill, its letters and line in `HighlightText` on `Highlight`; in a button, chip or segmented control on a
+  selected List or Table row, which goes back to the palette, in that control's ink. It is laid out in logical properties and is not drawn while `hidden`.
 
 ## Page dots
 
@@ -3905,7 +3906,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
-npm run check:avatar  # an Avatar's widest initials ("WM", "ŴŴ", "山", an Arabic pair) in headless Chrome, every size, look and ramp, at 100% and 150%: every inked pixel 1px inside the circle or the square; then in a forced palette, its letters showing on each highlighted row's ground
+npm run check:avatar  # an Avatar's widest initials ("WM", "ŴŴ", "山", an Arabic pair) in headless Chrome, every size, look and ramp, at 100% and 150%: every inked pixel 1px inside the circle or the square; then in a forced palette, light and dark, its letters showing on each highlighted row's ground and in the controls such a row puts back in the palette
 npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's title flipping it once (and nowhere else on its row), lists 24px apart, and no wider than a settings page at 1280
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/

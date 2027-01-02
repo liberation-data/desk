@@ -1855,21 +1855,13 @@
   }
 
   /* Out of the palette, or it draws a backplate in Canvas behind the words; named with the press it outranks. What is
-     in it, an app's too, takes the highlight's text, and a control in it goes back to the palette. */
+     in it, an app's too, takes the highlight's text, and a control in it goes back to the palette, as a selected table
+     row's do (below, one rule for both). */
   .desk-list-row[data-selected],
   .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
-  }
-
-  .desk-list-row[data-selected] * {
-    color: HighlightText;
-    border-color: HighlightText;
-  }
-
-  .desk-list-row[data-selected] :is(button, input, select, textarea) {
-    forced-color-adjust: auto;
   }
 
   .desk-list-row[data-selected] .desk-list-leading,
@@ -2331,22 +2323,14 @@
 
 .desk-avatar-picture[data-loaded] { opacity: 1; }
 
-/* The fill goes, and the neutral tone's edge; a line keeps the shape, a circle or a square, round the initials in the
-   palette's ink, CanvasText, whatever it stands in (GrayText in a disabled row). In the palette, or a highlighted row,
-   which takes itself out of it, would keep the fill. On such a row it follows the row as the row's icons do: no fill,
-   and its letters and line in HighlightText on the highlight. Back in the palette there, it drew a Canvas disc under the
-   row's HighlightText letters, which are Canvas: a blank disc. Not in a chip, button or segmented control in a selected
-   table cell, which goes back to the palette (above): an avatar in one is off the highlight. */
+/* The fill goes, and the neutral tone's edge; a line keeps the shape, a circle or a square, round the initials. Both
+   in the ink of whatever it stands in, and in or out of the palette as that is, so no list of grounds is kept here: off a
+   row CanvasText (ButtonText in a button, GrayText in a disabled row); on a row a forced palette fills in the highlight,
+   which takes itself out of the palette, its letters and line in HighlightText on the highlight, as the row's icons are
+   (back in the palette there, it drew a Canvas disc under the row's HighlightText letters, which are Canvas: a blank
+   disc); in a chip, button or segmented control such a row puts back in the palette (below), in the palette's ink. */
 @media (forced-colors: active) {
-  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto; color: CanvasText; }
-  :is(.desk-list-row[data-disabled], .desk-popup-option[aria-disabled], .desk-menu-item[aria-disabled="true"]) .desk-avatar { color: GrayText; }
-  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected], .desk-outline-row:is([data-current], [data-showing]), .desk-sidebar-item[data-current], .desk-sidebar-fold[data-holds-current], .desk-popup-option[data-active], .desk-token[data-selected], .desk-tab-bar-item[aria-current="page"], :root .desk-menu .desk-menu-item[data-active], :root .desk-menubar-title[aria-expanded="true"], .desk-search-row[data-active], .desk-reference-option[data-active], .desk-shell-workspace[aria-current="true"]) .desk-avatar:not(.desk-table tbody tr[data-selected] :is(button, .desk-chip:not(.desk-token[data-selected]), .desk-segmented) *) {
-    forced-color-adjust: none;
-    background: none;
-    color: HighlightText;
-    outline: 1px solid HighlightText;
-    box-shadow: none;
-  }
+  .desk-avatar, .desk-avatar[data-tone="neutral"] { background: none; box-shadow: none; color: inherit; outline: 1px solid currentColor; outline-offset: -1px; }
 }
 
 /*
@@ -2429,14 +2413,17 @@
   .desk-sidebar-item[data-current]:hover:not(:disabled),
   .desk-sidebar-fold[data-holds-current],
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
-  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell, which
-     has a fill or a ring of its own, goes back to the palette, and the row's colours stay off it and what is in it. */
+  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell or a
+     selected list row, which has a fill or a ring of its own, goes back to the palette, and the row's colours stay off
+     it and what is in it: a button's label in HighlightText on ButtonFace, or a chip's, was blank. */
   .desk-popup-option[data-active] *,
-  .desk-table tbody tr[data-selected] *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
   .desk-outline-row:is([data-current], [data-showing]) *,
   .desk-sidebar-item[data-current] *,
   .desk-sidebar-fold[data-holds-current] * { color: HighlightText; border-color: HighlightText; }
-  .desk-table tbody tr[data-selected] :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
+  /* Not a selected token, which is in the highlight itself, out of the palette (below): back in it, its words and an
+     avatar's were HighlightText on the Canvas plate the palette draws behind text. */
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) :is(button, input, select, textarea, .desk-chip:not(.desk-token[data-selected]), .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
   /* A disabled option in GrayText, as a disabled menu item is (menus.css): its opacity alone is lost on the palette. */

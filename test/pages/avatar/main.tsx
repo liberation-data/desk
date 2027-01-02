@@ -4,6 +4,9 @@ import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
 import '../../../src/css/windows.css'
 import '../../../src/css/looks.css'
+import '../../../src/css/menus.css'
+import '../../../src/css/search.css'
+import '../../../src/css/references.css'
 import { applyThemeBasics } from '../../../src/core/index.js'
 import type { Look } from '../../../src/core/index.js'
 import { Avatar } from '../../../src/react/index.js'
@@ -29,13 +32,25 @@ const KINDS: readonly AvatarKind[] = ['person', 'agent']
 const TONES: readonly (AvatarTone | undefined)[] = [undefined, 'neutral']
 
 /*
- * `?forced=1`: an avatar on each row a forced palette fills in the highlight, and one off such a row, for the check's
+ * `?forced=1`: an avatar on each row a forced palette fills in the highlight, in a control such a row puts back in the
+ * palette, a selected token on one, and off such a row, for the check's
  * forced-colours run: on a highlighted row its letters must show on the highlight, not a blank disc (desk#614).
  */
 const ROWS: Record<string, (avatars: ReactNode) => ReactNode> = {
   list: a => <div className="desk-list-row" data-selected=""><span className="desk-list-leading">{a}</span></div>,
   table: a => <table className="desk-table"><tbody><tr data-selected=""><td>{a}</td></tr></tbody></table>,
   'chip in a table': a => <table className="desk-table"><tbody><tr data-selected=""><td><span className="desk-chip">{a}</span></td></tr></tbody></table>,
+  'selected token in a table': a => <table className="desk-table"><tbody><tr data-selected=""><td><span className="desk-chip desk-token" data-selected="">{a}</span></td></tr></tbody></table>,
+  'button in a list': a => <div className="desk-list-row" data-selected=""><button type="button">{a}</button></div>,
+  'button in a table': a => <table className="desk-table"><tbody><tr data-selected=""><td><button type="button">{a}</button></td></tr></tbody></table>,
+  'segmented control in a table': a => <table className="desk-table"><tbody><tr data-selected=""><td><div className="desk-segmented"><button type="button">{a}</button></div></td></tr></tbody></table>,
+  'chip in a list': a => <div className="desk-list-row" data-selected=""><span className="desk-chip">{a}</span></div>,
+  'selected token in a list': a => <div className="desk-list-row" data-selected=""><span className="desk-chip desk-token" data-selected="">{a}</span></div>,
+  'search row': a => <div className="desk-search-row" data-active=""><span className="desk-search-icon">{a}</span></div>,
+  'reference option': a => <div className="desk-reference-option" data-active="">{a}</div>,
+  'disabled list row': a => <div className="desk-list-row" data-disabled=""><span className="desk-list-leading">{a}</span></div>,
+  'button off a row': a => <button type="button">{a}</button>,
+  'menu item': a => <div className="desk-menu" style={{ position: 'static', animation: 'none' }}><div className="desk-menu-item" data-active="">{a}</div></div>,
   sidebar: a => <button type="button" className="desk-sidebar-item" data-current="">{a}</button>,
   outline: a => <div className="desk-outline-row" data-current="">{a}</div>,
   'pop-up option': a => <div className="desk-popup-option" data-active="">{a}</div>,

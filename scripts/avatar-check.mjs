@@ -7,7 +7,8 @@
  * lie inside the shape with MARGIN to spare: a letter cut by the circle, or touching its rim, fails. A neutral avatar's
  * edge is drawn inside the shape, so its letters keep MARGIN inside the edge; so is the edge every avatar takes on a row
  * filled with the accent (a TokenField suggestion reached), which must be there. Then in a forced palette, an avatar on
- * each row it fills in the highlight and one off a row: its letters must show on the row's ground (below).
+ * each row it fills in the highlight, in the controls such a row puts back in the palette, and off a row: its letters
+ * must show on the ground it stands on (below).
  *
  *   npm run check:avatar    # CHROME=/path/to/chrome to use another browser; --table prints every measurement
  */
@@ -121,60 +122,68 @@ for (const look of ['mac', 'gnome', 'windows']) {
  * A forced palette (desk#614): on each row it fills in the highlight an avatar follows the row, its letters in
  * HighlightText on the highlight; off one, CanvasText on the palette's ground. Emulated after the viewport is set, and
  * the viewport alone shot: this Chrome drops the emulation on a setViewport or a fullPage shot. In each avatar's middle
- * (clear of its line), its ground must be the row's, not a disc of its own, and its letters must be inked there.
+ * (clear of its line), its ground must be the row's, not a disc of its own, and its letters must be inked there. In a
+ * light palette and a dark one, whose Canvas and HighlightText are each other's.
  */
-await page.goto(`${url}?forced=1`, { waitUntil: 'networkidle0' })
-await page.waitForSelector('.desk-avatar')
-// Through CDP: puppeteer's emulateMediaFeatures knows no forced-colors.
-const cdp = await page.createCDPSession()
-await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
-await page.evaluate(() => document.fonts.ready)
 let forcedChecked = 0
-if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) failures.push('forced colours: not emulated')
-else {
-  const shot = await page.screenshot({ encoding: 'base64' })
-  const forced = await page.evaluate(
-    async ({ shot, scale }) => {
-      const image = new Image()
-      image.src = `data:image/png;base64,${shot}`
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.naturalWidth
-      canvas.height = image.naturalHeight
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      context.drawImage(image, 0, 0)
-      const near = (a, b, within = 48) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < within
-      return [...document.querySelectorAll('.desk-avatar')].map(avatar => {
-        const where = avatar.closest('[data-where]').dataset.where
-        const style = getComputedStyle(avatar)
-        const box = avatar.getBoundingClientRect()
-        // The middle half, inside the line the shape is drawn with.
-        const [x0, y0] = [Math.round((box.left + box.width / 4) * scale), Math.round((box.top + box.height / 4) * scale)]
-        const [w, h] = [Math.round((box.width / 2) * scale), Math.round((box.height / 2) * scale)]
-        const { data } = context.getImageData(x0, y0, w, h)
-        const counts = new Map()
-        for (let i = 0; i < data.length; i += 4) {
-          const pixel = [data[i], data[i + 1], data[i + 2]].join()
-          counts.set(pixel, (counts.get(pixel) ?? 0) + 1)
-        }
-        const ground = [...counts].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number)
-        // Inked: far from the ground, as a letter's body is.
-        let inked = 0
-        for (let i = 0; i < data.length; i += 4) if (!near([data[i], data[i + 1], data[i + 2]], ground, 96)) inked++
-        // The row's own ground as shot, just before the avatar, in the gap round it: the screenshot's colours, not the CSS's.
-        const rowGround = [...context.getImageData(Math.round((box.left - 4) * scale), Math.round((box.top + box.height / 2) * scale), 1, 1).data].slice(0, 3)
-        return { where, tone: avatar.dataset.tone ?? `hue ${avatar.dataset.hue}`, letters: style.color, ground: `rgb(${ground.join(', ')})`, rowGround: `rgb(${rowGround.join(', ')})`, onRow: where === 'off a row' || near(ground, rowGround), inked: inked / (data.length / 4) }
-      })
-    },
-    { shot, scale: SCALE },
-  )
-  for (const m of forced) {
-    forcedChecked++
-    if (table) rows.push({ where: `forced, ${m.where}`, kind: m.tone, size: 'large', initials: 'WM', box: '-', font: '-', ink: m.inked * 100, clearance: null, edged: false })
-    if (m.inked < 0.03) failures.push(`forced colours, ${m.where}, ${m.tone}: letters ${m.letters} on ${m.ground}, ${(m.inked * 100).toFixed(1)}% inked: the letters don't show`)
-    else if (!m.onRow) failures.push(`forced colours, ${m.where}, ${m.tone}: a disc of ${m.ground} on the row's ${m.rowGround}, not the row's ground`)
+const forcedPalettes = []
+for (const scheme of ['light', 'dark']) {
+  await page.goto(`${url}?forced=1`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-avatar')
+  // Through CDP: puppeteer's emulateMediaFeatures knows no forced-colors.
+  const cdp = await page.createCDPSession()
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: scheme }] })
+  await page.evaluate(() => document.fonts.ready)
+  if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches))) failures.push(`forced colours, ${scheme}: not emulated`)
+  else {
+    forcedPalettes.push(await page.evaluate(() => { const probe = document.createElement('i'); probe.style.color = 'Canvas'; document.body.append(probe); const canvas = getComputedStyle(probe).color; probe.remove(); return canvas }))
+    const shot = await page.screenshot({ encoding: 'base64' })
+    const forced = await page.evaluate(
+      async ({ shot, scale }) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${shot}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.naturalWidth
+        canvas.height = image.naturalHeight
+        const context = canvas.getContext('2d', { willReadFrequently: true })
+        context.drawImage(image, 0, 0)
+        const near = (a, b, within = 48) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < within
+        return [...document.querySelectorAll('.desk-avatar')].map(avatar => {
+          const where = avatar.closest('[data-where]').dataset.where
+          const style = getComputedStyle(avatar)
+          const box = avatar.getBoundingClientRect()
+          // The middle half, inside the line the shape is drawn with.
+          const [x0, y0] = [Math.round((box.left + box.width / 4) * scale), Math.round((box.top + box.height / 4) * scale)]
+          const [w, h] = [Math.round((box.width / 2) * scale), Math.round((box.height / 2) * scale)]
+          const { data } = context.getImageData(x0, y0, w, h)
+          const counts = new Map()
+          for (let i = 0; i < data.length; i += 4) {
+            const pixel = [data[i], data[i + 1], data[i + 2]].join()
+            counts.set(pixel, (counts.get(pixel) ?? 0) + 1)
+          }
+          const ground = [...counts].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number)
+          // Inked: far from the ground, as a letter's body is.
+          let inked = 0
+          for (let i = 0; i < data.length; i += 4) if (!near([data[i], data[i + 1], data[i + 2]], ground, 96)) inked++
+          // The row's own ground as shot, just before the avatar, in the gap round it: the screenshot's colours, not the CSS's.
+          const rowGround = [...context.getImageData(Math.round((box.left - 4) * scale), Math.round((box.top + box.height / 2) * scale), 1, 1).data].slice(0, 3)
+          return { where, tone: avatar.dataset.tone ?? `hue ${avatar.dataset.hue}`, letters: style.color, ground: `rgb(${ground.join(', ')})`, rowGround: `rgb(${rowGround.join(', ')})`, onRow: where === 'off a row' || near(ground, rowGround), inked: inked / (data.length / 4) }
+        })
+      },
+      { shot, scale: SCALE },
+    )
+    for (const m of forced) {
+      forcedChecked++
+      m.where = `${scheme}, ${m.where}`
+      if (table) rows.push({ where: `forced, ${m.where}`, kind: m.tone, size: 'large', initials: 'WM', box: '-', font: '-', ink: m.inked * 100, clearance: null, edged: false })
+      if (m.inked < 0.03) failures.push(`forced colours, ${m.where}, ${m.tone}: letters ${m.letters} on ${m.ground}, ${(m.inked * 100).toFixed(1)}% inked: the letters don't show`)
+      else if (!m.onRow) failures.push(`forced colours, ${m.where}, ${m.tone}: a disc of ${m.ground} on the row's ${m.rowGround}, not the row's ground`)
+    }
   }
 }
+// The two palettes must differ, or the dark one was never drawn.
+if (forcedPalettes.length === 2 && forcedPalettes[0] === forcedPalettes[1]) failures.push(`forced colours: the dark palette's Canvas is the light one's, ${forcedPalettes[0]}`)
 
 await browser.close()
 await server.close()

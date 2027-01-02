@@ -337,7 +337,9 @@ describe('a forced palette', () => {
    * A cell holds whatever an app puts in it. Out of the palette, what has a fill or a ring of its own would draw it as
    * written, with the row's HighlightText for its text: a chip or a button in a selected row in a light palette is a
    * white box with white text. So these go back to the palette, which draws them as it does anywhere, and the row's
-   * colours stay off them and what is in them. An app's plain text in the cell keeps the row's colours.
+   * colours stay off them and what is in them. An app's plain text in the cell keeps the row's colours. A selected List
+   * row the same, by the same rule (desk#614): it put back only buttons and fields, and coloured them and what was in
+   * them in HighlightText, a button's label blank on ButtonFace, and a chip was a white box with white text.
    */
   it('gives back to the palette each control an app puts in a selected row, with what is in it', () => {
     const CONTROLS: Record<string, string> = {
@@ -350,21 +352,25 @@ describe('a forced palette', () => {
       '.desk-progress': '<div class="desk-progress"><i></i></div>',
       '.desk-spinner-ring': '<span class="desk-spinner-ring"></span>',
     }
-    const row = '.desk-table tbody tr[data-selected] '
-    const mine = forced.flatMap(rule => rule.selectors.filter(s => s.startsWith(row)).map(selector => ({ selector, back: rule.decls.get('forced-color-adjust') === 'auto' })))
+    const ROWS: Record<string, string> = {
+      table: '<table class="desk-table"><tbody><tr data-selected><td>#</td></tr></tbody></table>',
+      list: '<div class="desk-list-row" data-selected><span class="desk-list-main">#</span></div>',
+    }
+    const mine = forced.flatMap(rule => rule.selectors.filter(s => /^(:is\([^)]*)?(\.desk-table tbody tr|\.desk-list-row)\[data-selected\]/.test(s)).map(selector => ({ selector, back: rule.decls.get('forced-color-adjust') === 'auto' })))
     const missed: string[] = []
     try {
-      for (const [control, markup] of Object.entries(CONTROLS)) {
-        document.body.innerHTML = `<table class="desk-table"><tbody><tr data-selected><td><span class="app">Text</span>${markup}</td></tr></tbody></table>`
-        const part = document.querySelector('td')?.lastElementChild as Element
-        if (!mine.some(f => f.back && part.matches(f.selector))) missed.push(`${control}: left out of the palette`)
-        for (const el of [part, ...part.querySelectorAll('*')]) {
-          const coloured = mine.find(f => !f.back && el.matches(f.selector))
-          if (coloured) missed.push(`${control} › ${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ''}: ${coloured.selector}`)
+      for (const [where, row] of Object.entries(ROWS))
+        for (const [control, markup] of Object.entries(CONTROLS)) {
+          document.body.innerHTML = row.replace('#', `<span class="app">Text</span>${markup}`)
+          const part = document.querySelector('.app')!.nextElementSibling as Element
+          if (!mine.some(f => f.back && part.matches(f.selector))) missed.push(`${where} ${control}: left out of the palette`)
+          for (const el of [part, ...part.querySelectorAll('*')]) {
+            const coloured = mine.find(f => !f.back && el.matches(f.selector))
+            if (coloured) missed.push(`${where} ${control} › ${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ''}: ${coloured.selector}`)
+          }
+          const app = document.querySelector('.app') as Element
+          if (!mine.some(f => !f.back && app.matches(f.selector))) missed.push(`${where} ${control}: the app’s text is no longer in the row’s colours`)
         }
-        const app = document.querySelector('.app') as Element
-        if (!mine.some(f => !f.back && app.matches(f.selector))) missed.push(`${control}: the app’s text is no longer in the row’s colours`)
-      }
     } finally {
       document.body.innerHTML = ''
     }

@@ -428,7 +428,7 @@ describe('Avatar’s stylesheet', () => {
 
   it('keeps its shape in a forced palette, where its fill is dropped', () => {
     const forced = mine.filter(rule => inMedia(rule, FORCED) && rule.selectors.includes('.desk-avatar'))
-    expect(forced.some(rule => /CanvasText/.test(rule.decls.get('outline') ?? ''))).toBe(true)
+    expect(forced.some(rule => rule.decls.get('outline') === '1px solid currentColor')).toBe(true)
   })
 
   describe('holds its initials at 4.5:1 on its fill', () => {
@@ -720,17 +720,19 @@ describe('Avatar’s stylesheet', () => {
         }
     })
 
-    it('goes back to the palette in a forced palette, where a highlighted row takes itself out of it and would keep the fill', () => {
+    it('drops its fill in a forced palette, where a highlighted row takes itself out of it and would keep the fill', () => {
       const forced = mine.filter(rule => inMedia(rule, FORCED) && rule.selectors.includes('.desk-avatar'))
-      expect(forced.some(rule => rule.decls.get('forced-color-adjust') === 'auto')).toBe(true)
+      expect(forced.some(rule => rule.decls.get('background') === 'none' && rule.decls.get('box-shadow') === 'none')).toBe(true)
     })
   })
 
   // A forced palette's highlighted row draws its words in HighlightText on Highlight, out of the palette, and its icons
   // follow. An avatar back in the palette there took a Canvas disc under the row's HighlightText letters: Canvas on
-  // Canvas, a blank disc (HIG.md §2, forced colours keep shape and state). So on such a row it follows the row as its
-  // icons do: no fill, its letters and its line in HighlightText; off one, in the palette's own ink on its ground.
-  describe('in a forced palette, follows a highlighted row as the row’s icons do', () => {
+  // Canvas, a blank disc (HIG.md §2, forced colours keep shape and state). A list of such rows beside the avatar missed
+  // the controls a row puts back in the palette, a selected list row's button among them. So it keeps no list: it takes
+  // its ground's ink and its ground's place in or out of the palette, by inheritance. scripts/avatar-check.mjs draws it
+  // on each ground in a real forced palette, light and dark; here, that each ground says what the avatar will take.
+  describe('in a forced palette, takes the ink of whatever it stands in', () => {
     // Every stylesheet there is, so a new one's highlighted part is found too.
     const sheets = readdirSync('src/css', { recursive: true }).filter(file => file.endsWith('.css'))
     const every = parse(sheets.map(file => ({ part: file.slice(0, -4), css: readFileSync(`src/css/${file}`, 'utf8') })))
@@ -761,7 +763,30 @@ describe('Avatar’s stylesheet', () => {
       return document.querySelector('.desk-avatar')!
     }
     const value = (element: Element, name: string) => winner(forced, element, name)?.decls.get(name)
+    /** What an element takes for an inherited property: its own, else its nearest ancestor's set one; undefined, the palette's. */
+    const taken = (element: Element, name: string) => {
+      for (let at: Element | null = element; at; at = at.parentElement) {
+        const set = value(at, name)
+        if (set !== undefined && set !== 'inherit') return set
+      }
+      return undefined
+    }
     afterEach(() => { document.body.innerHTML = '' })
+
+    it('keeps no list of grounds: its line in its letters’ colour, and both its ground’s', () => {
+      const own = forced.filter(rule => rule.selectors.some(selector => selector.includes('.desk-avatar')))
+      for (const rule of own) for (const selector of rule.selectors) expect(selector, selector).toMatch(/^\.desk-avatar(\[data-tone="neutral"\])?$/)
+      for (const avatar of AVATARS) {
+        const element = place('@', avatar)
+        expect(value(element, 'color'), avatar).toBe('inherit')
+        expect(value(element, 'outline'), avatar).toBe('1px solid currentColor')
+        expect(value(element, 'background'), avatar).toBe('none')
+        // The neutral tone's edge, an author's colour drawn as written out of the palette, goes with the fill.
+        expect(value(element, 'box-shadow'), avatar).toBe('none')
+        // In or out of the palette as its ground is.
+        expect(value(element, 'forced-color-adjust'), avatar).toBeUndefined()
+      }
+    })
 
     it('knows every part a forced palette fills in the highlight, its separate stylesheets’ too', () => {
       const parts = forced.filter(rule => rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText')
@@ -776,49 +801,58 @@ describe('Avatar’s stylesheet', () => {
       }
     })
 
-    it('on each, takes no fill, its letters and its line in HighlightText, out of the palette as the row is', () => {
+    it('on each, takes HighlightText, out of the palette as the row is', () => {
       for (const [where, html] of Object.entries(HIGHLIGHTED))
         for (const avatar of AVATARS) {
           const element = place(html, avatar)
           const at = `${where} ${avatar}`
-          expect(value(element, 'forced-color-adjust'), at).toBe('none')
-          expect(value(element, 'background'), at).toBe('none')
-          expect(value(element, 'color'), at).toBe('HighlightText')
-          expect(value(element, 'outline'), at).toBe('1px solid HighlightText')
-          // The neutral tone's edge, an author's colour drawn as written out of the palette, goes with the fill.
-          expect(value(element, 'box-shadow'), at).toBe('none')
-          // Its letters take its colour, or the row's words' colour where the row sets it on all in it.
-          expect([undefined, 'HighlightText'], at).toContain(winner(every, element.firstElementChild!, 'color')?.decls.get('color'))
+          expect(taken(element, 'forced-color-adjust'), at).toBe('none')
+          expect(taken(element, 'color'), at).toBe('HighlightText')
+          expect([undefined, 'HighlightText', 'inherit'], at).toContain(value(element.firstElementChild!, 'color'))
         }
     })
 
-    it('off one, stays in the palette: its letters and its line in CanvasText, whatever it stands in', () => {
+    it('off one, stays in the palette, in its own ink', () => {
       for (const html of ['@', '<div class="desk-list-row">@</div>', '<div class="desk-popup-option">@</div>', '<button class="desk-button" data-intent="default">@</button>'])
         for (const avatar of AVATARS) {
           const element = place(html, avatar)
-          expect(value(element, 'forced-color-adjust'), `${html} ${avatar}`).toBe('auto')
-          expect(value(element, 'color'), `${html} ${avatar}`).toBe('CanvasText')
-          expect(value(element, 'outline'), `${html} ${avatar}`).toBe('1px solid CanvasText')
+          expect(taken(element, 'forced-color-adjust'), `${html} ${avatar}`).not.toBe('none')
+          expect(taken(element, 'color'), `${html} ${avatar}`).toBeUndefined()
         }
     })
 
-    // A chip, a button or a segmented control in a selected table cell goes back to the palette (above): an avatar in it
-    // is off the highlight, and HighlightText there drew a blank disc on the control's Canvas.
-    it('in a control a selected table cell puts back in the palette, in the palette’s own ink', () => {
-      for (const control of ['<button>@</button>', '<span class="desk-chip">@</span>', '<div class="desk-segmented"><button>@</button></div>'])
+    // A chip, a button or a segmented control in a selected table cell or list row goes back to the palette: an avatar
+    // in it is off the highlight. The list row put back only its buttons, and coloured them and what was in them in
+    // HighlightText: a button's label and an avatar were blank on ButtonFace, a chip's on its own fill.
+    it('in a control a selected row puts back in the palette, in the palette’s own ink', () => {
+      const rows = ['<table class="desk-table"><tbody><tr data-selected><td>#</td></tr></tbody></table>', '<div class="desk-list-row" data-selected>#</div>']
+      for (const row of rows)
+        for (const control of ['<button>@</button>', '<span class="desk-chip">@</span>', '<div class="desk-segmented"><button>@</button></div>'])
+          for (const avatar of AVATARS) {
+            const element = place(row.replace('#', control), avatar)
+            const at = `${row} ${control} ${avatar}`
+            expect(taken(element, 'forced-color-adjust'), at).toBe('auto')
+            // The control's own ink, the palette's (ButtonText, CanvasText): nothing from it to the avatar sets another.
+            const holder = element.closest('button, .desk-chip')!
+            for (let on: Element | null = element.firstElementChild; on && on !== holder.parentElement; on = on.parentElement)
+              expect([undefined, 'inherit'], `${at} ${on.className || on.tagName}`).toContain(value(on, 'color'))
+          }
+    })
+
+    // A selected token is in the highlight itself: put back in the palette with the other chips, its words and an
+    // avatar's were HighlightText on the Canvas plate the palette draws behind text.
+    it('on a selected token in a selected row, in the highlight as the token is', () => {
+      for (const row of ['<table class="desk-table"><tbody><tr data-selected><td>#</td></tr></tbody></table>', '<div class="desk-list-row" data-selected>#</div>'])
         for (const avatar of AVATARS) {
-          const element = place(`<table class="desk-table"><tbody><tr data-selected><td>${control}</td></tr></tbody></table>`, avatar)
-          const at = `${control} ${avatar}`
-          expect(value(element, 'forced-color-adjust'), at).toBe('auto')
-          expect(value(element, 'color'), at).toBe('CanvasText')
-          expect(value(element, 'outline'), at).toBe('1px solid CanvasText')
-          expect(winner(every, element.firstElementChild!, 'color')?.decls.get('color'), at).not.toBe('HighlightText')
+          const element = place(row.replace('#', '<span class="desk-chip desk-token" data-selected>@</span>'), avatar)
+          expect(taken(element, 'forced-color-adjust'), `${row} ${avatar}`).toBe('none')
+          expect(taken(element, 'color'), `${row} ${avatar}`).toBe('HighlightText')
         }
     })
 
     it('in a disabled row, in GrayText as the row’s words are', () => {
-      for (const html of ['<div class="desk-list-row" data-disabled>@</div>', '<div class="desk-popup-option" aria-disabled="true">@</div>', '<div class="desk-menu-item" aria-disabled="true">@</div>'])
-        expect(value(place(html, 'data-hue="1"'), 'color'), html).toBe('GrayText')
+      for (const html of ['<div class="desk-list-row" data-disabled><span class="desk-list-leading">@</span></div>', '<div class="desk-popup-option" aria-disabled="true">@</div>', '<div class="desk-menu-item" aria-disabled="true">@</div>'])
+        expect(taken(place(html, 'data-hue="1"'), 'color'), html).toBe('GrayText')
     })
   })
 

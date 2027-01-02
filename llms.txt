@@ -843,8 +843,8 @@ accent the filled accent with `--desk-avatar-accent-white` 70% white, under `--d
 an edge in the row's text colour (`--desk-on-accent` outline; letters 0.38). `background`/`foreground` (any CSS colour, set as `--desk-avatar-background`/`-foreground` on it) win over both,
 and their contrast is the app's. A tone is never a state alone: say "Needs you" in words beside it; no status dot. Sizes
 24/32/44px at the default text size, times `--desk-text-scale`; letters `--desk-text-caption`/`-small`/`-title`, never over 0.41 of the avatar (0.38 neutral, inside its edge; never cut by the shape).
-Forced colours: the fill goes, a CanvasText line keeps the shape, letters CanvasText (GrayText in a disabled row); on a row filled in
-Highlight (selected List/Table/outline row, current Sidebar item/tab, reached option/menu item/search row, selected token) no fill, letters and line HighlightText.
+Forced colours: the fill goes, a line keeps the shape, letters and line in the ink of what it stands in (CanvasText; ButtonText in a button; GrayText in a disabled row); on a row filled in
+Highlight (selected List/Table/outline row, current Sidebar item/tab, reached option/menu item/search row, selected token) no fill, letters and line HighlightText; in a button/chip/segmented control on a selected List or Table row (back in the palette) that control's ink.
 
 ### Page dots
 
