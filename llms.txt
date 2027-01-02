@@ -920,7 +920,7 @@ disabled, none with aria-haspopup or aria-expanded, none inside a composite widg
 tablist, tree, combobox) and none the app set to tabindex -1. Skips facts and disabled rows; modifiers are left alone. Every
 other focusable (TextField, Slider, PopUpButton, InfoTip, Disclosure, SegmentedControl, TokenField, a custom widget) keeps
 its own tab stop and keys, outside the roving (an allow-list: unknown controls are never taken). Hover only under (hover: hover) and (pointer: fine); pressed: ink 8% in the surface.
-Forced colours: card edge and hairlines CanvasText, selected Highlight/HighlightText, disabled GrayText.
+Forced colours: card edge and hairlines CanvasText, selected Highlight/HighlightText (all in it, the app's too, but a button/input/select/textarea/chip/segmented control/progress/spinner in it, which goes back to the palette, as in a selected Table row), disabled GrayText.
 
 Outline: a hierarchy as a flat list in reading order, each row saying its `depth` (1 is the top). Use it
 for a document's headings, a schema, a folder — not `Sidebar`, which is a few places at one level. One tab

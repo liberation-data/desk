@@ -1420,7 +1420,9 @@ PopUpButton, InfoTip, Disclosure), a segmented control, a token field, and any c
 One that took itself out of the tab order (`tabindex="-1"`) stays out. A press shows the ink in the surface, as a button's
 does, and hover shows only under a fine pointer. The card takes the window's corner (`--desk-radius`, 8px in the
 Windows look) and the window's edge, which shows in dark too; in forced colours its edge and hairlines are
-`CanvasText`, and the selected row the highlight.
+`CanvasText`, and the selected row the highlight: its words and whatever else the app puts in it in `HighlightText`, but
+a control in it (a button, a field, a chip, a segmented control) goes back to the palette and draws as it does anywhere,
+as in a selected Table row.
 
 ## Overlays
 

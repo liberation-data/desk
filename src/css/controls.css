@@ -2415,9 +2415,10 @@
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell or a
      selected list row, which has a fill or a ring of its own, goes back to the palette, and the row's colours stay off
-     it and what is in it: a button's label in HighlightText on ButtonFace, or a chip's, was blank. */
+     it and what is in it: a button's label in HighlightText on ButtonFace, or a chip's, was blank. A control in the row,
+     not the row itself: a List row that opens something is a <button>, and its words are the row's. */
   .desk-popup-option[data-active] *,
-  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) :is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
   .desk-outline-row:is([data-current], [data-showing]) *,
   .desk-sidebar-item[data-current] *,
   .desk-sidebar-fold[data-holds-current] * { color: HighlightText; border-color: HighlightText; }

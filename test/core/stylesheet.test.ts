@@ -377,6 +377,29 @@ describe('a forced palette', () => {
     expect(missed).toEqual([])
   })
 
+  /*
+   * A selected List row that opens something is itself a <button> (or a link): the row being one must not count as a
+   * control round what is in it, or an app's words in it keep a colour of their own on the highlight. A chip there, a
+   * badge, still goes back to the palette.
+   */
+  it('keeps an app’s words in the row’s colours in a selected List row that is a button or a link', () => {
+    const mine = forced.flatMap(rule => rule.selectors.filter(s => /^(:is\([^)]*)?(\.desk-table tbody tr|\.desk-list-row)\[data-selected\]/.test(s)).map(selector => ({ selector, back: rule.decls.get('forced-color-adjust') === 'auto' })))
+    const missed: string[] = []
+    try {
+      for (const tag of ['button', 'a']) {
+        document.body.innerHTML = `<${tag} class="desk-list-row" data-selected data-opens><span class="desk-list-main"><span class="desk-list-text"><span class="app">Text</span></span><span class="desk-list-trailing"><span class="desk-chip">A</span></span></span></${tag}>`
+        const app = document.querySelector('.app') as Element
+        if (!mine.some(f => !f.back && app.matches(f.selector))) missed.push(`${tag} row: the app’s text is not in the row’s colours`)
+        const chip = document.querySelector('.desk-chip') as Element
+        if (!mine.some(f => f.back && chip.matches(f.selector))) missed.push(`${tag} row: a chip is left out of the palette`)
+        if (mine.some(f => !f.back && chip.matches(f.selector))) missed.push(`${tag} row: a chip takes the row’s colours`)
+      }
+    } finally {
+      document.body.innerHTML = ''
+    }
+    expect(missed).toEqual([])
+  })
+
   it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {
     const shadow = RULES.find(rule => !inMedia(rule, FORCED) && rule.selectors.includes('.desk-dock-item[data-minimized]::after'))
     expect(shadow?.decls.get('box-shadow')).toContain('inset')
