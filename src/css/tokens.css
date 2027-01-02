@@ -104,14 +104,14 @@
      --desk-bad is a light red for text and edges, too light under white. */
   --desk-bad-fill: #c6483f;
   --desk-on-bad-fill: #ffffff;
-  /* A good state's fill (an ok `Avatar`, desk#614), and its words: deep enough to carry white at 4.5:1 (5.3:1), the same in
-     both schemes, as the bad fill is. --desk-ok is a text colour, too light under white (3.4:1). */
+  /* A good state's fill (an ok `Avatar`, desk#614), and its words: deep enough to carry white at 4.5:1 (5.3:1). --desk-ok
+     is a text colour, too light under white (3.4:1). Dark's avatar takes --desk-avatar-ok instead. */
   --desk-ok-fill: #1f7a4f;
   --desk-on-ok-fill: #ffffff;
   /* An avatar's hues (`Avatar`, desk#614), chosen by a hash of its seed where no tone is asked for, so two people of one
-     name differ. Deep enough to carry --desk-on-avatar at 4.5:1 or more (4.9 to 5.5:1), and light enough to hold their
-     shape at 3:1 on the dark window (3.2 to 3.6:1), the same in both schemes. No red or green, which read as bad and ok.
-     A theme may set its own, each with its ink at 4.5:1 and 3:1 on its window. */
+     name differ. Deep enough to carry --desk-on-avatar, white, at 4.5:1 or more (4.9 to 5.5:1), and so 3:1 or more on
+     the window. Dark has light ones under dark letters (below). No red or green, which read as bad and ok. A theme may
+     set its own, each with its ink at 4.5:1 and 3:1 on its window and its rows' tints. */
   --desk-avatar-1: #c2410c;
   --desk-avatar-2: #a16207;
   --desk-avatar-3: #0f766e;
@@ -121,6 +121,8 @@
   --desk-avatar-7: #c82665;
   --desk-avatar-8: #5d6c80;
   --desk-on-avatar: #ffffff;
+  /* How much white the accent tone's fill has over the filled accent: none in light, the accent under white words. */
+  --desk-avatar-accent-white: 0%;
   /* Lamps (`Led`). Bright on both grounds: a lamp tuned dark enough to read as text looks switched
      off. On a light ground it takes a rim, since its glow has nothing to glow against. */
   --desk-led-green: #22c55e;
@@ -318,6 +320,26 @@
     --desk-code-keyword: #d2a8ff;
     --desk-code-number: #ffab70;
     --desk-code-key: #7cc4ff;
+    /* An avatar in dark (desk#614): light fills under dark letters, as Google Contacts draws them, each hue light's at
+       OKLCH lightness .80 (ok .78; bad .74, a clearer red than hue 1's orange). Light's deep fills held 3.2:1 on the
+       window and 2.6 on a Page, GNOME's shell or a selected or hovered row; these hold their letters at 6.7 (bad) to
+       9.3:1 and their shape at 7.2:1 or more on the window, 5.7 on a Page and GNOME's shell, 5.0 on every row's tint in
+       a window and 3.7 in GNOME's shell (the hues 6.3 and 4.6) (test/react/avatar.test.tsx). The accent tone is the
+       filled accent with 65% white, worked out on the avatar so an app's accent is the one (Desk's: 9.9:1 under the
+       letters; black's, the darkest, 5.1). */
+    --desk-avatar-1: #fea386;
+    --desk-avatar-2: #f6ac5b;
+    --desk-avatar-3: #34d8cb;
+    --desk-avatar-4: #7bc6ff;
+    --desk-avatar-5: #a8baff;
+    --desk-avatar-6: #d5a6fe;
+    --desk-avatar-7: #fe9cb5;
+    --desk-avatar-8: #afbfd5;
+    --desk-on-avatar: #1b1f27;
+    --desk-avatar-ok: #51d492;
+    --desk-avatar-bad: #ff7e77;
+    --desk-on-avatar-tone: #1b1f27;
+    --desk-avatar-accent-white: 65%;
     --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
     --desk-overview-shadow: rgb(0 0 0 / 0.55);
   }
@@ -378,6 +400,20 @@
   --desk-code-keyword: #d2a8ff;
   --desk-code-number: #ffab70;
   --desk-code-key: #7cc4ff;
+  /* An avatar in dark: as the system's dark above. */
+  --desk-avatar-1: #fea386;
+  --desk-avatar-2: #f6ac5b;
+  --desk-avatar-3: #34d8cb;
+  --desk-avatar-4: #7bc6ff;
+  --desk-avatar-5: #a8baff;
+  --desk-avatar-6: #d5a6fe;
+  --desk-avatar-7: #fe9cb5;
+  --desk-avatar-8: #afbfd5;
+  --desk-on-avatar: #1b1f27;
+  --desk-avatar-ok: #51d492;
+  --desk-avatar-bad: #ff7e77;
+  --desk-on-avatar-tone: #1b1f27;
+  --desk-avatar-accent-white: 65%;
   --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
   --desk-overview-shadow: rgb(0 0 0 / 0.55);
 }

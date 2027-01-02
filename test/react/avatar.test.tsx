@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
-import { contrast, fromOklch, hex, mix, oklch } from '../contrast.js'
+import { contrast, fromOklch, hex, mix, mixOklab, oklch } from '../contrast.js'
 import type { Rgb } from '../contrast.js'
 import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
 
@@ -454,20 +454,56 @@ describe('Avatar’s stylesheet', () => {
         expect(contrast(INK[scheme], mix(INK[scheme], SURFACE[scheme], share(fill))), scheme).toBeGreaterThanOrEqual(4.5)
     })
 
-    it('accent: the accent under white, as the default button', () => {
-      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-fill')).toBe('var(--desk-accent-filled)')
-      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-ink')).toBe('var(--desk-on-accent)')
+    it('accent: the accent under white, as the default button, in light; lightened with white under dark letters in dark', () => {
+      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-fill')).toBe('color-mix(in oklab, var(--desk-accent-filled), white var(--desk-avatar-accent-white))')
+      expect(decl('.desk-avatar[data-tone="accent"]', '--desk-avatar-ink')).toBe('var(--desk-on-avatar-tone, var(--desk-on-accent))')
+      // No white in light: the filled accent itself, under its on-accent.
+      expect(root('--desk-avatar-accent-white')).toBe('0%')
+      expect(root('--desk-on-avatar-tone')).toBeUndefined()
       // Desk's own accent, held at OKLCH lightness 0.53, under its on-accent.
       const [L, C, H] = oklch(hex(root('--desk-accent')!))
       const filled: Rgb = fromOklch(Math.min(L, 0.53), C, H)
       expect(contrast(hex(root('--desk-on-accent')!), filled)).toBeGreaterThanOrEqual(4.5)
+      // Dark: Desk's accent, and the darkest an app can pick, black, each lightened under the dark letters.
+      const white = share(root('--desk-avatar-accent-white', true)!)
+      for (const accent of [filled, [0, 0, 0] as Rgb])
+        expect(contrast(hex(root('--desk-on-avatar-tone', true)!), mixOklab(accent, [255, 255, 255], 1 - white)), `dark, ${accent}`).toBeGreaterThanOrEqual(4.5)
     })
 
-    it('ok and bad: the status fills under their words, the same in light and dark', () => {
-      for (const [tone, fill, ink] of [['ok', '--desk-ok-fill', '--desk-on-ok-fill'], ['bad', '--desk-bad-fill', '--desk-on-bad-fill']] as const) {
-        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-fill')).toBe(`var(${fill})`)
-        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-ink')).toBe(`var(${ink})`)
-        for (const dark of [false, true]) expect(contrast(hex(rootOr(ink, dark)!), hex(rootOr(fill, dark)!)), `${tone}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(4.5)
+    it('ok and bad: the status fills under their words in light, dark’s own light ones under dark letters', () => {
+      for (const [tone, own, fill, ink] of [['ok', '--desk-avatar-ok', '--desk-ok-fill', '--desk-on-ok-fill'], ['bad', '--desk-avatar-bad', '--desk-bad-fill', '--desk-on-bad-fill']] as const) {
+        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-fill')).toBe(`var(${own}, var(${fill}))`)
+        expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-ink')).toBe(`var(--desk-on-avatar-tone, var(${ink}))`)
+        // Light keeps the status fill: a destructive button's, a theme's own.
+        expect(root(own), tone).toBeUndefined()
+        expect(contrast(hex(root(ink)!), hex(root(fill)!)), tone).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(hex(root('--desk-on-avatar-tone', true)!), hex(root(own, true)!)), `${tone}, dark`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it('dark: light fills under dark letters, as Google Contacts draws them; light: deep fills under white', () => {
+      const luminance = (rgb: Rgb) => contrast(rgb, [0, 0, 0])
+      const fills = [...Array.from({ length: 8 }, (_, i) => `--desk-avatar-${i + 1}`), '--desk-avatar-ok', '--desk-avatar-bad']
+      for (const fill of fills) {
+        expect(luminance(hex(root(fill, true)!)), fill).toBeGreaterThan(luminance(hex(root('--desk-on-avatar-tone', true)!)))
+        expect(luminance(hex(root(fill, true)!)), fill).toBeGreaterThan(luminance(SURFACE.dark) * 3)
+      }
+      expect(root('--desk-on-avatar', true)).toBe(root('--desk-on-avatar-tone', true))
+      for (let n = 1; n <= 8; n++) expect(luminance(hex(root(`--desk-avatar-${n}`)!)), `hue ${n}`).toBeLessThan(luminance(hex(root('--desk-on-avatar')!)))
+    })
+
+    it('keeps the eight hues apart in dark, in light’s order round the wheel', () => {
+      const lab = (rgb: Rgb) => { const [L, C, H] = oklch(rgb); return [L, C * Math.cos(H), C * Math.sin(H)] }
+      const at = (n: number, dark: boolean) => hex(root(`--desk-avatar-${n}`, dark)!)
+      for (let a = 1; a <= 8; a++)
+        for (let b = a + 1; b <= 8; b++) {
+          const [x, y] = [lab(at(a, true)), lab(at(b, true))]
+          expect(Math.hypot(...x.map((v, i) => v - y[i]!)), `hues ${a} and ${b}`).toBeGreaterThan(0.05)
+        }
+      // Each dark hue within 8° of its light one (the grey, hue 8, aside): the same person, the same colour.
+      for (let n = 1; n <= 7; n++) {
+        const turn = Math.abs(oklch(at(n, true))[2] - oklch(at(n, false))[2]) * 180 / Math.PI
+        expect(Math.min(turn, 360 - turn), `hue ${n}`).toBeLessThanOrEqual(8)
       }
     })
   })
@@ -477,17 +513,85 @@ describe('Avatar’s stylesheet', () => {
   describe('holds its shape at 3:1 on the window', () => {
     const SURFACE = { light: hex(root('--desk-surface')!), dark: hex(root('--desk-surface', true)!) }
     const INK = { light: hex(root('--desk-ink')!), dark: hex(root('--desk-ink', true)!) }
+    const share = (value: string) => Number(/(\d+)%/.exec(value)![1]) / 100
 
     it('by its fill, in each of the eight hues and the ok and bad tones', () => {
-      const fills = [...Array.from({ length: 8 }, (_, i) => `--desk-avatar-${i + 1}`), '--desk-ok-fill', '--desk-bad-fill']
-      for (const dark of [false, true])
-        for (const fill of fills) expect(contrast(hex(rootOr(fill, dark)!), SURFACE[dark ? 'dark' : 'light']), `${fill}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(3)
+      const hues = Array.from({ length: 8 }, (_, i) => `--desk-avatar-${i + 1}`)
+      for (const fill of [...hues, '--desk-ok-fill', '--desk-bad-fill']) expect(contrast(hex(root(fill)!), SURFACE.light), fill).toBeGreaterThanOrEqual(3)
+      for (const fill of [...hues, '--desk-avatar-ok', '--desk-avatar-bad']) expect(contrast(hex(root(fill, true)!), SURFACE.dark), `${fill}, dark`).toBeGreaterThanOrEqual(3)
     })
 
     it('neutral, whose quiet fill is not, by an edge in the control edge’s colour', () => {
       const edge = decl('.desk-avatar[data-tone="neutral"]', 'box-shadow')
       expect(edge).toBe('inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))')
       for (const scheme of ['light', 'dark'] as const) expect(contrast(mix(INK[scheme], SURFACE[scheme], 0.55), SURFACE[scheme]), scheme).toBeGreaterThanOrEqual(3)
+    })
+
+    // A dark fill held 3.2:1 on the window and dropped to 2.7 on a selected row's tint: dark's light fills hold on every
+    // dark surface and on every row's selected, current, hovered and pressed tint over them, with no edge.
+    describe('in dark, on every dark surface and every tinted row', () => {
+      const every = parse([...PARTS, 'references'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+      const shell = (name: string) => every.filter(rule => rule.part === 'looks' && rule.opened.includes('[data-look="gnome"] .desk-menubar') && rule.decls.has(name)).at(-1)?.decls.get(name)
+      const accent = hex(rootOr('--desk-accent', true)!)
+      /** The dark grounds a row or an avatar stands on: each with the ink its tints mix in. */
+      const GROUNDS: Record<string, { ground: Rgb; ink: Rgb; surface: Rgb }> = {
+        window: { ground: SURFACE.dark, ink: INK.dark, surface: SURFACE.dark },
+        'the desk’s ground': { ground: hex(root('--desk-ground', true)!), ink: INK.dark, surface: SURFACE.dark },
+        'the title bar': { ground: hex(root('--desk-titlebar', true)!), ink: INK.dark, surface: SURFACE.dark },
+        Page: { ground: mix(accent, hex(root('--desk-page', true)!), share(root('--desk-page-tint', true)!)), ink: INK.dark, surface: SURFACE.dark },
+        'GNOME’s shell': { ground: hex(shell('--desk-surface')!), ink: hex(shell('--desk-ink')!), surface: hex(shell('--desk-surface')!) },
+      }
+      /** Every row state Desk tints: a table's, an outline's, a sidebar's, a list's, a tab bar's, a suggestion's, a reached menu item in GNOME and Windows. */
+      const ROWS = [
+        '.desk-table tbody tr:hover', '.desk-table tbody tr[data-selected]',
+        '.desk-outline-row:hover:not(:disabled)', '.desk-outline-row[data-current]', '.desk-outline-row[data-showing]',
+        '.desk-sidebar-item:hover:not(:disabled)', '.desk-sidebar-item[data-current]', '.desk-sidebar-fold[data-holds-current]',
+        '.desk-list-row[data-opens]:hover:not([data-disabled], [data-selected])', '.desk-list-row[data-opens]:active:not([data-disabled])', '.desk-list-row[data-selected]',
+        '.desk-tab-bar-item[aria-current="page"]', '.desk-tab-bar-item:hover:not([aria-current="page"])', '.desk-tab-bar-item:active:not([aria-current="page"])', '.desk-tab-bar-item[aria-current="page"]:active',
+        '.desk-tab:hover:not(:disabled):not([aria-disabled="true"]):not([aria-selected="true"])',
+        '.desk-token-suggestion:hover:not([data-active])', '.desk-reference-option:hover:not([data-active], [aria-disabled])',
+        '[data-look="gnome"] .desk-menu-item[data-active]', '[data-look="windows"] .desk-menu-item[data-active]',
+      ]
+      const TINT = /^color-mix\(in srgb, var\(--desk-(ink|accent)\) (\d+)%, (transparent|var\(--desk-surface\))\)$/
+      /** Each row's tint over each ground, as it is drawn: the ink or the accent mixed in, over the ground or the surface. */
+      // Drawn so on a screen, a hover's media included; a forced palette's own colours aside.
+      const backgroundOf = (row: string) => every.filter(rule => rule.selectors.includes(row) && rule.decls.has('background') && !rule.at.some(at => at.includes('forced-colors'))).at(-1)?.decls.get('background')
+      const tinted = ROWS.flatMap(row => {
+        const [, what, amount, over] = TINT.exec(backgroundOf(row) ?? '') ?? []
+        if (!what) return []
+        // A row is in a window, on the desk's ground, in a title bar or in GNOME's shell; never on a Page, which holds long text.
+        return Object.entries(GROUNDS).filter(([name]) => name !== 'Page').map(([name, { ground, ink, surface }]) => ({
+          where: `${row} on ${name}`,
+          colour: mix(what === 'ink' ? ink : accent, over === 'transparent' ? ground : surface, Number(amount) / 100),
+        }))
+      })
+      const grounds = [...Object.entries(GROUNDS).map(([where, { ground }]) => ({ where, colour: ground })), ...tinted]
+      const filledAccent = (() => { const [L, C, H] = oklch(accent); return fromOklch(Math.min(L, 0.53), C, H) })()
+      /** The fills an avatar takes in dark: dark's own, else light's, as a dark set without them draws. */
+      const fills = (): Record<string, Rgb> => ({
+        ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`hue ${i + 1}`, hex(rootOr(`--desk-avatar-${i + 1}`, true)!)])),
+        ok: hex(root('--desk-avatar-ok', true) ?? root('--desk-ok-fill')!),
+        bad: hex(root('--desk-avatar-bad', true) ?? root('--desk-bad-fill')!),
+        accent: mixOklab(filledAccent, [255, 255, 255], 1 - share(rootOr('--desk-avatar-accent-white', true) ?? '0%')),
+      })
+
+      it('finds every row’s tint', () => {
+        for (const row of ROWS) expect(backgroundOf(row), row).toMatch(TINT)
+        expect(tinted.length).toBe(ROWS.length * (Object.keys(GROUNDS).length - 1))
+      })
+
+      it('by its fill alone, in each hue and tone', () => {
+        for (const [fill, colour] of Object.entries(fills()))
+          for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${fill} on ${where}`).toBeGreaterThanOrEqual(3)
+      })
+
+      it('neutral, by its edge in its scope’s ink', () => {
+        for (const [name, { ground, ink, surface }] of Object.entries(GROUNDS)) {
+          const edge = mix(ink, surface, 0.55)
+          expect(contrast(edge, ground), name).toBeGreaterThanOrEqual(3)
+          for (const { where, colour } of tinted.filter(t => t.where.endsWith(` on ${name}`))) expect(contrast(edge, colour), `neutral on ${where}`).toBeGreaterThanOrEqual(3)
+        }
+      })
     })
   })
 

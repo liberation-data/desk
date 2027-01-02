@@ -2206,7 +2206,8 @@
  *
  * Its fill and ink are the app's own (--desk-avatar-background, --desk-avatar-foreground, set on it by the component)
  * over the tone's or the hue's (--desk-avatar-fill, --desk-avatar-ink), so one rule paints them all and a forced palette
- * drops them all. Each tone and hue holds its ink at 4.5:1, light and dark (test/react/avatar.test.tsx).
+ * drops them all. Each tone and hue holds its ink at 4.5:1, light and dark (test/react/avatar.test.tsx): deep fills under
+ * white in light, light ones under dark letters in dark, which hold their shape on a dark row's tint too.
  */
 .desk-avatar {
   --desk-avatar-size: calc(32px * var(--desk-text-scale));
@@ -2257,20 +2258,22 @@
   --desk-avatar-share: 0.38;
 }
 
-/* The accent under white, as the default button: worked out on the avatar itself (tokens.css), so an accent set round it is the one it takes. */
+/* The accent under white, as the default button: worked out on the avatar itself (tokens.css), so an accent set round it
+   is the one it takes. Dark lightens it with white (--desk-avatar-accent-white) under dark letters, as its hues. */
 .desk-avatar[data-tone="accent"] {
-  --desk-avatar-fill: var(--desk-accent-filled);
-  --desk-avatar-ink: var(--desk-on-accent);
+  --desk-avatar-fill: color-mix(in oklab, var(--desk-accent-filled), white var(--desk-avatar-accent-white));
+  --desk-avatar-ink: var(--desk-on-avatar-tone, var(--desk-on-accent));
 }
 
+/* Light's status fills under white; dark's own light ones under dark letters, set only in dark. */
 .desk-avatar[data-tone="ok"] {
-  --desk-avatar-fill: var(--desk-ok-fill);
-  --desk-avatar-ink: var(--desk-on-ok-fill);
+  --desk-avatar-fill: var(--desk-avatar-ok, var(--desk-ok-fill));
+  --desk-avatar-ink: var(--desk-on-avatar-tone, var(--desk-on-ok-fill));
 }
 
 .desk-avatar[data-tone="bad"] {
-  --desk-avatar-fill: var(--desk-bad-fill);
-  --desk-avatar-ink: var(--desk-on-bad-fill);
+  --desk-avatar-fill: var(--desk-avatar-bad, var(--desk-bad-fill));
+  --desk-avatar-ink: var(--desk-on-avatar-tone, var(--desk-on-bad-fill));
 }
 
 .desk-avatar[data-hue="1"] { --desk-avatar-fill: var(--desk-avatar-1); --desk-avatar-ink: var(--desk-on-avatar); }
