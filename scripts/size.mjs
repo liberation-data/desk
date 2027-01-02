@@ -190,6 +190,9 @@
  * `react` went from 114.2 to 115.4 on 2027-01-02 with Avatar (#614): a person's circle or an agent's square, its
  *   initials (avatarInitials), the seed's hue, a picture shown once loaded and dropped if it fails (114.4 measured, + 1). Its review's fixes left it at 114.7, under that.
  *   `css` needed no raise: its sizes, tones, hues and the palette's tokens fit under 24.5 (24.4 measured).
+ *   `css` went from 24.5 to 25.6 on 2027-01-02 with the avatar's edge on a row filled with the accent (#614), so its
+ *   shape holds 3:1 on a suggestion or menu item reached and a selected token, and its return to a forced palette
+ *   inside a highlighted row (24.6 measured, + 1).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -222,7 +225,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 115.4, css: 24.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 115.4, css: 25.6, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

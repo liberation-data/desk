@@ -837,7 +837,8 @@ Fill: `tone` if given (neutral: ink on a 14% ink fill, edged in the control edge
 `--desk-ok-fill`/`--desk-bad-fill` under white), else one of eight hues `--desk-avatar-1..8` under `--desk-on-avatar`
 by a stable hash of `seed` (FNV-1a, mixed; default `name`; pass an id so two of one name differ; a seed keeps its
 hue across Desk versions). Letters 4.5:1 or more and the shape 3:1 or more on the window, light and
-dark. `background`/`foreground` (any CSS colour, set as `--desk-avatar-background`/`-foreground` on it) win over both,
+dark; on a row filled with the accent (a suggestion/menu item reached, a selected token, `.desk-accent-filled`) it keeps its shape with
+an edge in the row's text colour (`--desk-on-accent` outline; letters 0.38). `background`/`foreground` (any CSS colour, set as `--desk-avatar-background`/`-foreground` on it) win over both,
 and their contrast is the app's. A tone is never a state alone: say "Needs you" in words beside it; no status dot. Sizes
 24/32/44px at the default text size, times `--desk-text-scale`; letters `--desk-text-caption`/`-small`/`-title`, never over 0.41 of the avatar (0.38 neutral, inside its edge; never cut by the shape).
 Forced colours: the fill goes, a CanvasText line keeps the shape.

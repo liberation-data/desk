@@ -5,7 +5,8 @@
  * square, small, regular and large, in every look, on the desk's ramp and the touch ramp, at 100% and at 150%. The
  * letters are drawn black with the fill and the clip taken away, screenshot four times over, and every inked pixel must
  * lie inside the shape with MARGIN to spare: a letter cut by the circle, or touching its rim, fails. A neutral avatar's
- * edge is drawn inside the shape, so its letters keep MARGIN inside the edge.
+ * edge is drawn inside the shape, so its letters keep MARGIN inside the edge; so is the edge every avatar takes on a row
+ * filled with the accent (a TokenField suggestion reached), which must be there.
  *
  *   npm run check:avatar    # CHROME=/path/to/chrome to use another browser; --table prints every measurement
  */
@@ -14,7 +15,7 @@ import { createServer } from 'vite'
 
 /** How far inside the shape every inked pixel must be, in CSS pixels. */
 const MARGIN = 1
-/** The neutral tone's edge, drawn inside the shape (desk#614): its letters keep MARGIN inside that too. */
+/** The neutral tone's edge, and any avatar's on a row filled with the accent, drawn inside the shape (desk#614): its letters keep MARGIN inside that too. */
 const EDGE = 1
 const SCALE = 4
 const table = process.argv.includes('--table')
@@ -25,7 +26,7 @@ const url = server.resolvedUrls.local[0]
 const browser = await launchChrome({ headless: true })
 const page = await browser.newPage()
 // Tall enough for every row at 150% on the touch ramp: a row below the fold would read as ink everywhere.
-await page.setViewport({ width: 800, height: 1900, deviceScaleFactor: SCALE })
+await page.setViewport({ width: 800, height: 2700, deviceScaleFactor: SCALE })
 page.on('pageerror', error => console.log('PAGE ERROR', error.message))
 
 const failures = []
@@ -39,9 +40,15 @@ for (const look of ['mac', 'gnome', 'windows']) {
       await page.waitForSelector('.desk-avatar')
       await page.evaluate(() => document.fonts.ready)
       // The letters alone: black on white, nothing filled or clipped, so what the shape would cut is seen.
-      // A neutral avatar's edge is drawn inside its shape: taken away too, and its width kept clear besides (below).
-      const edges = await page.evaluate(() => [...document.querySelectorAll('.desk-avatar')].map(avatar => /inset/.test(getComputedStyle(avatar).boxShadow)))
-      await page.addStyleTag({ content: '.desk-avatar { overflow: visible !important; background: none !important; color: #000 !important; outline: none !important; box-shadow: none !important; }' })
+      // An edge drawn inside the shape (the neutral tone's shadow, the outline on an accent row): taken away too, and its
+      // width kept clear besides (below). The row's accent goes as well, or it would read as ink.
+      const edges = await page.evaluate(() =>
+        [...document.querySelectorAll('.desk-avatar')].map(avatar => {
+          const style = getComputedStyle(avatar)
+          return { edged: /inset/.test(style.boxShadow) || (style.outlineStyle !== 'none' && parseFloat(style.outlineOffset) < 0), onAccent: !!avatar.closest('[data-active]') }
+        }),
+      )
+      await page.addStyleTag({ content: '.desk-avatar { overflow: visible !important; background: none !important; color: #000 !important; outline: none !important; box-shadow: none !important; } .desk-popup-option { background: none !important; }' })
       const shot = await page.screenshot({ encoding: 'base64' })
       const measured = await page.evaluate(
         async ({ shot, scale }) => {
@@ -98,10 +105,12 @@ for (const look of ['mac', 'gnome', 'windows']) {
       )
       for (const [i, m] of measured.entries()) {
         checked++
-        const margin = MARGIN + (edges[i] ? EDGE : 0)
-        rows.push({ where, edged: edges[i], ...m })
-        if (m.clearance === null || m.clearance < margin)
-          failures.push(`${where}: ${m.kind} ${m.size}${edges[i] ? ' edged' : ''} "${m.initials}" ${m.clearance === null ? 'draws nothing' : `is ${m.clearance.toFixed(2)}px inside its ${m.box}px shape, not ${margin}`}`)
+        const { edged, onAccent } = edges[i]
+        const margin = MARGIN + (edged ? EDGE : 0)
+        rows.push({ where, edged, ...m })
+        if (onAccent && !edged) failures.push(`${where}: ${m.kind} ${m.size} "${m.initials}" on the accent has no edge`)
+        else if (m.clearance === null || m.clearance < margin)
+          failures.push(`${where}: ${m.kind} ${m.size}${edged ? ' edged' : ''} "${m.initials}" ${m.clearance === null ? 'draws nothing' : `is ${m.clearance.toFixed(2)}px inside its ${m.box}px shape, not ${margin}`}`)
       }
     }
   }

@@ -491,6 +491,85 @@ describe('Avatar’s stylesheet', () => {
     })
   })
 
+  // On a row filled with the accent (a suggestion reached, a menu item, a selected token) every fill is within 1.2:1 of
+  // the accent, so the shape would dissolve: an edge in the row's words' colour, --desk-on-accent, keeps it (HIG.md §2,
+  // §6), drawn as an outline so it shows over a picture too, and the letters are held clear of it as the neutral tone's are.
+  describe('holds its shape on a row filled with the accent, by an edge in the row’s words’ colour', () => {
+    const plain = RULES.filter(rule => !rule.at.length)
+    /** Each part of Desk's filled with the accent under its words, and a place in it an avatar can be. */
+    const FILLED: Record<string, string> = {
+      '.desk-popup-option[data-active]': '<li class="desk-popup-option desk-token-suggestion" data-active><span class="desk-token-suggestion-icon">@</span></li>',
+      '.desk-menu-item[data-active]': '<div class="desk-menu-item" data-active>@</div>',
+      '.desk-reference-option[data-active]': '<div class="desk-reference-option" data-active>@</div>',
+      '.desk-search-row[data-active]': '<div class="desk-search-row" data-active><span class="desk-search-icon">@</span></div>',
+      '.desk-token[data-selected]': '<span class="desk-chip desk-token" data-selected>@</span>',
+      '.desk-message[data-mine] .desk-bubble': '<div class="desk-message" data-mine><div class="desk-bubble">@</div></div>',
+      '.desk-button[data-intent="default"]': '<button class="desk-button" data-intent="default">@</button>',
+      '.desk-accent-filled': '<div class="desk-accent-filled">@</div>',
+    }
+    /** Filled, but only ever words: a count on an icon, an icon's name. */
+    const WORDS_ONLY = ['.desk-icon-badge', '.desk-icon-cell[aria-selected="true"] .desk-icon-label']
+    const AVATARS = ['data-hue="1"', 'data-hue="8"', 'data-tone="neutral"', 'data-tone="accent"', 'data-tone="ok"', 'data-tone="bad"']
+    const place = (html: string, avatar: string, look = 'mac') => {
+      document.body.innerHTML = `<div data-look="${look}">${html.replace('@', `<span class="desk-avatar" data-kind="agent" ${avatar}><span class="desk-avatar-initials">SL</span></span>`)}</div>`
+      return document.querySelector('.desk-avatar')!
+    }
+    /** The edge the avatar's own outline draws (`var(--desk-avatar-edge, none)`, inside the shape), if any. */
+    const edge = (element: Element) => winner(plain, element, '--desk-avatar-edge')?.decls.get('--desk-avatar-edge')
+    it('draws the edge as its outline, inside the shape, none where no edge is set', () => {
+      expect(decl('.desk-avatar', 'outline')).toBe('var(--desk-avatar-edge, none)')
+      expect(decl('.desk-avatar', 'outline-offset')).toBe('-1px')
+    })
+    const share = (element: Element) => winner(plain, element, '--desk-avatar-share')?.decls.get('--desk-avatar-share')
+    afterEach(() => { document.body.innerHTML = '' })
+
+    it('knows every part Desk fills with the accent under its words, its separate stylesheets’ too', () => {
+      const every = parse([...PARTS, 'shell', 'editor', 'references'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+      const filled = every.filter(rule => !rule.at.length).filter(rule => rule.decls.get('background') === 'var(--desk-accent-filled)' && rule.decls.get('color') === 'var(--desk-on-accent)').flatMap(rule => rule.selectors)
+      // .desk-accent-filled is no part of Desk's: an app's own part filled with the accent takes it (tokens.css).
+      expect(new Set(filled)).toEqual(new Set([...Object.keys(FILLED).filter(where => where !== '.desk-accent-filled'), ...WORDS_ONLY]))
+    })
+
+    it('gives an avatar in each an edge in --desk-on-accent, inside the shape, in every fill and tone', () => {
+      for (const [where, html] of Object.entries(FILLED))
+        for (const avatar of AVATARS) {
+          const element = place(html, avatar)
+          expect(element.parentElement!.closest(where), where).not.toBeNull()
+          expect(edge(element), `${where} ${avatar}`).toBe('1px solid var(--desk-on-accent)')
+          expect(share(element), `${where} ${avatar}`).toBe('0.38')
+        }
+    })
+
+    it('holds the edge at 3:1 or more on the filled accent, light and dark', () => {
+      for (const dark of [false, true]) {
+        const [L, C, H] = oklch(hex(rootOr('--desk-accent', dark)!))
+        expect(contrast(hex(rootOr('--desk-on-accent', dark)!), fromOklch(Math.min(L, 0.53), C, H)), dark ? 'dark' : 'light').toBeGreaterThanOrEqual(3)
+      }
+    })
+
+    it('leaves an avatar on the window as it was: no edge but the neutral tone’s', () => {
+      for (const avatar of AVATARS) {
+        const element = place('@', avatar)
+        expect(edge(element), avatar).toBeUndefined()
+        expect(share(element), avatar).toBe(avatar === 'data-tone="neutral"' ? '0.38' : undefined)
+      }
+    })
+
+    it('leaves it as on the window in GNOME’s and Windows’s menus, whose reached item is a tint under the ink, not the accent', () => {
+      for (const look of ['gnome', 'windows'])
+        for (const avatar of AVATARS) {
+          const element = place(FILLED['.desk-menu-item[data-active]']!, avatar, look)
+          expect(edge(element), `${look} ${avatar}`).toBeUndefined()
+          expect(share(element), `${look} ${avatar}`).toBe(avatar === 'data-tone="neutral"' ? '0.38' : undefined)
+        }
+    })
+
+    it('goes back to the palette in a forced palette, where a highlighted row takes itself out of it and would keep the fill', () => {
+      const forced = mine.filter(rule => inMedia(rule, FORCED) && rule.selectors.includes('.desk-avatar'))
+      expect(forced.some(rule => rule.decls.get('forced-color-adjust') === 'auto')).toBe(true)
+    })
+  })
+
   it('draws a TokenField suggestion’s small avatar whole in its slot, which grows with the text as the avatar does', () => {
     const slot = RULES.filter(rule => rule.selectors.includes('.desk-token-suggestion-icon') && !rule.at.length).at(-1)!
     // 24px at the default text size, as the small avatar is.

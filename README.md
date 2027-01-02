@@ -988,6 +988,9 @@ shape. A picture of someone, never a control: for something to press, put it in 
   given: pass the person's id, and two people called Alex differ. A seed keeps its hue from one version of Desk to the
   next. Each tone and hue holds its letters at 4.5:1 or more, and its shape, which tells a person from an agent, at 3:1
   or more on the window (the hues, ok and bad by their fill), light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
+- **On a selected or highlighted row** filled with the accent (a suggestion or menu item reached, a selected token, an
+  app's `.desk-accent-filled`), where every fill is close to the accent, it keeps its shape with an edge in the row's
+  text colour (`--desk-on-accent`, as an outline over a picture too), its letters held at 0.38 inside it.
 - **`background` and `foreground`**: an app's own colours (an agent's chosen look), any CSS colours, over the tone and
   the hue. They are set on the avatar as `--desk-avatar-background` and `--desk-avatar-foreground`; their contrast is
   then the app's to keep.

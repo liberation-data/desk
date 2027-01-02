@@ -11,8 +11,8 @@ import type { AvatarKind, AvatarSize, AvatarTone } from '../../../src/react/inde
 /*
  * A TEST PAGE FOR THE AVATAR (desk#614): the widest initials there are (two wide Latin capitals, one with an accent over
  * it, a Han character, an Arabic pair), as a person's circle and an agent's square, at each size, in a hue and in the
- * neutral tone. `?look=mac|gnome|windows` wears that look, `&scale=1.5` sets the text size and `&touch=1` asks for the
- * touch ramp. scripts/avatar-check.mjs measures it.
+ * neutral tone, and in a hue on a suggestion reached, filled with the accent. `?look=mac|gnome|windows` wears that look,
+ * `&scale=1.5` sets the text size and `&touch=1` asks for the touch ramp. scripts/avatar-check.mjs measures it.
  */
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: 'light', look: (params.get('look') ?? 'mac') as Look })
@@ -39,6 +39,16 @@ createRoot(document.getElementById('root')!).render(
           </div>
         )),
       ),
+    )}
+    {/* On a TokenField suggestion reached, filled with the accent: each avatar takes an edge there, inside its shape. */}
+    {KINDS.map(kind =>
+      SIZES.map(size => (
+        <div key={`active-${kind}-${size}`} className="desk-popup-option desk-token-suggestion" data-active style={{ display: 'flex', gap: 32 }}>
+          {NAMES.map(name => (
+            <Avatar key={name} name={name} kind={kind} size={size} />
+          ))}
+        </div>
+      )),
     )}
   </div>,
 )

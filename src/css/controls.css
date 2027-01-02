@@ -2223,6 +2223,8 @@
   border-radius: 50%;
   background: var(--desk-avatar-background, var(--desk-avatar-fill));
   color: var(--desk-avatar-foreground, var(--desk-avatar-ink));
+  outline: var(--desk-avatar-edge, none);
+  outline-offset: -1px;
   --desk-avatar-text: var(--desk-text-small);
   font-family: var(--desk-font);
   font-weight: 600;
@@ -2280,6 +2282,15 @@
 .desk-avatar[data-hue="7"] { --desk-avatar-fill: var(--desk-avatar-7); --desk-avatar-ink: var(--desk-on-avatar); }
 .desk-avatar[data-hue="8"] { --desk-avatar-fill: var(--desk-avatar-8); --desk-avatar-ink: var(--desk-on-avatar); }
 
+/* On a part filled with the accent (a suggestion or menu item reached, a selected token, an app's .desk-accent-filled),
+   every fill is within 1.2:1 of it: an edge in the words' colour keeps the shape, as an outline so a picture is under it
+   (a variable, so a forced palette's line still wins), the letters held inside it as the neutral tone's are. Not GNOME's
+   or Windows's menus, whose reached item is a tint. */
+:is(.desk-popup-option[data-active], .desk-menu-item[data-active]:not([data-look="gnome"] *, [data-look="windows"] *), .desk-reference-option[data-active], .desk-search-row[data-active], .desk-token[data-selected], .desk-message[data-mine] .desk-bubble, .desk-button[data-intent="default"], .desk-accent-filled) .desk-avatar {
+  --desk-avatar-edge: 1px solid var(--desk-on-accent);
+  --desk-avatar-share: 0.38;
+}
+
 /*
  * The initials, or the app's own letters or mark, in the middle; an SVG mark fills the shape, as a picture does. Set in
  * the size's step (--desk-avatar-text), but never over 0.41 of the avatar: two wide capitals ("WM"), a capital with a
@@ -2316,9 +2327,9 @@
 .desk-avatar-picture[data-loaded] { opacity: 1; }
 
 /* The fill goes, and the neutral tone's edge; a line keeps the shape, a circle or a square, round the initials in the
-   palette's ink. */
+   palette's ink. Back in the palette on a highlighted row, which takes itself out of it and would keep the fill. */
 @media (forced-colors: active) {
-  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto; }
 }
 
 /*
