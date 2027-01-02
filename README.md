@@ -981,12 +981,13 @@ shape. A picture of someone, never a control: for something to press, put it in 
 - **`src`**: a picture's URL (a `data:` URL too), over the initials (or `children`) once it has loaded, cropped to the
   shape. Until then the initials show, and for good if it fails (before the page was hydrated too), so there is never a broken image; a new `src` starts again, and an empty one is none. It is
   `loading="lazy"`, `decoding="async"` and `referrerPolicy="no-referrer"`, with `alt=""`: the avatar's name says who.
-- **The fill.** `tone`: `neutral` (a quiet fill of the ink, with ink), `accent` (the accent under white, as the default
+- **The fill.** `tone`: `neutral` (a quiet fill of the ink, with ink, and an edge in the control edge's colour, as the fill
+  alone is far under 3:1 on the window), `accent` (the accent under white, as the default
   button), `ok` and `bad` (`--desk-ok-fill` and `--desk-bad-fill` under white). Without a tone, one of eight hues
   (`--desk-avatar-1` … `--desk-avatar-8`, under `--desk-on-avatar`) chosen by a stable hash of `seed`, the name unless
   given: pass the person's id, and two people called Alex differ. A seed keeps its hue from one version of Desk to the
-  next. Each tone and hue holds its letters at 4.5:1 or more,
-  light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
+  next. Each tone and hue holds its letters at 4.5:1 or more, and its shape, which tells a person from an agent, at 3:1
+  or more on the window (the hues, ok and bad by their fill), light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
 - **`background` and `foreground`**: an app's own colours (an agent's chosen look), any CSS colours, over the tone and
   the hue. They are set on the avatar as `--desk-avatar-background` and `--desk-avatar-foreground`; their contrast is
   then the app's to keep.
@@ -996,7 +997,8 @@ shape. A picture of someone, never a control: for something to press, put it in 
   person's text size, as a control that holds text is; the letters are from the type scale (caption, small and title:
   12, 13 and 18 at the default text size), but never over 0.41 of the avatar, so two wide capitals, a capital with a
   mark over it or an Arabic pair are never cut by the shape, on the touch ramp too (`small` is 9.8 at the default text
-  size; `npm run check:avatar` measures them in every look). `small` fits a TokenField
+  size; 0.38 and 9.1 in the neutral tone, whose edge is inside the shape; `npm run check:avatar` measures them in every
+  look). `small` fits a TokenField
   suggestion's slot, which grows with the text too; `large` is a phone's 44px row.
 - The same in every look: an avatar is content, not chrome. Forced colours drop the fill and keep the shape with a
   line. It is laid out in logical properties and is not drawn while `hidden`.

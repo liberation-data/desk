@@ -2247,9 +2247,12 @@
 /* An agent's square, its corners a share of its size, so the three sizes are one shape. */
 .desk-avatar[data-kind="agent"] { border-radius: 22%; }
 
+/* Its quiet fill is far under 3:1 on the window, so an edge keeps the shape that tells a person from an agent. */
 .desk-avatar[data-tone="neutral"] {
   --desk-avatar-fill: color-mix(in srgb, var(--desk-ink) 14%, var(--desk-surface));
   --desk-avatar-ink: var(--desk-ink);
+  box-shadow: inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
+  --desk-avatar-share: 0.38;
 }
 
 /* The accent under white, as the default button: worked out on the avatar itself (tokens.css), so an accent set round it is the one it takes. */
@@ -2282,11 +2285,12 @@
  * the size's step (--desk-avatar-text), but never over 0.41 of the avatar: two wide capitals ("WM"), a capital with a
  * mark over it ("ŴŴ") or an Arabic pair in the step would be cut by the circle, most on the touch ramp, whose steps are
  * larger for the same avatar. At 0.41 every letter keeps 1px inside the shape in every look, on both ramps, at 100% and
- * at 150% (scripts/avatar-check.mjs). The step is redefined here, where it can be seen, so the size is still a type
- * token's (HIG.md §2) and an app that restyles the steps still reaches it.
+ * at 150% (scripts/avatar-check.mjs); 0.38 in the neutral tone, whose edge is drawn inside the shape, keeps them 1px inside
+ * that edge too. The step is redefined here, where it can be seen, so the size is still a type token's (HIG.md §2) and
+ * an app that restyles the steps still reaches it.
  */
 .desk-avatar-initials {
-  --desk-text-caption: min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * 0.41));
+  --desk-text-caption: min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * var(--desk-avatar-share, 0.41)));
   font-size: var(--desk-text-caption);
   display: grid;
   place-items: center;
@@ -2311,9 +2315,10 @@
 
 .desk-avatar-picture[data-loaded] { opacity: 1; }
 
-/* The fill goes; a line keeps the shape, a circle or a square, round the initials in the palette's ink. */
+/* The fill goes, and the neutral tone's edge; a line keeps the shape, a circle or a square, round the initials in the
+   palette's ink. */
 @media (forced-colors: active) {
-  .desk-avatar { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; }
 }
 
 /*

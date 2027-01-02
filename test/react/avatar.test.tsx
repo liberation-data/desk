@@ -383,7 +383,9 @@ describe('Avatar’s stylesheet', () => {
 
   it('keeps its initials inside the shape: the size’s step, or 0.41 of the avatar where the step would be cut (scripts/avatar-check.mjs measures it)', () => {
     // The step is redefined on the initials where it can be seen (HIG.md §2), so the size is still a type token's.
-    expect(decl('.desk-avatar-initials', '--desk-text-caption')).toBe('min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * 0.41))')
+    expect(decl('.desk-avatar-initials', '--desk-text-caption')).toBe('min(var(--desk-avatar-text), calc(var(--desk-avatar-size) * var(--desk-avatar-share, 0.41)))')
+    // The neutral tone's edge is drawn inside the shape, so its letters are held a little smaller, clear of the edge too.
+    expect(decl('.desk-avatar[data-tone="neutral"]', '--desk-avatar-share')).toBe('0.38')
     expect(decl('.desk-avatar-initials', 'font-size')).toBe('var(--desk-text-caption)')
     // No size of its own on the avatar itself: an app's letters or mark take the initials'.
     expect(decl('.desk-avatar', 'font-size')).toBeUndefined()
@@ -467,6 +469,25 @@ describe('Avatar’s stylesheet', () => {
         expect(decl(`.desk-avatar[data-tone="${tone}"]`, '--desk-avatar-ink')).toBe(`var(${ink})`)
         for (const dark of [false, true]) expect(contrast(hex(rootOr(ink, dark)!), hex(rootOr(fill, dark)!)), `${tone}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(4.5)
       }
+    })
+  })
+
+  // Its shape says who is a person and who an agent (HIG.md §6 Lists and tables), so it is a mark that means something,
+  // held at 3:1 on the window as one is (§2 Colour), light and dark.
+  describe('holds its shape at 3:1 on the window', () => {
+    const SURFACE = { light: hex(root('--desk-surface')!), dark: hex(root('--desk-surface', true)!) }
+    const INK = { light: hex(root('--desk-ink')!), dark: hex(root('--desk-ink', true)!) }
+
+    it('by its fill, in each of the eight hues and the ok and bad tones', () => {
+      const fills = [...Array.from({ length: 8 }, (_, i) => `--desk-avatar-${i + 1}`), '--desk-ok-fill', '--desk-bad-fill']
+      for (const dark of [false, true])
+        for (const fill of fills) expect(contrast(hex(rootOr(fill, dark)!), SURFACE[dark ? 'dark' : 'light']), `${fill}${dark ? ', dark' : ''}`).toBeGreaterThanOrEqual(3)
+    })
+
+    it('neutral, whose quiet fill is not, by an edge in the control edge’s colour', () => {
+      const edge = decl('.desk-avatar[data-tone="neutral"]', 'box-shadow')
+      expect(edge).toBe('inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))')
+      for (const scheme of ['light', 'dark'] as const) expect(contrast(mix(INK[scheme], SURFACE[scheme], 0.55), SURFACE[scheme]), scheme).toBeGreaterThanOrEqual(3)
     })
   })
 

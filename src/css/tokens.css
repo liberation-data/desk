@@ -109,16 +109,17 @@
   --desk-ok-fill: #1f7a4f;
   --desk-on-ok-fill: #ffffff;
   /* An avatar's hues (`Avatar`, desk#614), chosen by a hash of its seed where no tone is asked for, so two people of one
-     name differ. Deep enough to carry --desk-on-avatar at 4.5:1 or more (4.9 to 7.9:1), the same in both schemes. No red
-     or green, which read as bad and ok. A theme may set its own, each with its ink at 4.5:1. */
+     name differ. Deep enough to carry --desk-on-avatar at 4.5:1 or more (4.9 to 5.5:1), and light enough to hold their
+     shape at 3:1 on the dark window (3.2 to 3.6:1), the same in both schemes. No red or green, which read as bad and ok.
+     A theme may set its own, each with its ink at 4.5:1 and 3:1 on its window. */
   --desk-avatar-1: #c2410c;
   --desk-avatar-2: #a16207;
   --desk-avatar-3: #0f766e;
-  --desk-avatar-4: #0369a1;
-  --desk-avatar-5: #4338ca;
-  --desk-avatar-6: #7e22ce;
-  --desk-avatar-7: #be185d;
-  --desk-avatar-8: #475569;
+  --desk-avatar-4: #1270a8;
+  --desk-avatar-5: #5756e8;
+  --desk-avatar-6: #903be3;
+  --desk-avatar-7: #c82665;
+  --desk-avatar-8: #5d6c80;
   --desk-on-avatar: #ffffff;
   /* Lamps (`Led`). Bright on both grounds: a lamp tuned dark enough to read as text looks switched
      off. On a light ground it takes a rim, since its glow has nothing to glow against. */
