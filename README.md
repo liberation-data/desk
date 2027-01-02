@@ -1256,9 +1256,12 @@ A **table** renders what it is given — no paging, no fetching — and is one t
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. With
 `chooseOn="key"` the arrows only move, and Space, Return or a click choose (a double click still opens). A
 **sidebar** is navigation, so where you are is `aria-current` and stays put. When each place is a conversation,
-put a small avatar (24px) in the item's `icon` and the person's or agent's name in `label`. Use an image or give
-initials `role="img"`. The names in that section line up even when a picture is missing. The column grows with
-the text, and ordinary icons stay 16px. The picture is decorative so the name is read once. Shown alone, where choosing
+put the person's or agent's name in `label` and a small avatar (24px) in `icon`. The picture is decorative so the
+name is read once. Sidebar recognises an avatar by `.desk-avatar` or `data-avatar` on the root element of `icon`.
+For a photo, use `<img data-avatar src={photo} alt="" />`. For initials, fit them in a 24px square and put
+`data-avatar` on that square. In a section with avatars, names line up even on rows with an ordinary icon or
+no picture. The column grows with the text, but ordinary icons, images included, stay 16px. Counts are quieter
+and the chosen name is heavier. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
 account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). A heading wraps and is
@@ -1318,8 +1321,9 @@ import { List, ListFact, ListRow, Pane, PaneHeader, Toggle } from '@liberation-d
 </Pane>
 ```
 
-Table and Sidebar are a desktop's lists, 28px rows under a pointer. A phone's screens are built from **inset-grouped
-lists** instead: `List` is a rounded card on the recess, 16px from the sides, its rows split by hairlines, with a quiet
+Table and Sidebar are a desktop's lists. Under a pointer at normal text size, rows are usually 28px high,
+or 32px with 4px between them in a Sidebar section with avatars. A phone's screens are built from **inset-grouped
+lists**. `List` is a rounded card on the recess, 16px from the sides, its rows split by hairlines, with a quiet
 `caption` over it (the list's name) and a `footer` note under it (read with the list as its description). Put it in a
 `Pane recessed` that isn't `padded`, the lists straight in it: each keeps its own margins, 12px above and below, so
 lists one after another stand 24px apart, and in a window wider than a phone's it is no wider than a settings page

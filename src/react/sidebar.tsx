@@ -17,7 +17,10 @@ import { lineKey } from './direction.js'
 export interface SidebarItem {
   readonly id: string
   readonly label: string
-  /** A 16px icon or a small avatar (24px). Decorative, since the label names the place. */
+  /**
+   * A 16px icon or a 24px avatar. Both are decorative since `label` names the place. Sidebar recognises an
+   * avatar by `.desk-avatar` on the root element. For your own photo or initials, put `data-avatar` there.
+   */
   readonly icon?: ReactNode
   readonly badge?: ReactNode
   readonly disabled?: boolean
