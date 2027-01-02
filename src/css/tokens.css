@@ -187,6 +187,24 @@
   --desk-safe-right: env(safe-area-inset-right, 0px);
   --desk-safe-bottom: env(safe-area-inset-bottom, 0px);
   --desk-safe-left: env(safe-area-inset-left, 0px);
+  /* TabBar (desk#617, controls.css), worked out here on the root, so a stage that zeroes a safe token to run its list
+     under the home bar (windows.css) still has the bar clear of it. Its glass: the surface at this opacity, over the
+     menu bar's 70% floor because a list's words scroll under this one: where a WebView draws no blur (no compositor,
+     saving power) they come through at 1.35:1 or less, a shadow rather than words over the labels, where 70% lets
+     them through at 2.9:1. Ink holds 13:1 on it over white and black content in light and 10:1 in dark. How far it
+     stands off the screen's edges: the safe area, or 12px where there is none. Its height, one line of label under a
+     24px icon, in the root's type ramp (a phone app asks for the touch ramp on the root); the rail's width, which its
+     labels wrap in. The room content keeps clear of it (--desk-tab-bar-room at the bottom, under the bar;
+     --desk-tab-bar-room-start at the inline start, beside the rail): none until a TabBar is drawn, and then set on its
+     own Desk window, or on the root for a bar in no window (controls.css). */
+  --desk-tab-bar-opacity: 90%;
+  --desk-tab-bar-inset-top: max(var(--desk-space-3), var(--desk-safe-top));
+  --desk-tab-bar-inset-bottom: max(var(--desk-space-3), var(--desk-safe-bottom));
+  --desk-tab-bar-inset-side: max(var(--desk-space-3), var(--desk-safe-left), var(--desk-safe-right));
+  --desk-tab-bar-height: calc(4 * var(--desk-space-1) + 2px + 24px + 2px + var(--desk-text-caption) * 1.25);
+  --desk-tab-bar-rail-width: calc(var(--desk-text-caption) * 6.5 + 2 * var(--desk-space-1) + 2px);
+  --desk-tab-bar-room: 0px;
+  --desk-tab-bar-room-start: 0px;
   /* An open folding phone's hinge, set by the host, as --desk-safe-* are by the browser (desk#613): in px from the
      viewport's top left, as the Viewport Segments API and Jetpack WindowManager give it. --desk-fold-left and
      --desk-fold-width for a hinge running top to bottom (the panes side by side), --desk-fold-top and
@@ -358,7 +376,7 @@
  * var(--desk-accent-filled), on it or within it.
  *
  * The focus ring, and the link (links, and the accent drawn as text or a mark: a title bar's way back, an action sheet's
- * choices, a sidebar's current icon): the accent with its OKLCH lightness held at --desk-link-cap and --desk-link-white of
+ * choices, a sidebar's and a tab bar's current icon): the accent with its OKLCH lightness held at --desk-link-cap and --desk-link-white of
  * white mixed in; the link is --desk-link-ink instead if an app sets one, and --desk-word-ink before either where a scope
  * sets it: GNOME's menu bar, whose words are all its ink (looks.css), worked out on the bar's children and on a surface
  * of its own inside it too, so a link there without .desk-link follows the bar's word ink, or not. Light's .48 and none keep it 4.5:1 on the
@@ -377,7 +395,7 @@
  * its colour: dark lifts it too little to see. Dark's chroma hold (.24, above Desk's own .228) keeps a vivid blue lifted to the floor from being
  * clipped back under 3:1.
  */
-:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
   --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
   --desk-focus-ring: color-mix(in oklab, var(--desk-accent), white var(--desk-link-white));
   --desk-link: var(--desk-word-ink, var(--desk-link-ink, var(--desk-focus-ring)));
@@ -385,7 +403,7 @@
 }
 
 @supports (color: oklch(from white min(l, 0.5) c h)) {
-  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-menubar > *, [data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface]), [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-reference-option, .desk-token, .desk-token-field, .desk-token-edit, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, .desk-tab-bar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-shell-mark, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
     --desk-focus-ring: color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white));
     --desk-accent-mark: oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h);

@@ -748,6 +748,11 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
   in the accent mark, the width of its label, with rounded top corners, on the strip's rule; it slides to the tab
   chosen (not under reduced motion). Its label is in ink and bold too, so the choice is not shown in colour alone,
   and every label keeps its bold width, so choosing a tab never moves the row.
+- A phone app's two to five main places, each a whole screen, are a **tab bar** (`TabBar`): at the bottom, clear of the
+  home bar, and a rail at the side when the window is wide. Not tabs, which switch a view inside one screen; not a
+  `Sidebar`, for more places or places in sections beside the content; not the dock, which switches windows and apps.
+  On a desktop layout (a Desk window on a pointer device) the same places are a `Sidebar`: the rail is for a phone on
+  its side, an open fold or a tablet.
 - A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
   (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, as a
   selection list marks its row, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
@@ -779,6 +784,15 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 ### Lists and tables
 
 - A list row has one primary line and at most one secondary line.
+- **Which list.** A desktop's lists are `Table` (rows people read, sort and choose from) and `Sidebar` (a few places in
+  a window), 28px rows under a pointer. A phone's or a tablet's screen built for a finger, above all a settings-like one,
+  is **inset-grouped lists** (`List`): rounded cards on the recess, rows 44px at the least and split by hairlines, a quiet
+  caption above a card and a note below it when the rows need one. A row that opens something is one button or link with
+  a chevron at its end, a row that holds a control (a toggle) opens nothing, and a fact is a quiet label over its words.
+  A row's title is the label of its switch or checkbox: it names it, and a press on it presses it, as any label's does.
+  Keys as for any list (§9): one Tab stop, the arrows between what is only pressed (the rows that open something, and
+  a plain button, a link, a switch or a checkbox in a row); any other control (a text field, a slider, a pop-up button,
+  a disclosure, a segmented control, a control of the app's own) keeps its keys, and a Tab stop of its own.
 - The row's main action happens on press. Secondary actions appear on hover *and* in a context menu *and* via
   keyboard — never on hover alone.
 - Empty lists show an empty state, not a blank.
@@ -889,6 +903,9 @@ From least to most interrupting — use the least that works:
   taking the time (`Loading`'s `slow`). Work that genuinely has steps has them named, in order —
   that is what `Checklist` is.
 - Never interrupt with an alert for something that could be a badge.
+- **What stays true goes beside what it is about** (`Banner`): "Last read at 9:12. Trying again" above a list whose
+  readings may be old. A toast is for something that finished, and goes; a lamp (`Led`) is a colour beside words that
+  name it; a banner is those words, in the content, for as long as they are true, with at most one action.
 - **A desk sheet is for what has no window yet.** Once there is a window the task belongs to, use that
   window's sheet, which leaves the rest of the desk free. A desk sheet holds the same parts (a title,
   a few fields, Cancel and the default button), stays short, and gives focus back to the dock item or

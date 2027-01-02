@@ -1056,11 +1056,12 @@
 .desk-token-edit,
 .desk-outline-label,
 .desk-sidebar-fold-label,
-.desk-sidebar-label {
+.desk-sidebar-label,
+.desk-list-text > [dir] {
   text-align: left;
 }
 
-:dir(rtl) > :is(.desk-popup-text > [dir], .desk-popup-value, .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label, .desk-sidebar-label) {
+:dir(rtl) > :is(.desk-popup-text > [dir], .desk-popup-value, .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label, .desk-sidebar-label, .desk-list-text > [dir]) {
   text-align: right;
 }
 
@@ -1608,6 +1609,296 @@
   border-top: 1px solid var(--desk-rule);
 }
 
+/*
+ * An inset-grouped list (List, desk#616): a phone's settings screen. Rows stand in a card on the recess, split by
+ * hairlines in the rule, a quiet caption over the card and a note under it. A finger's list, so every row is 44px at the
+ * least whatever the pointer, and grows with its words (the text size, the touch ramp): nothing here has a height.
+ *
+ * The card is the surface, with the window's own edge (the rule, with some ink in it in dark, where the recess is
+ * see-through and the surface alone would not part it from the window) and the window's corner, --desk-radius: the
+ * one thing a look changes, as GNOME's boxed list and Windows' settings cards are rounded as their windows are.
+ * `inset={false}` is Material's list: the rows edge to edge, a rule above and below, no corner.
+ */
+/* Its own room above and below, so lists standing one after another in a Pane are 24px apart, a note further from the
+   next caption than from its own card (HIG §2). In a wide window, a settings page's width at most, centred (HIG §2):
+   the margins grow past the content's most. */
+.desk-list {
+  --desk-list-room: calc((100% - var(--desk-content-max) * var(--desk-text-scale)) / 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-2);
+  padding-block: var(--desk-space-3);
+  margin-inline: max(0px, var(--desk-list-room));
+  font-family: var(--desk-font);
+  color: var(--desk-ink);
+}
+
+.desk-list[data-inset] {
+  margin-inline: max(var(--desk-space-4), var(--desk-list-room));
+}
+
+/* Quiet words, in line with the rows' start. */
+.desk-list-caption,
+.desk-list-footer {
+  padding-inline: var(--desk-space-4);
+  font-size: var(--desk-text-caption);
+  line-height: 1.35;
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+.desk-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--desk-surface);
+  border-block: 1px solid color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule));
+}
+
+.desk-list[data-inset] .desk-list-rows {
+  border: 1px solid color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule));
+  border-radius: var(--desk-radius);
+}
+
+/* A row: a button or a link when it opens something, the whole row the target. Its start keeps the card's padding; the
+   rest, and the hairline over it, are in .desk-list-main, so the hairline starts at the words, not under a picture. */
+.desk-list-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: var(--desk-space-3);
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--desk-space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--desk-ink);
+  font: inherit;
+  font-size: var(--desk-text-body);
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--desk-duration-feedback) var(--desk-ease);
+}
+
+.desk-list-row[data-opens] {
+  cursor: pointer;
+}
+
+/* The first and last rows of a card take its corner, so a press and the focus ring follow it. */
+.desk-list[data-inset] .desk-list-item:first-child > .desk-list-row {
+  border-start-start-radius: max(0px, calc(var(--desk-radius) - 1px));
+  border-start-end-radius: max(0px, calc(var(--desk-radius) - 1px));
+}
+
+.desk-list[data-inset] .desk-list-item:last-child > .desk-list-row {
+  border-end-start-radius: max(0px, calc(var(--desk-radius) - 1px));
+  border-end-end-radius: max(0px, calc(var(--desk-radius) - 1px));
+}
+
+/* An icon or an avatar, 24 to 40px, centred on the row, with room above and below an avatar. */
+.desk-list-leading {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  min-inline-size: 24px;
+  max-inline-size: 40px;
+  max-block-size: 40px;
+  margin-block: var(--desk-space-2);
+  color: var(--desk-muted);
+}
+
+.desk-list-leading > svg {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.desk-list-main {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-3);
+  padding-block: var(--desk-space-2);
+  padding-inline-end: var(--desk-space-4);
+}
+
+/* Edge to edge, the row's end is the scroller's: it keeps clear of a scroll bar drawn over it (HIG §2). */
+.desk-list:not([data-inset]) .desk-list-main {
+  padding-inline-end: var(--desk-scroll-room);
+}
+
+.desk-list-item + .desk-list-item .desk-list-main {
+  border-block-start: 1px solid var(--desk-rule);
+}
+
+.desk-list-text {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-list-title,
+.desk-list-fact-value {
+  overflow-wrap: anywhere;
+}
+
+.desk-list-subtitle,
+.desk-list-fact-label {
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A fact's words can be selected and copied, inside a window that otherwise can't. */
+.desk-list-fact-value {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.desk-list-detail {
+  flex: 0 1 auto;
+  max-inline-size: 50%;
+  color: var(--desk-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.desk-list-trailing {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
+/* Disclosure's chevron, larger: it points along the line, so left in right to left. */
+.desk-list-chevron {
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 2px;
+  border: solid var(--desk-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.desk-list-chevron:dir(rtl) {
+  transform: rotate(135deg);
+}
+
+/* Hover only where there is one, and never on the selected row, whose tint it would hide; a press is drawn over it. */
+@media (hover: hover) and (pointer: fine) {
+  .desk-list-row[data-opens]:hover:not([data-disabled], [data-selected]) {
+    background: color-mix(in srgb, var(--desk-ink) 4%, var(--desk-surface));
+  }
+}
+
+/* Pressed, as a button is: the ink mixed into the surface. */
+.desk-list-row[data-opens]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+}
+
+/* What the row opens is showing beside the list: the selected tint, as Sidebar marks its place. */
+.desk-list-row[data-selected] {
+  background: color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface));
+}
+
+.desk-list-row:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: -2px;
+}
+
+.desk-list-row[data-disabled] {
+  cursor: not-allowed;
+}
+
+/* Dimmed, all but its subtitle and detail, which say why and what, and are read in full muted (desk#475). A control in it
+   is the app's to disable, and dims itself. */
+.desk-list-row[data-disabled] .desk-list-leading,
+.desk-list-row[data-disabled] .desk-list-title,
+.desk-list-row[data-disabled] .desk-list-chevron {
+  opacity: .45;
+}
+
+/* A fade at most 120 ms, whatever an app sets the token to (HIG §2 Motion). */
+@media (prefers-reduced-motion: reduce) {
+  .desk-list-row {
+    transition-duration: min(var(--desk-duration-feedback), 120ms);
+  }
+}
+
+/* The card and its hairlines keep an edge; the selected row is the highlight, and a disabled one grey. */
+@media (forced-colors: active) {
+  .desk-list-rows,
+  .desk-list[data-inset] .desk-list-rows {
+    border-color: CanvasText;
+  }
+
+  .desk-list-item + .desk-list-item .desk-list-main {
+    border-color: CanvasText;
+  }
+
+  .desk-list-row[data-opens]:active:not([data-disabled]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .desk-list-row:focus-visible {
+    outline-color: Highlight;
+  }
+
+  /* Out of the palette, or it draws a backplate in Canvas behind the words; named with the press it outranks. What is
+     in it, an app's too, takes the highlight's text, and a control in it goes back to the palette. */
+  .desk-list-row[data-selected],
+  .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] * {
+    color: HighlightText;
+    border-color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] :is(button, input, select, textarea) {
+    forced-color-adjust: auto;
+  }
+
+  .desk-list-row[data-selected] .desk-list-leading,
+  .desk-list-row[data-selected] .desk-list-subtitle,
+  .desk-list-row[data-selected] .desk-list-detail {
+    color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] .desk-list-main,
+  .desk-list-row[data-selected] .desk-list-chevron {
+    border-color: HighlightText;
+  }
+
+  .desk-list-row[data-selected]:focus-visible,
+  .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
+    outline-color: HighlightText;
+  }
+
+  .desk-list-row[data-disabled] {
+    color: GrayText;
+  }
+
+  .desk-list-row[data-disabled] .desk-list-leading,
+  .desk-list-row[data-disabled] .desk-list-title,
+  .desk-list-row[data-disabled] .desk-list-chevron {
+    opacity: 1;
+  }
+}
+
 /* Icon view: a Finder's icons, in rows that follow the window's width. */
 .desk-icon-view {
   list-style: none;
@@ -1793,6 +2084,118 @@
   margin: 0;
   color: var(--desk-muted);
   font-size: var(--desk-text-small);
+}
+
+/*
+ * A STATUS THAT STAYS (`Banner`, desk#615): a line in the content, beside what it qualifies. Content, not chrome, so a
+ * look changes only its radius, a step inside the window's. Its words are ink on a pale fill of its tone over the
+ * surface, so it reads the same on the surface and on the recess; the tone is in the fill, the edge and the mark, and
+ * the mark's shape says it too: Desk's info icon, a ring round "!" for warn, a filled disc for bad. The tone's colours
+ * are held in its own properties, so the forced palette below wins over every tone with one rule.
+ */
+.desk-banner {
+  --desk-banner-color: var(--desk-ink);
+  --desk-banner-border-color: var(--desk-rule);
+  --desk-banner-tint: 4%;
+  display: flex;
+  /* Short of room (a phone, a large text size), the action goes under the words rather than squeezing them. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--desk-space-2) var(--desk-space-3);
+  box-sizing: border-box;
+  padding: var(--desk-space-2) var(--desk-space-3);
+  border: 1px solid var(--desk-banner-border-color);
+  border-radius: max(0px, calc(var(--desk-radius) - var(--desk-space-1)));
+  background: color-mix(in srgb, var(--desk-banner-color) var(--desk-banner-tint), var(--desk-surface));
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  line-height: 1.4;
+}
+
+.desk-banner[data-tone="warn"] {
+  --desk-banner-color: var(--desk-warn);
+  --desk-banner-border-color: color-mix(in srgb, var(--desk-warn) 45%, var(--desk-rule));
+  --desk-banner-tint: 12%;
+}
+
+.desk-banner[data-tone="bad"] {
+  --desk-banner-color: var(--desk-bad);
+  --desk-banner-border-color: color-mix(in srgb, var(--desk-bad) 45%, var(--desk-rule));
+  --desk-banner-tint: 10%;
+  --desk-banner-mark-background-color: var(--desk-bad);
+  --desk-banner-mark-color: var(--desk-surface);
+}
+
+/* The mark and the words: the mark on their first line, however many they wrap to, while the banner centres the whole
+   beside its ring and action. At least 12em, about twenty characters a line, or the action goes under them; where 12em
+   and the ring (16px and its gap) don't both fit, the words give up the ring's room, so it stays on their row. */
+.desk-banner-body {
+  flex: 1 1 min(12em, 100% - var(--desk-space-3) - 16px);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--desk-space-3);
+  min-inline-size: 0;
+}
+
+/* Sized from the words' size, at any text size and on the touch ramp: 1.3 of it, on a line 1.4 of it, so half the
+   difference down centres it on the first line. */
+.desk-banner-mark {
+  flex: none;
+  margin-block-start: calc(var(--desk-text-body) * 0.05);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: calc(var(--desk-text-body) * 1.3);
+  block-size: calc(var(--desk-text-body) * 1.3);
+  border: 1.5px solid var(--desk-banner-color);
+  border-radius: 50%;
+  background: var(--desk-banner-mark-background-color, transparent);
+  color: var(--desk-banner-mark-color, var(--desk-banner-color));
+  font-size: var(--desk-text-small);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The info icon's circle is drawn inside its 24-unit square: grown by that square's margin, it is the ring's size. */
+.desk-banner-mark svg {
+  inline-size: 133.333%;
+  block-size: 133.333%;
+  margin: -16.667%;
+}
+
+.desk-banner[data-tone="info"] .desk-banner-mark { border-width: 0; }
+
+.desk-banner-message {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: var(--desk-measure);
+  /* An address or a file's path is one word: broken where the line ends, never out of the banner. */
+  overflow-wrap: anywhere;
+}
+
+.desk-banner-action {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* Under a finger a small button's area is 44px (HIG.md §9), taller than the button: the action's own box is that tall,
+   into the banner's padding and no further, so the area neither leaves the banner nor, wrapped under the words, lies
+   over their last line. */
+@media (pointer: coarse) {
+  .desk-banner-action {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block: calc(-1 * var(--desk-space-2));
+  }
+}
+
+/* The fills go; the edge and the mark's ring stay, and bad keeps its disc, so hollow and filled still differ. */
+@media (forced-colors: active) {
+  .desk-banner { border-color: CanvasText; }
+  .desk-banner-mark { border-color: CanvasText; }
+  .desk-banner[data-tone="bad"] .desk-banner-mark { forced-color-adjust: none; background: CanvasText; color: Canvas; }
 }
 
 /*
@@ -2433,4 +2836,327 @@
   [data-desk-assisted] {
     animation: desk-assisted-still 1200ms linear forwards;
   }
+}
+
+/* ── TabBar (desk#617) ──
+   A phone app's main places in a capsule of glass floating over the content at the bottom, clear of the home bar and
+   the screen's sides (--desk-tab-bar-inset-*, tokens.css); from 600px wide, Material's line between a compact window
+   and a medium one (an open folding phone, a tablet, a phone on its side), a rail at the inline start, its labels under
+   the icons. `layout` on TabBar fixes either (data-layout). Its words are ink on the glass, never muted (HIG §2 Materials);
+   the current place is an opaque tint of the accent, a shape with its label heavier, so it is not told by colour alone.
+   The same in every look: it is the app's own navigation, as a sidebar is, not the platform's chrome. */
+
+.desk-tab-bar {
+  position: fixed;
+  z-index: 100;
+  bottom: var(--desk-tab-bar-inset-bottom);
+  inset-inline: var(--desk-tab-bar-inset-side);
+  margin-inline: auto;
+  box-sizing: border-box;
+  max-inline-size: calc(480px * var(--desk-text-scale));
+  padding: var(--desk-space-1);
+  border: 1px solid var(--desk-rule);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--desk-surface) var(--desk-tab-bar-opacity), transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--desk-shadow-floating);
+  font-family: var(--desk-font);
+}
+
+.desk-tab-bar-items {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-tab-bar-items > li {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.desk-tab-bar-item {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  /* Little room at the sides, so a label at 150% on the touch ramp ("Settings") still fits a quarter of a phone. */
+  padding: var(--desk-space-1);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--desk-ink);
+  font-family: inherit;
+  font-size: var(--desk-text-caption);
+  /* Regular, the current place semibold, as a tab's label (HIG §2 Typography): the pill can all but vanish on glass. */
+  font-weight: 400;
+  line-height: 1.25;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--desk-duration-feedback) var(--desk-ease);
+}
+
+.desk-tab-bar-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface));
+  font-weight: 600;
+}
+
+/* The icon of the current place in the accent as words: 3:1 or more on its opaque tint, for any accent. */
+.desk-tab-bar-item[aria-current="page"] .desk-tab-bar-icon {
+  color: var(--desk-link);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .desk-tab-bar-item:hover:not([aria-current="page"]) {
+    background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+  }
+}
+
+.desk-tab-bar-item:active:not([aria-current="page"]) {
+  background: color-mix(in srgb, var(--desk-ink) 14%, transparent);
+}
+
+.desk-tab-bar-item[aria-current="page"]:active {
+  background: color-mix(in srgb, var(--desk-accent) 28%, var(--desk-surface));
+}
+
+/* On the bar's own glass no accent's ring holds 3:1 over everything under it: the bar's ink, as the dock's (HIG §2). */
+.desk-tab-bar-item:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: -2px;
+}
+
+.desk-tab-bar-item:focus-visible {
+  outline-color: var(--desk-ink);
+}
+
+.desk-tab-bar-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.desk-tab-bar-icon > svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Over the icon's end corner, as a phone's tab bar draws it; a number or 99+, never a word (HIG §4). */
+.desk-tab-bar-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-start: calc(100% - 8px);
+  min-width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--desk-surface);
+  background: var(--desk-badge);
+  color: var(--desk-badge-ink);
+  font-size: var(--desk-text-caption);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One line on the bar, cut with an ellipsis, so the bar keeps the height content keeps room for; the name is whole
+   to a screen reader, and the rail, where there is room, wraps it. */
+.desk-tab-bar-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The rail: from 600px wide unless the app says a bar, and wherever it says a rail. The same rules twice, one per way in. */
+@media (min-width: 600px) {
+  .desk-tab-bar:not([data-layout="bar"]) {
+    top: var(--desk-tab-bar-inset-top);
+    bottom: auto;
+    inset-inline-start: var(--desk-tab-bar-inset-side);
+    inset-inline-end: auto;
+    margin: 0;
+    inline-size: var(--desk-tab-bar-rail-width);
+    max-inline-size: none;
+    max-block-size: calc(100% - var(--desk-tab-bar-inset-top) - var(--desk-tab-bar-inset-bottom));
+    overflow-y: auto;
+    border-radius: var(--desk-space-5);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-items {
+    flex-direction: column;
+    gap: var(--desk-space-1);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-item {
+    padding-block: var(--desk-space-2);
+    border-radius: var(--desk-space-4);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}
+
+.desk-tab-bar[data-layout="rail"] {
+  top: var(--desk-tab-bar-inset-top);
+  bottom: auto;
+  inset-inline-start: var(--desk-tab-bar-inset-side);
+  inset-inline-end: auto;
+  margin: 0;
+  inline-size: var(--desk-tab-bar-rail-width);
+  max-inline-size: none;
+  max-block-size: calc(100% - var(--desk-tab-bar-inset-top) - var(--desk-tab-bar-inset-bottom));
+  overflow-y: auto;
+  border-radius: var(--desk-space-5);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-items {
+  flex-direction: column;
+  gap: var(--desk-space-1);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-item {
+  padding-block: var(--desk-space-2);
+  border-radius: var(--desk-space-4);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one; none
+   for one in a view kept hidden. Kept in the bar's own Desk window, whose scrollers take it, so another window on the
+   desk keeps none; the page keeps it only for a bar in no window (an app drawn without Desk's windows, where the bar is
+   over everything). A window Desk keeps hidden isn't drawn, nor is its room. */
+:where(.desk-window:has(.desk-tab-bar:not([hidden] *)), :root:has(.desk-tab-bar:not([hidden] *, .desk-window *))) {
+  --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(.desk-window:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *)), :root:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *, .desk-window *))) {
+    --desk-tab-bar-room: 0px;
+    --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+  }
+}
+
+:where(.desk-window:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *)), :root:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *, .desk-window *))) {
+  --desk-tab-bar-room: 0px;
+  --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+}
+
+/* The toasts are fixed to the screen and portalled to the page, outside every window, and the bar is fixed to the
+   screen's foot wherever it sits: so they take the room on their own box from a bar drawn anywhere, but one in a window
+   Desk keeps hidden (overlays.css reads it for their foot). None while every bar drawn is a rail. */
+:where(:root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *)) .desk-toasts) {
+  --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(:root:not(:has(.desk-tab-bar[data-layout="bar"]:not([hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+    --desk-tab-bar-room: 0px;
+  }
+}
+
+:where(:root:not(:has(.desk-tab-bar:not([data-layout="rail"], [hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+  --desk-tab-bar-room: 0px;
+}
+
+/* What Tab focuses, or a find scrolls to, in what scrolls under the bar or beside the rail, is scrolled in clear of it
+   (WCAG 2.2 SC 2.4.11, Focus Not Obscured): scroll-padding on the scroll container, not on its content. The page (the
+   root, the document's scroller), the stage on a narrow screen, a window's body, a Pane's body, a thread, a table, a
+   sidebar and an outline; an app's own scroller takes the same two lines. Nothing where no bar is drawn: the room is 0. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body, .desk-thread-scroll, .desk-settings-list, .desk-table-wrap, .desk-sidebar, .desk-outline) {
+  scroll-padding-block-end: var(--desk-tab-bar-room);
+}
+
+/* Beside the rail, only what fills the screen from its edge: a table or a thread inside content already padded clear
+   of the rail would keep the room twice, a blank strip at its start. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body) {
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+
+/* The stage holds the windows, so the token a window keeps doesn't reach it: where it scrolls them (a narrow screen,
+   windows.css) it keeps clear of a bar in one of them by its own scroll-padding. Setting the token on it would pad
+   every window in it. */
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([hidden] *))) {
+  scroll-padding-block-end: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([data-layout="bar"], [hidden] *))) {
+    scroll-padding-block-end: 0px;
+    scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+  }
+}
+
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar[data-layout="rail"]:not([hidden] *))) {
+  scroll-padding-block-end: 0px;
+  scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A fade stays only at 120 ms or less (HIG §2 Motion). */
+  .desk-tab-bar-item { transition-duration: min(var(--desk-duration-feedback), 120ms); }
+}
+
+/* No blur in this browser: the opaque surface, so nothing under the glass reads through the labels (HIG §2 Materials). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .desk-tab-bar { background: var(--desk-surface); }
+}
+
+/* Less transparency asked for: the opaque surface, unblurred. */
+@media (prefers-reduced-transparency: reduce) {
+  .desk-tab-bar {
+    background: var(--desk-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A forced palette: the bar on Canvas with its edge, the current place in the highlight, its ring in the highlight's text. */
+@media (forced-colors: active) {
+  .desk-tab-bar {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    border-color: CanvasText;
+  }
+
+  .desk-tab-bar-item[aria-current="page"],
+  .desk-tab-bar-item[aria-current="page"]:active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* Whatever an app puts in it (its own icon), then each part of ours; the badge keeps its edge, its fill goes. */
+  .desk-tab-bar-item[aria-current="page"] * { color: HighlightText; border-color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"] .desk-tab-bar-icon { color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"] .desk-tab-bar-badge { background: none; color: HighlightText; border-color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"]:focus-visible { outline-color: HighlightText; }
 }

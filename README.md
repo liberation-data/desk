@@ -296,6 +296,90 @@ The text stays the desk's size on touch. A phone app that wants a phone's sizes 
 
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
+### A phone app's main places: a tab bar
+
+```tsx
+import { TabBar } from '@liberation-data/desk/react'
+
+<TabBar
+  label="Mail"
+  items={[
+    { id: 'inbox', label: 'Inbox', icon: <InboxIcon />, count: 3, countLabel: n => `${n} unread` },
+    { id: 'flagged', label: 'Flagged', icon: <FlagIcon /> },
+    { id: 'outbox', label: 'Outbox', icon: <OutboxIcon />, count: 120, countLabel: n => `${n} waiting to send` },
+    { id: 'settings', label: 'Settings', icon: <GearIcon /> },
+  ]}
+  value={place}
+  onChange={setPlace}
+/>
+```
+
+A phone app's two to five main places, in a capsule of glass floating over the content at the bottom, clear of the home
+bar and the screen's sides; from 600px wide (Material's line between a compact window and a medium one: an open folding
+phone, a tablet, a phone on its side) a rail at the inline start, its labels under the icons, on the right in a
+right-to-left page. It is a media query, no script: `layout` is `'auto'` by default, and `'rail'` or `'bar'` fixes
+either way at any width.
+The rail is for a phone on its side, an open fold or a tablet: on a desktop layout, a Desk window on a pointer device,
+the same places are a `Sidebar`.
+It is navigation, as `Sidebar` is, not tabs: each place is a whole screen, not a view under a strip, so it is a `<nav>`
+named by `label` with a list of buttons, the current one `aria-current="page"`. Choosing the current place again calls
+`onChange` again, so an app can take that screen back to its top. It is one tab stop, on the current place; the arrows
+move the focus without choosing (Left and Right along the line, swapped right to left; Up, Down, Home and End in the
+list's order, on the bar and the rail alike), and Return or Space chooses.
+
+An icon is the app's own, drawn at 24px in `currentColor`, and decorative: the label names the place. A `count` is
+drawn over the icon's corner, "99+" past 99, none at 0; a screen reader hears it after the name, and the name stays the
+place's alone, so a voice command or a host's assistant finds it by the same name whatever the count. It is heard in
+the app's words: `countLabel` is given the whole number (120, not 99+) and returns them, "120 waiting to send". Desk
+has no words of its own for what a place counts, in English or any other language, so without `countLabel` the number
+alone is heard ("Outbox, 120"), as the Dock's badges are: give it, in the app's language, wherever a count is shown. On the bar a label keeps to one line, cut with an ellipsis if it
+must be (the bar's height stays known, below, and the whole name is still what a screen reader reads); in the rail it
+wraps to two. The current place is an opaque tint of the accent with its label heavier and its icon in the accent, so it
+is not told by colour alone. The glass is the surface at 90%, blurred: thicker than the menu bar's 70% because a
+list's words scroll under it, and where a WebView draws no blur (no compositor, saving power) they show through as no
+more than a shadow (1.35:1), never as words over the labels. It is the opaque surface in a browser without
+`backdrop-filter` and under less transparency, and Canvas with the current place in
+the highlight in forced colours. It is the same in every look: it is the app's navigation, not the platform's chrome.
+
+The bar floats over the content, so content keeps room for it: pad the bottom of what scrolls by
+`var(--desk-tab-bar-room)` and its inline start by `var(--desk-tab-bar-room-start)`. While a bar is drawn the first is
+its height, its distance from the screen's bottom and a gap, and the second `0px`; while it is a rail, the other way
+round; with none drawn, or only one in a `hidden` view, both `0px`. They are set on the Desk window the bar is in, so
+only that window's content and scrollers keep the room: another window on the desk keeps `0px`, and so does the page.
+A bar in no Desk window (an app drawn without Desk's windows, the bar over everything) sets them on the root instead.
+The stage, which holds the windows and scrolls them on a narrow screen, keeps clear of a bar in one of them by its own
+scroll-padding. The toasts are portalled outside every window and fixed to the screen, as the bar is, so they stand
+above a bar drawn in any window by themselves (not beside a rail, at the screen's other end, nor for one in a window
+Desk keeps hidden). They are measured from the screen's edges (set the touch ramp on the root, as a phone app does),
+so a list that scrolls under the home bar gets exactly the room, and one standing in the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
+`0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,
+`--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts.
+
+The padding and the scroll-padding do two jobs, and a list under the bar wants both. The padding, on the content, gives
+the scroller the room to scroll its last rows up out from under the bar; scroll-padding can't scroll past the content's
+end, so it needs that room. The scroll-padding, on what scrolls (the scroll container, not its content), makes what Tab focuses, or a
+link or a find scrolls to, stop clear of the bar rather than behind it (WCAG 2.2's Focus Not Obscured): without it a
+row tabbed to can land under the glass. Desk's own scrollers take it by themselves: the page, a window's body, a
+`Pane`'s body, the narrow stage, a thread, a table, a sidebar and an outline, and beside the rail those that fill the
+screen from its edge (the page, a window's body, a `Pane`'s body, the stage). A scroller of the app's own takes it the
+same way (the inline start only where it reaches under the rail):
+
+```css
+.my-list {
+  overflow: auto;
+  padding-block-end: var(--desk-tab-bar-room);         /* the last rows scroll clear */
+  scroll-padding-block-end: var(--desk-tab-bar-room);  /* a focused row stops clear */
+  padding-inline-start: var(--desk-tab-bar-room-start);
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+```
+
+`npm run check:tabbar` lays it out in Chrome, and tabs down a list under the bar and beside the rail.
+
+Put the `TabBar` after the content it switches, so Tab reaches the content first and the places last, on the bar and the
+rail alike. In a Desk window, put it inside the window, after its `Pane`: the window's sheets then cover it, where a
+bar outside the window would lie over their foot.
+
 ## Dock
 
 ![The Window menu open over a filled window, with the dock beside it](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/menus.png)
@@ -829,6 +913,41 @@ lamp on white looks switched off. A lamp stays bright on both grounds; on a ligh
 (`--desk-led-rim`), because the glow that makes it look lit on a dark one (`--desk-led-glow`) has nothing to
 glow against.
 
+## Banners
+
+```tsx
+import { Banner, Button } from '@liberation-data/desk/react'
+
+<Banner tone="warn" busy>Last read at 9:12. Trying again</Banner>        // above a list whose readings may be old
+<Banner tone="bad" action={<Button size="small" onClick={retry}>Try again</Button>}>
+  Couldn’t reach the cellar sensor. Check that it is switched on.
+</Banner>
+<Banner>Readings are from the garage sensor, every five minutes.</Banner>  // info, the default
+```
+
+A status that stays in the content, beside what it qualifies, for as long as it is true. A toast says something
+finished and goes away; a lamp (`Led`) is a colour that words beside it name; a banner is those words. It runs the
+full width of its container, its words no wider than the measure, and short of room its action goes under them.
+
+- **Tones:** `info` (the default), `warn` and `bad`, Desk's status names. A toast's are `neutral`, `ok` and `bad`:
+  a toast says something finished, and done well is news for a moment; a banner says what is still true, and there
+  is no `ok`, because that things are fine needs no line that stays (say it with a toast as it comes right). Each tone is its status token (`--desk-warn`, `--desk-bad`; info is the ink) in the
+  edge, a pale fill over the surface and a mark, never colour alone: Desk's info icon, a "!" in a ring for warn and
+  on a filled disc for bad (the failed task's mark: Desk has no warning icon). The words are ink.
+- **Read out when it changes.** Its words are a live region that stays in the page: a `role="status"` in every tone,
+  polite for info and warn and assertive for bad (`aria-live`), so bad interrupts and a change of tone never changes
+  its role, which a screen reader can take for a new element and not read. A live region reads its changes,
+  not what it held when it arrived, so a moment after a banner arrives it puts its words in again, and they are read
+  (the first render, on the server too, holds them). Show it as its news becomes true (`{stale && <Banner …>}`); while
+  it stays, change its words or tone rather than showing another. The mark, the spinner and the action are outside
+  it, so a change reads the news, not "Try again".
+- **Plain words in its children, the button in `action`.** About 150 ms after it arrives its words are put in again,
+  so whatever is in its children mounts a second time: a control there would lose its state and its focus.
+- **`busy`** shows the spinner's ring after the words while something is being done about it; the words say what.
+- **`action`** is one button, what the person can do about it. Leave it out where trying again can't help, and say
+  what to do instead (HIG.md §8, "No Try again where trying again can't help").
+- A look changes only its radius, a step inside the window's. Forced colours keep its edge and the mark's shape.
+
 ## Page dots
 
 ```tsx
@@ -1179,6 +1298,58 @@ and can stand for a mixed set. A **slider** reads its value in words for people 
 (`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
 area round the box passes a tap on to it, in a row a finger tall; a slider's box is 44px tall.
 
+### A phone's list: List
+
+```tsx
+import { List, ListFact, ListRow, Pane, PaneHeader, Toggle } from '@liberation-data/desk/react'
+
+<Pane recessed header={<PaneHeader large title="Settings" />}>
+  <List caption="Connections" footer="Turning Wi-Fi off keeps the rides you saved on this phone.">
+    <ListRow title="Wi-Fi" leading={<WifiIcon />} trailing={<Toggle checked={wifi} onChange={setWifi} />} />
+    <ListRow title="Account" subtitle="alex@example.com" detail="Signed in" onOpen={openAccount} />
+    <ListRow title="Help" href="/help" />
+  </List>
+  <List caption="About this phone">
+    <ListFact label="Version" value="0.97.0" />
+  </List>
+</Pane>
+```
+
+Table and Sidebar are a desktop's lists, 28px rows under a pointer. A phone's screens are built from **inset-grouped
+lists** instead: `List` is a rounded card on the recess, 16px from the sides, its rows split by hairlines, with a quiet
+`caption` over it (the list's name) and a `footer` note under it (read with the list as its description). Put it in a
+`Pane recessed` that isn't `padded`, the lists straight in it: each keeps its own margins, 12px above and below, so
+lists one after another stand 24px apart, and in a window wider than a phone's it is no wider than a settings page
+(`--desk-content-max`), centred. `inset={false}` draws the rows edge to edge, with a
+rule above and below, as Material does. With no caption, `label` names the list.
+
+Every row is 44px at the least, whatever the pointer, and grows with its words: the text size and the touch ramp
+(`data-type-ramp="touch"`). A **ListRow** has a `title` and at most one `subtitle`; `leading` is an icon or an avatar (24
+to 40px), seen and not read, since the title names the row; the hairline above a row starts at its words, not under
+its picture. A row that opens something takes `onOpen` (a button) or `href` (a link; given `onOpen` too, a plain click or Return is `onOpen`'s, for a
+router, and the link isn't followed, while a click with a modifier or the middle button is the browser's): the whole
+row is the target, a chevron at its end (pointing left in right to left), and `detail` puts the value it opens in muted
+words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
+not a button, the control is. Its title is the `<label>` of a switch, a checkbox, a radio, a field or a select there with no label of
+its own (a Toggle or a Checkbox without `label`; the control's own `aria-label` comes first), so a press on the title
+presses its switch or checkbox, as any label's does; a pop-up or a plain button is left to its own press. Any other control names itself: a button by its words or `aria-label`, a control of your own that isn't a
+button or an input by `aria-label`. In a row that opens
+something, `trailing` is part of its button, so only a badge or words go there. `selected` marks the row whose page is
+showing beside the list (`aria-current`), and `disabled` dims a row and takes it out of reach. A **ListFact** is a
+quiet `label` over its `value`, whose words can be selected and copied; nothing in it is pressed.
+
+The keyboard is the HIG's for a list: a List is one Tab stop, and Up, Down, Home and End move between what is only ever
+pressed in it, as Sidebar's `focusOnly` does: the rows that open something, and in the others' `trailing` a plain button
+or link, a switch (Toggle) or a checkbox (past facts and disabled rows, round the ends). Return opens a row. Tab first
+enters at the `selected` row, else the first; the stop then stays where the keys or a press left it. Any other control in
+a row keeps its own keys and a Tab stop of its own, so the list never takes a key it wants and the rows past it can still
+be reached: a text field, a slider, a button that opens a pop-up or a disclosure (`aria-haspopup`, `aria-expanded`:
+PopUpButton, InfoTip, Disclosure), a segmented control, a token field, and any control of your own the list doesn't know.
+One that took itself out of the tab order (`tabindex="-1"`) stays out. A press shows the ink in the surface, as a button's
+does, and hover shows only under a fine pointer. The card takes the window's corner (`--desk-radius`, 8px in the
+Windows look) and the window's edge, which shows in dark too; in forced colours its edge and hairlines are
+`CanvasText`, and the selected row the highlight.
+
 ## Overlays
 
 Least interrupting to most (see [HIG.md](HIG.md) §7):
@@ -1223,7 +1394,9 @@ it would be the first stop (no field before it), focus starts on Cancel, so Retu
 the focus, and Return there presses only the default button. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
-it. Its words are read out from two live regions that stay in the page from before the first toast, each a
+it. Toasts stand at the screen's foot at the line's end: the right, or the left where the page reads right to left. They
+are portalled to the body, so they take the page's direction (`dir="rtl"` on `<html>`), not one set on a window or an
+app's own root. A toast's words are read out from two live regions that stay in the page from before the first toast, each a
 `role="status"` for good: polite for neutral and ok, assertive for bad, so one that turns bad in place is read at once
 and never changes role. They hold only the words, not Undo or Dismiss. A `message` is rendered once, in the toast you
 see, and the region takes its text, following it as it changes: so a link or a component in it is safe, but an image's
@@ -3670,7 +3843,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 107.7 (hard cap 150), css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6
+npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 111 (hard cap 150), css 22.5, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
@@ -3681,6 +3854,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
+npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's title flipping it once (and nowhere else on its row), lists 24px apart, and no wider than a settings page at 1280
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

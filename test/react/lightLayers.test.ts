@@ -179,9 +179,9 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
     return fromOklch(Math.min(l, cap), c, h)
   }
   /** Where Desk paints the accent as words or a mark, each resolving --desk-link on itself. */
-  const PARTS = ['.desk-editor-text a', '.desk-about-links a', '.desk-about-fact-note a', '.desk-window-back', '.desk-action-sheet-item', '.desk-sidebar-item[data-current] .desk-sidebar-icon']
+  const PARTS = ['.desk-editor-text a', '.desk-about-links a', '.desk-about-fact-note a', '.desk-window-back', '.desk-action-sheet-item', '.desk-sidebar-item[data-current] .desk-sidebar-icon', '.desk-tab-bar-item[aria-current="page"] .desk-tab-bar-icon']
   /** The element each of them paints, where the link is worked out. */
-  const SUBJECTS = ['.desk-editor-text a', '.desk-about-links a', '.desk-about-fact-note a', '.desk-window-back', '.desk-action-sheet-item', '.desk-sidebar-icon']
+  const SUBJECTS = ['.desk-editor-text a', '.desk-about-links a', '.desk-about-fact-note a', '.desk-window-back', '.desk-action-sheet-item', '.desk-sidebar-icon', '.desk-tab-bar-icon']
 
   it('takes a scope\'s --desk-word-ink first (GNOME\'s menu bar), then an app\'s --desk-link-ink, else the ring: the accent held at the scope\'s cap with its white, else the accent with its white', () => {
     expect(values).toEqual([

@@ -15,6 +15,8 @@ import {
   dockItem,
   dockStack,
   IconView,
+  List,
+  ListRow,
   Loading,
   MenuBar,
   menuAction,
@@ -104,6 +106,15 @@ const SCENES: readonly Scene[] = [
       ]} />
     ),
     open: () => { fireEvent.click(screen.getByRole('button', { name: /Model/ })) },
+  },
+  {
+    name: 'List, a row that opens something and one with a switch, disabled',
+    draw: () => (
+      <List label="Bikes">
+        <ListRow title="Gravel" subtitle="Sign in to see it" leading={icon} detail="3" onOpen={noop} disabled />
+        <ListRow title="Sync rides" subtitle="Set by your club" trailing={<Toggle checked={false} onChange={noop} disabled />} disabled />
+      </List>
+    ),
   },
   {
     name: 'a disabled PopUpButton',

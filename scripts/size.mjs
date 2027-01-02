@@ -80,6 +80,16 @@
  * react 91.5 → 99.6: TokenField (desk#461): tokens typed, pasted, suggested, edited, selected, copied and dragged between
  *   fields, with its keyboard and menus; measured 98.6 (7.9 of it the new module), with each token's state kept by a stable id, and menu actions
  *   marked endsEditing run as redrawn from the menu they were chosen in.
+ * react 108.2 → 109.9, css 20.7 → 22.6 on 2027-01-02: TabBar (desk#617), a phone app's main places as a bar at the
+ *   bottom or a rail when wide: the component, its keys and badges, and its stylesheet (the rail's rules twice, once for
+ *   the media query and once for `layout`, and the room it tells content to keep); measured 108.9 and 21.6.
+ *   `react` again to 111.2 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
+ *   merges): 110.2 measured, + 1.
+ *   `css` again to 24.5 on 2027-01-02 with List (#616) merged in beside it and the room scoped to the bar's own window
+ *   (#617's API review): the room set on the window (or the root for a bar in no window), the stage's own
+ *   scroll-padding for a bar in one of its windows, and the toasts' own room; 23.48 measured, + 1. `react` needed no
+ *   raise for layout, count and countLabel (112.67 measured, under the 112.7 main's merge set).
+ *   `react` to 114.2 later that day, with Banner (#615) merged in from main as well: 113.2 measured, + 1.
  *
  * `editor` (10.3, from 9.5 measured with struck-through text, desk#359: its mark, ⇧⌘X, typed ~~text~~, the plain
  *   text's ~~ and a copy's plain text; 9 from 7.9 before it, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
@@ -167,6 +177,17 @@
  * `react` and `css` needed no raise on 2027-01-02 for the toasts' words read from live regions that stay (#649): the
  *   two regions, each toast's message text followed into one, and the visually hidden block that holds them fit under
  *   the budgets #613 set (109.1 and 21.5 measured with both).
+ * `react` went from 108.2 to 111 and `css` from 20.7 to 22.5 on 2027-01-02 with List, ListRow and ListFact (#616), a
+ *   phone's inset-grouped list: in react, its rows, the one tab stop kept through rows coming and going, the arrows
+ *   between its rows and controls, and a control named by its row; in css, the card, the rows and hairlines, the
+ *   chevron, the states and forced colours' (109.96 and 21.48 measured; + 1, rounded up).
+ *   `react` again to 112.7 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
+ *   merges): 111.7 measured, + 1.
+ * `react` went from 108.2 to 109.5 and `css` from 20.7 to 22.2 on 2027-01-02 with Banner (#615): a status line that
+ *   stays beside what it qualifies, its live region, marks, busy ring and action, and its tones, forced colours and
+ *   wrapping (108.5 and 21.2 measured; each + 1).
+ *   With main merged in later that day (List #616 and the day's other merges), `react` fits under List's 112.7
+ *   (112.2 measured) and `css` went to 23.8 (22.8 measured, + 1).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -199,7 +220,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 109.5, css: 22.2, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.6 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 114.2, css: 24.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.6 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

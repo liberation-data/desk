@@ -235,6 +235,10 @@ describe('a forced palette', () => {
     '.desk-icon-label': [],
     '.desk-shell-workspace': ['.desk-shell-mark'],
     '.desk-token': ['.desk-token-mark', '.desk-token-label', '.desk-chip-remove'],
+    // A tab bar's current place (desk#617).
+    '.desk-tab-bar-item': ['.desk-tab-bar-icon', '.desk-tab-bar-label', '.desk-tab-bar-badge'],
+    // A List's row whose page is showing (desk#616): facts are never selected.
+    '.desk-list-row': ['.desk-list-leading', '.desk-list-main', '.desk-list-text', '.desk-list-title', '.desk-list-subtitle', '.desk-list-detail', '.desk-list-trailing', '.desk-list-chevron'],
   }
   /** A property drawn in a colour; and the one a forced rule overrides it by, a longhand by its shorthand. */
   const COLOURED = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/
@@ -1225,6 +1229,14 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
       'looks: [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
     ])
     for (const rule of defaults) {
+      expect(rule.selectors, rule.opened.join()).toHaveLength(1)
+      expect(specificity(rule.selectors[0]!), rule.selectors[0]).toEqual([0, 0])
+    }
+    // The room content keeps clear of a tab bar (desk#617) is kept on the bar's own window, or the root for a bar in no
+    // window, or a toast's box: no default of the root's, but at no specificity too, so an app's own rule outscores it.
+    const room = RULES.filter(rule => rule.part === 'controls' && [...rule.decls.keys()].some(name => name.startsWith('--desk-tab-bar-room')))
+    expect(room.length).toBeGreaterThan(0)
+    for (const rule of room) {
       expect(rule.selectors, rule.opened.join()).toHaveLength(1)
       expect(specificity(rule.selectors[0]!), rule.selectors[0]).toEqual([0, 0])
     }
