@@ -31,7 +31,7 @@ export interface PlacedReference extends Reference {
 
 /** One in a draft. */
 export interface Standing extends PlacedReference {
-  /** Found by its name in the words, not chosen or brought: words again where they come to be a link's of the text's own. */
+  /** Found by its name in the words, not chosen or brought: words again where they come to be an address's, or a link's of the text's own. */
   readonly named?: true
 }
 
@@ -85,29 +85,24 @@ export function writeReference(reference: Reference): string {
 }
 
 /**
- * The references in a value, each where it is written out there. In code one is only an example of itself, as it is to any
- * Markdown reader, and one no reference could be written as (a blank name, one too long) is the words it is.
+ * The references in a value, each where it is written out there: in code too, as what a person put there is theirs wherever
+ * it stands. One behind a `\` is the words it is, as is one no reference could be written as (a blank name, one too long).
  */
 export function referencesIn(value: string): PlacedReference[] {
-  // Any line end is one, and a place in the text is the same place whichever it has.
-  const code = value.includes('](ref:') ? codeIn(value.replace(/\r\n/g, ' \n').replace(/\r/g, '\n')).ranges : []
   return Array.from(value.matchAll(WRITTEN)).flatMap(found => {
     const { index } = found
     const key = keyAt(found[4]!)
     const name = found[2]!.replace(/\\(.)/gu, '$1')
-    if (key === null || !name || plainName(name) !== name || isMarked(value, index) || within(code, index)) return []
+    if (key === null || !name || plainName(name) !== name || escaped(value, index)) return []
     return [{ sign: found[1] as ReferenceSign, kind: found[3]!, name, key, at: index, end: index + found[0].length }]
   })
 }
 
-/** Whether what stands before the bracket at `at` makes it no link: a `\`, or the `!` of a picture. */
-function isMarked(text: string, at: number): boolean {
-  const escaped = (to: number) => {
-    let from = to
-    while (text[from - 1] === '\\') from--
-    return (to - from) % 2 === 1
-  }
-  return escaped(at) || (text[at - 1] === '!' && !escaped(at - 1))
+/** Whether the mark at `at`, a bracket or a backtick, has a `\` of its own before it, which makes it a word's. */
+function escaped(text: string, at: number): boolean {
+  let from = at
+  while (text[from - 1] === '\\') from--
+  return (at - from) % 2 === 1
 }
 
 /** A value as a person sees it. A text field has one kind of line end, so the draft has too. */
@@ -125,8 +120,22 @@ export function draftOf(value: string): Draft {
   return { text: text + lines.slice(from), references }
 }
 
-/** What a draft stands for: the value to keep and send. */
-export const valueOf = (draft: Draft): string => laidOut(draft).value
+/**
+ * What a draft stands for: the value to keep and send. Words that read as a link there are words behind a `\`, as in any
+ * Markdown, and so are those that one put there makes a link of.
+ */
+export function valueOf(draft: Draft): string {
+  let { value, places } = laidOut(draft)
+  for (;;) {
+    const own = new Set(places.map(({ from }) => from))
+    const words = referencesIn(value).filter(({ at }) => !own.has(at))
+    if (!words.length) return value
+    for (const { at } of words.toReversed()) {
+      value = `${value.slice(0, at)}\\${value.slice(at)}`
+      places = places.map(({ from, to }) => (from > at ? { from: from + 1, to: to + 1 } : { from, to }))
+    }
+  }
+}
 
 /** A draft's value, and where each of its references is written in it. */
 function laidOut({ text, references }: Draft): { readonly value: string; readonly places: readonly Span[] } {
@@ -204,9 +213,10 @@ export const wholeOf = ({ references }: Draft, { from, to }: Span): Span =>
  * A draft after the person changed its text to `text`, their caret now at `caret`. `over` is what they had selected.
  *
  * A reference is whole: deleting any of it deletes it all, and typing inside it leaves plain words. One written out in
- * text that is pasted, or typed by hand, is a reference when it only names a thing (`#`). `@` and `/` come in as the
+ * what is pasted or typed, by hand too, is a reference when it only names a thing (`#`). `@` and `/` come in as the
  * words they show: whom text from elsewhere addresses is for `addressedIn` to find by name, never the key it brought.
- * `whole` is false for an Undo, which puts back what stood there before, and never less.
+ * Nothing else is read as a link: what a deletion leaves is its words. `whole` is false for an Undo, which puts back
+ * what stood there before, and never less nor more.
  */
 export function edited(draft: Draft, text: string, caret: number, over?: Span, whole = true): Edited {
   const { from, to } = changed(draft.text, text, caret, over)
@@ -216,29 +226,37 @@ export function edited(draft: Draft, text: string, caret: number, over?: Span, w
     const all = wholeOf(draft, { from, to })
     return settled({ draft: replaced(draft, all.from, all.to, ''), caret: all.from, from: all.from })
   }
-  return settled({ draft: replaced(draft, from, to, put), caret, from })
+  return settled({ draft: replaced(draft, from, to, put), caret, from }, whole ? { from, to: from + put.length } : undefined)
 }
+
+/** A draft with `piece`, a part of one, in place of what stood from `from` up to `to`: its words as words, its references as they are. */
+export const carriedIn = (draft: Draft, { from, to }: Span, { text, references }: Draft): Edited =>
+  settled({ draft: withReferences(replaced(draft, from, to, text), references.map(({ named, ...one }) => ({ ...one, at: one.at + from, end: one.end + from }))), caret: from + text.length, from })
 
 /**
  * A draft made to say what its value will say to whoever reads that, so that nobody is addressed without a mark over them,
- * and none is marked who isn't: a reference that now stands in code is words, as is one found by name in the words of a
- * link, and one written out among the words is what a person sees of it. Again until nothing changes, as what one leaves can read as another.
+ * and none is marked who isn't: one with a `\` before it is words, as is one found by name in the words of a link, or in
+ * an address. One written out in what was just typed or pasted, `fresh`, is what a person sees of it; any other is words,
+ * as the value writes them. Not one pass: what one leaves can read as another, as the words of
+ * `[#a[@b](ref:x/y)](ref:task/k)` are a link once the one inside is its words, and the `\` a name ends in makes words of
+ * the next. So again until nothing changes.
  */
-function settled(edit: Edited): Edited {
+function settled(edit: Edited, fresh?: Span): Edited {
   let { draft, caret, from } = edit
+  let typed = fresh
   for (;;) {
     const { text, references } = draft
     const { value, places } = laidOut(draft)
     const read = referencesIn(value)
     const starts = new Set(read.map(({ at }) => at))
-    const kept = references.filter(({ at, named }, i) => starts.has(places[i]!.from) && !(named && inLink(draft, at)))
+    const kept = references.filter(({ at, end, named }, i) => starts.has(places[i]!.from) && !(named && (inLink(draft, at) || inAddress(text, end))))
     if (kept.length < references.length) {
       draft = { text, references: kept }
       continue
     }
     const own = new Set(places.map(place => place.from))
     const brought = read.filter(({ at }) => !own.has(at))
-    if (!brought.length) return { draft, caret, from }
+    let taken = false
     // From the last, so those before keep their places. The draft's own are longer in the value than in the text.
     let before = places.length
     let longer = value.length - text.length
@@ -248,13 +266,18 @@ function settled(edit: Edited): Edited {
         longer -= places[before]!.to - places[before]!.from - (references[before]!.end - references[before]!.at)
       }
       const [at, end] = [start - longer, stop - longer]
+      if (!typed || at >= typed.to || end <= typed.from) continue
+      taken = true
       const words = reference.sign + reference.name
       draft = replaced(draft, at, end, words)
       if (reference.sign === '#') draft = withReferences(draft, [{ ...reference, at, end: at + words.length }])
       // A caret in the link stays by its letter: past the bracket, and with no `\\` before a mark.
       const inName = (to: number) => Math.min(text.slice(at + 1, Math.max(to, at + 1)).replace(/\\(.)/gu, '$1').length, words.length)
-      caret = caret >= end ? caret + words.length - (end - at) : caret > at ? at + inName(caret) : caret
+      const by = words.length - (end - at)
+      caret = caret >= end ? caret + by : caret > at ? at + inName(caret) : caret
+      typed = { from: Math.min(typed.from, at), to: typed.to >= end ? typed.to + by : at + words.length }
     }
+    if (!taken) return { draft, caret, from }
   }
 }
 
@@ -287,11 +310,23 @@ export interface Sought {
 }
 
 /*
- * A sign counts where a word can start: "me@example.org" and "and/or" name nothing. A space after it is
- * none either, so "# Title" is a heading, nor is a number after `#`: "#640". A name may hold spaces, so `@` and `#` are
- * followed over a few words, up to a `/` that starts one of its own; what can be done is one word (`/focus`), and a second `/` makes it a path.
+ * Where a word starts, for the list and for a name in full alike: at the start of the text, after white space, an opening
+ * bracket or quote, or a full-width mark that ends a clause ("你好，@"), which is a space to the scripts that use it. `@`
+ * and `#` start one after a `:` or `：` too ("cc:@Ada"), and after a letter of a script written without spaces between its words
+ * ("请问@", "こんにちは、#タ"); `/` not, as there it is what it is anywhere, a separator: "https:/", "和/或". Anywhere else
+ * a sign is in a word: "me@example.org", "and/or", "C#", "~/dev", "и/или".
  */
-const SOUGHT = /(?:^|[\s([“‘"'])(?:(@)(?!\s)((?:(?!\s\/(?:\S|$))[^@#\n]){0,60})|(#)((?:\p{L}(?:(?!\s\/(?:\S|$))[^@#\n]){0,60})?)|(\/)([^\s/@]{0,60}))$/u
+const SPACE = String.raw`\s\p{Ps}\p{Pi}"'，。、！？；｡､`
+const WORD_START = String.raw`(?<=^|[${SPACE}:：\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}])`
+const PATH_START = String.raw`(?<=^|[${SPACE}])`
+const STARTS_WORD = new RegExp(`${WORD_START}@`, 'uy')
+const startsWord = (text: string, at: number) => ((STARTS_WORD.lastIndex = at), STARTS_WORD.test(text))
+/*
+ * A space after a sign is none, so "# Title" is a heading, nor is a number after `#`: "#640". A name may hold spaces, so
+ * `@` and `#` are followed over a few words, up to a `/` that starts one of its own; what can be done is one word
+ * (`/focus`), and a second `/` makes it a path.
+ */
+const SOUGHT = new RegExp(String.raw`(?:${WORD_START}(?:(@)(?!\s)((?:(?!\s\/(?:\S|$))[^@#\n]){0,60})|(#)((?:\p{L}(?:(?!\s\/(?:\S|$))[^@#\n]){0,60})?))|${PATH_START}(\/)([^\s/@]{0,60}))$`, 'gu')
 const MOST_SPACES = 4
 
 const LONGEST_SOUGHT = 64
@@ -299,241 +334,113 @@ const LONGEST_SOUGHT = 64
 /** Whether a place is in one of `ranges`, which are in order. */
 const within = (ranges: readonly Span[], at: number) => ranges.some(({ from, to }) => from <= at && at < to)
 
-/** A line with its tabs as the spaces they stand for, so that a place in it is a column: only its start is asked how far in it is. */
-function columnsOf(line: string): string {
-  let from = 0
-  let columns = ''
-  for (let tab = line.indexOf('\t'); tab >= 0; tab = line.indexOf('\t', from)) {
-    columns += line.slice(from, tab)
-    columns += ' '.repeat(4 - (columns.length % 4))
-    from = tab + 1
-  }
-  return columns + line.slice(from)
-}
-
-const FENCE = /^(?:`{3,}(?!.*`)|~{3,})/
-const ITEM = /^(?:[-+*]|(\d{1,9})[.)])(?= |$)/
-const HEADING = /^#{1,6}(?: |$)/
-const RULE = /^(?:(?:\* *){3}|(?:_ *){3}|(?:- *){3})/
-
-/** Where a line's end begins that is one mark again and again: a rule, from any three of them on. */
-function ruledFrom(line: string): number {
-  const mark = line.trimEnd().at(-1)
-  let from = line.length
-  while (from && (line[from - 1] === ' ' || line[from - 1] === mark)) from--
-  return from
-}
-/** What makes a heading of the paragraph over it. */
-const UNDERLINE = /^(?:=+|-+) *$/
-
-/** What a line stands in: a quotation, or a list item whose text begins `inside` columns further in. `bare` while the item holds nothing. */
-type Container = { readonly inside?: undefined; readonly bare?: undefined } | { readonly inside: number; bare: boolean }
-
-/**
- * Where a Markdown text is code: a block between fences or set in by four spaces, and what stands between runs of as many
- * backticks in one paragraph. `loose` are the runs that nothing closes yet. Its blocks are found as CommonMark finds them
- * (https://spec.commonmark.org/0.31.2/#phase-1-block-structure): which quotations and items a line goes on in, what
- * starts in it, and then its text.
- */
-function codeIn(text: string): { readonly ranges: readonly Span[]; readonly loose: readonly number[] } {
-  const ranges: Span[] = []
-  const loose: number[] = []
-  const open: Container[] = []
-  /** The first quotation of those. */
-  let quote: number | undefined
-  let fence: { readonly mark: string; readonly from: number } | undefined
-  let paragraph: number | undefined
-  const endParagraph = (to: number) => {
-    if (paragraph !== undefined) spansIn(text, paragraph, to, ranges, loose)
-    paragraph = undefined
-  }
-  let next = 0
-  for (const written of text.split('\n')) {
-    const from = next
-    const to = from + written.length
-    next = to + 1
-    const line = columnsOf(written)
-    /** Where its words end. Only spaces and tabs are empty here: a no-break space is a word. */
-    let ended = line.length
-    while (line[ended - 1] === ' ') ended--
-    let at = 0
-    let set = 0
-    /** Where the next words are. Each place in a line is looked at once, however much it is nested. */
-    let words = 0
-    const look = () => {
-      words = Math.max(words, at)
-      while (line[words] === ' ') words++
-      set = words - at
-    }
-    const ruled = ruledFrom(line)
-    /** A line that is a heading or a rule, whole: no paragraph goes on through it. */
-    const alone = () => HEADING.test(rest()) || (at + set >= ruled && RULE.test(rest()))
-    const rest = () => line.slice(at + set)
-    const quoted = () => set < 4 && line[at + set] === '>'
-    const intoQuote = () => {
-      at += set + 1
-      if (line[at] === ' ') at++
-    }
-
-    let goesOn = 0
-    if (!ended) {
-      // An empty line ends a quotation, and an item that holds nothing. No other is asked: there can be thousands of either.
-      goesOn = open.length - (open.at(-1)?.bare ? 1 : 0)
-      if (quote !== undefined) goesOn = Math.min(goesOn, quote)
-      at = line.length
-    } else for (const one of open) {
-      look()
-      if (one.inside === undefined) {
-        if (!quoted()) break
-        intoQuote()
-      } else if (rest() ? set < one.inside : one.bare) break
-      else at += Math.min(one.inside, set)
-      goesOn++
-    }
-    look()
-    if (fence) {
-      // One ends with a line of as many of its marks, or with what it stands in.
-      const inIt = goesOn === open.length
-      const [marks] = /^(?:`+|~+|)/.exec(rest())!
-      const ends = inIt && set < 4 && marks[0] === fence.mark[0] && marks.length >= fence.mark.length && words + marks.length >= ended
-      if (inIt && !ends) continue
-      ranges.push({ from: fence.from, to: ends ? to : from })
-      fence = undefined
-      if (ends) continue
-    }
-
-    const close = () => {
-      open.length = goesOn
-      if (quote !== undefined && quote >= goesOn) quote = undefined
-    }
-    /** Something starts in this line: what it doesn't go on in ends before it. */
-    const start = () => {
-      endParagraph(from)
-      close()
-      // Whatever is in an item was the first in it, but for the last.
-      const last = open.at(-1)
-      if (last?.bare) last.bare = false
-    }
-    const enter = (one: Container) => {
-      start()
-      if (one.inside === undefined) quote ??= open.length
-      open.push(one)
-      goesOn = open.length
-      look()
-    }
-    for (;;) {
-      if (quoted()) {
-        intoQuote()
-        enter({})
-        continue
-      }
-      const item = set < 4 && !alone() && !(paragraph !== undefined && goesOn === open.length && UNDERLINE.test(rest())) && ITEM.exec(rest())
-      if (!item) break
-      const after = words + item[0].length
-      const empty = after >= ended
-      let space = 0
-      while (space < 5 && line[after + space] === ' ') space++
-      // Only a list that begins at 1, and with words, ends the paragraph before it.
-      if (paragraph !== undefined && goesOn === open.length && (empty || (item[1] !== undefined && Number(item[1]) !== 1))) break
-      const wide = item[0].length + (!empty && space < 5 ? space : 1)
-      const inside = set + wide
-      at += inside
-      enter({ inside, bare: true })
-    }
-
-    const said = rest()
-    if (!said) {
-      endParagraph(from)
-      close()
-    } else if (set >= 4) {
-      if (paragraph !== undefined) continue
-      start()
-      ranges.push({ from, to: next })
-    } else {
-      const [mark] = FENCE.exec(said) ?? []
-      if (mark) {
-        start()
-        fence = { mark, from }
-      } else if (alone()) {
-        start()
-        spansIn(text, from, to, ranges, loose)
-      } else if (paragraph === undefined) {
-        start()
-        paragraph = from
-      } else if (goesOn === open.length && UNDERLINE.test(said)) endParagraph(from)
-      // Any other line goes on with the paragraph, also one short of the quotation or the item that is in.
-    }
-  }
-  if (fence) ranges.push({ from: fence.from, to: Infinity })
-  endParagraph(text.length)
-  return { ranges, loose }
-}
-
-/** The code between backticks from `from` up to `to`, a paragraph. */
-function spansIn(text: string, from: number, to: number, ranges: Span[], loose: number[]) {
-  const runs = Array.from(text.slice(from, to).matchAll(/`+/g), ({ 0: { length }, index }) => ({ at: from + index, length }))
-  // The last of each length: past it, one that opens is closed by none, and needn't be looked for.
-  const last = new Map(runs.map(({ length }, i) => [length, i]))
-  for (let i = 0; i < runs.length; i++) {
-    let { at, length } = runs[i]!
-    // A backtick after a `\` opens nothing, though one can close there: in code a `\` is only itself.
-    let slashes = 0
-    while (at - slashes > from && text[at - slashes - 1] === '\\') slashes++
-    if (slashes % 2) {
-      at++
-      length--
-    }
-    if (!length) continue
-    let close = i + 1
-    if ((last.get(length) ?? -1) <= i) close = runs.length
-    while (close < runs.length && runs[close]!.length !== length) close++
-    if (close === runs.length) {
-      loose.push(at)
-      continue
-    }
-    ranges.push({ from: at, to: runs[close]!.at + length })
-    i = close
-  }
-}
-
 /** A link of the text's own, its words and its address: a name in it is that link's. */
 const LINK = /\[(?:\\.|\n(?!\s*\n)|[^\\[\]\n]|\[(?:\\.|[^\\[\]]|\[(?:\\.|[^\\[\]]){0,200}\]){0,1000}\]){0,1000}\](?:\((?:\\.|[^\\()\n]|\([^()\n]*\)){0,2000}\)|\[[^\]\n]{0,1000}\])/gu
 
-interface Markdown {
-  readonly text: string
-  readonly code: ReturnType<typeof codeIn>
+/** What a line reader finds in a draft's text, each reference in it one word: its name is no Markdown of the text's. */
+interface Reading {
   readonly links: readonly Span[]
+  /** Where each line starts, and what it is: in a fence, set in by four spaces or a tab, or words. */
+  readonly lines: readonly number[]
+  readonly kinds: readonly ('fenced' | 'set in' | '')[]
+  /** Where code between backticks opens, and where each is closed: by as many again, or by the end of its line. */
+  readonly opens: readonly number[]
+  readonly closes: readonly number[]
 }
 
-/** What each draft is as Markdown, read once: a paste asks it for every name. */
-const readings = new WeakMap<Draft, Markdown>()
+/** What each draft's text is, read once: a paste asks for every name. */
+const readings = new WeakMap<Draft, Reading>()
 
-function markdownOf(draft: Draft): Markdown {
+const QUOTE = / {0,3}> ?/y
+const OPENS = /^ {0,3}(`{3,}(?!.*`)|~{3,})/
+const CLOSES = /^ {0,3}(`+|~+)[ \t]*$/
+
+/** A line without the marks of the quotations it is in, `most` of them, and how many it had. */
+function unquoted(line: string, most = Infinity): { readonly rest: string; readonly depth: number } {
+  let [from, depth] = [0, 0]
+  for (QUOTE.lastIndex = 0; depth < most && QUOTE.test(line); depth++) from = QUOTE.lastIndex
+  QUOTE.lastIndex = 0
+  return { rest: line.slice(from), depth }
+}
+
+function readingOf(draft: Draft): Reading {
   let read = readings.get(draft)
-  if (!read) {
-    // Each reference is one word: its name is no Markdown of the text's.
-    let from = 0
-    const text = draft.references.map(({ at, end }) => {
-      const before = draft.text.slice(from, at)
-      from = end
-      return before + 'x'.repeat(end - at)
-    }).join('') + draft.text.slice(from)
-    read = { text, code: codeIn(text), links: Array.from(text.matchAll(LINK), ({ 0: { length }, index }) => ({ from: index + 1, to: index + length })) }
-    readings.set(draft, read)
+  if (read) return read
+  let from = 0
+  const text = draft.references.map(({ at, end }) => {
+    const before = draft.text.slice(from, at)
+    from = end
+    return before + 'x'.repeat(end - at)
+  }).join('') + draft.text.slice(from)
+  const lines: number[] = []
+  const kinds: Reading['kinds'][number][] = []
+  const opens: number[] = []
+  const closes: number[] = []
+  // A fence is closed by a line of its own mark, as long or longer, or where the quotation it opened in ends, as CommonMark has it.
+  let fence: { readonly mark: string; readonly depth: number } | undefined
+  let at = 0
+  for (const line of text.split('\n')) {
+    lines.push(at)
+    // As many backticks as opened it close it, so others are in it; one behind a `\` opens nothing.
+    let ticks = 0
+    for (const { 0: { length }, index } of line.matchAll(/`+/g)) {
+      const behind = !ticks && escaped(line, index) ? 1 : 0
+      if (length === ticks) closes.push(at + index + length)
+      else if (!ticks && length > behind) opens.push(at + index + behind)
+      ticks = length === ticks ? 0 : ticks || length - behind
+    }
+    at += line.length + 1
+    if (ticks) closes.push(at)
+    if (fence) {
+      // Only the quotation it stands in is not its own: a `>` more is a line of it.
+      const { rest, depth } = unquoted(line, fence.depth)
+      if (depth === fence.depth) {
+        const close = CLOSES.exec(rest)?.[1]
+        if (close && close[0] === fence.mark[0] && close.length >= fence.mark.length) fence = undefined
+        kinds.push('fenced')
+        continue
+      }
+      fence = undefined
+    }
+    const { rest, depth } = unquoted(line)
+    const open = OPENS.exec(rest)?.[1]
+    if (open) fence = { mark: open, depth }
+    kinds.push(open ? 'fenced' : /^(?: {0,3}\t| {4})/.test(rest) ? 'set in' : '')
   }
+  read = { links: Array.from(text.matchAll(LINK), ({ 0: { length }, index }) => ({ from: index + 1, to: index + length })), lines, kinds, opens, closes }
+  readings.set(draft, read)
   return read
 }
 
-/** Whether any of what is written from `from` up to `to` is code, or will be once a backtick before it on its line is closed. */
-function inCode(draft: Draft, from: number, to: number): boolean {
-  const { text, code } = markdownOf(draft)
-  const line = text.lastIndexOf('\n', to - 1) + 1
-  return code.ranges.some(range => range.from < to && range.to > from) || code.loose.some(run => run >= line && run < to)
+/** Whether the place `at` is in the words of a link of the text's own: a name there is that link's. */
+const inLink = (draft: Draft, at: number) => within(readingOf(draft).links, at)
+
+/**
+ * Whether code is open at `at`, where a sign is only a sign: in a fence, or between backticks on its line, closed or not yet;
+ * with `setIn`, in a line set in by four spaces or a tab too, as a pasted log is. The list asks without it, as people set in
+ * lines they write, and a name nobody chose asks with it. A line reader, not Markdown's: where nesting makes it wrong, all
+ * it costs is a list that opens or stays shut, or a name that stays words. What is already a reference stays one in code.
+ */
+function inCode(draft: Draft, at: number, setIn: boolean): boolean {
+  const { lines, kinds, opens, closes } = readingOf(draft)
+  const kind = kinds[countBelow(lines, at + 1) - 1]
+  return kind === 'fenced' || (setIn && kind === 'set in') || at < (closes[countBelow(opens, at) - 1] ?? 0)
 }
 
-const inLink = (draft: Draft, at: number) => within(markdownOf(draft).links, at)
+/** How many of `places`, in order, are before `at`. */
+function countBelow(places: readonly number[], at: number): number {
+  let [low, high] = [0, places.length]
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (places[middle]! < at) low = middle + 1
+    else high = middle
+  }
+  return low
+}
 
 const NAME_GOES_ON = /^[\p{L}\p{N}_-]/u
+/** Whether the name that ends at `end` is the start of an address: "cc:@sam.cn" is nobody called Sam. A full stop alone is the sentence's. */
+const inAddress = (text: string, end: number) => /^\.[\p{L}\p{N}]/u.test(text.slice(end, end + 3))
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** Everyone by their name in small letters, and how long names are, the longest first: looked up once for each `@` in a paste. */
@@ -558,15 +465,15 @@ function bookOf(everyone: readonly Reference[]) {
 /** Whom the text addresses with the `@` at `at`, their name in full, the longest there; null for nobody, or two of one name. */
 export function addressedAt(draft: Draft, at: number, everyone: readonly Reference[]): Standing | null {
   const { text, references } = draft
-  if (text[at] !== '@' || !/^$|[\s([“‘"']/u.test(text.slice(Math.max(at - 1, 0), at))) return null
+  if (!startsWord(text, at)) return null
   const { names, lengths } = bookOf(everyone)
   for (const length of lengths) {
     const end = at + 1 + length
     const who = names.get(text.slice(at + 1, end).toLowerCase())?.filter(({ name }) => name.length === length)
-    if (!who?.length || NAME_GOES_ON.test(text.slice(end, end + 2)) || references.some(reference => reference.at < end && reference.end > at)) continue
+    if (!who?.length || NAME_GOES_ON.test(text.slice(end, end + 2)) || inAddress(text, end) || references.some(reference => reference.at < end && reference.end > at)) continue
     if (who.length > 1) return null
     const found = { ...who[0]!, name: text.slice(at + 1, end), at, end, named: true as const }
-    return canWrite(found) && !inCode(draft, at, at + 1) && !inLink(draft, at) ? found : null
+    return canWrite(found) && !inLink(draft, at) && !inCode(draft, at, true) ? found : null
   }
   return null
 }
@@ -590,7 +497,7 @@ export function addressedIn(edit: Edited, from: number, to: number, everyone: re
   return withNames(edit, found)
 }
 
-/** What an edit left, with `found` as references too: one more of them can end what was code, or start it. */
+/** What an edit left, with `found` as references too, where they can stand: a `\` before one makes it words. */
 export const withNames = (edit: Edited, found: readonly Standing[]): Edited =>
   found.length ? settled({ ...edit, draft: withReferences(edit.draft, found) }) : edit
 
@@ -602,11 +509,13 @@ export function soughtAt(draft: Draft, caret: number, was?: Sought): Sought | nu
   if (references.some(({ at, end }) => at < caret && caret < end)) return null
   // A reference is finished: its own sign seeks nothing, and a sign before it isn't followed across it.
   const from = references.reduce((last, { end }) => (end <= caret ? end : last), 0)
-  const [, ...found] = SOUGHT.exec(text.slice(Math.max(from, caret - LONGEST_SOUGHT), caret)) ?? []
+  // Found from where it can begin, with all before it to say whether a word starts there.
+  SOUGHT.lastIndex = Math.max(from, caret - LONGEST_SOUGHT)
+  const [, ...found] = SOUGHT.exec(text.slice(0, caret)) ?? []
   const [sign, words] = found.filter(part => part !== undefined)
   if (words === undefined || words.split(/\s/u).length > MOST_SPACES + 1) return null
   const at = caret - words.length - 1
-  if (inCode(draft, at, caret)) return null
+  if (inCode(draft, at, false) || inCode(draft, caret, false)) return null
   const rest = text.length - caret
   return { sign: sign as ReferenceSign, words, at, end: caret, rest: was?.at === at && was.sign === sign ? Math.min(was.rest, rest) : rest }
 }

@@ -696,8 +696,9 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
   letters, and Return waits rather than send half a name, and says so at once. A list that takes longer says it is
   looking, and one that never comes gives Return back. While the list is open Return never sends: what it does is what the
   highlighted row says. Tab takes the choice and stays, unlike a token field's, as the sentence goes on.
-- **A name in full is enough.** Somebody typed or pasted by their whole name is addressed without choosing. Two of one
-  name are told apart in the list.
+- **A name in full is enough.** Somebody typed or pasted by their whole name, where a word starts with it, is addressed
+  without choosing. Not in code, nor in a line set in by four spaces or a tab, which are full of names nobody
+  chose. Two of one name are told apart in the list.
 - **It looks like what it is in the text.** The name in the text's own type, on a tint and underlined, so it isn't told
   by colour alone. Never a code or an id. Something with no name gets a few words that say what it is.
 - **One list for everything a sign can name**, best first, each row's kind at its end. A second line only where names
@@ -712,8 +713,12 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 - **It gives nobody access.** What it names is looked up as whoever reads it. Say plainly when it is gone, or not theirs
   to see.
 - A reference is whole: Backspace takes all of it, and one Undo brings back the same one, also where two have one name.
-- **Moving words keeps what they name.** A copy, a cut or a drag back into its own field keeps its references. Into
-  another field it is words, unless the app knows the two share whose keys they are (`scope`).
+  Nothing typed round it changes it, a fence or a backtick neither, but a backslash just before it, which makes it the
+  words it shows, as in any Markdown.
+- **Moving words keeps what they name.** A copy, a cut or a drag back into its own field keeps its references, every one,
+  wherever it stands, and its words stay words, also where they look like a link. Into another field it is words, but for
+  the things it names (`#`) where the app knows the two share whose keys they are (`scope`). It is still an ordinary
+  copy, cut, paste or drag: one Undo takes the whole of it back.
 - What a click on one shows, Alt+Enter shows from the keyboard.
 - Say what the signs do in the field's placeholder: "@ to ask someone, # to name something".
 

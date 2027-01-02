@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { attachReferences } from './attach.js'
 import type { ReferenceHandle, ReferenceInput, ReferenceOptions } from './attach.js'
@@ -38,15 +38,25 @@ export function useReferences<F extends ReferenceInput = ReferenceInput>(options
   const latest = useRef(options)
   latest.current = options
   const handle = useRef<ReferenceHandle | null>(null)
+  /**
+   * The field's text for the value it last had: words that read as a link are as the person left them, and `\[` in the
+   * value. Drawn with the change, as a value that stays the same draws nothing, and React would put back the text it drew.
+   */
+  const [shown, show] = useState({ value: '', text: '' })
   const ref = useCallback((field: F | null) => {
     if (!field) return undefined
+    const drawn = (value: string, text = field.value) => show(was => (was.value === value && was.text === text ? was : { value, text }))
     const attached = attachReferences(field, latest.current.value, () => ({
       ...latest.current,
       // Drawn at once: Return can finish a name and send it, and the app's own key handler comes next, with this value.
       onChange: changed => {
-        flushSync(() => latest.current.onChange(changed))
+        flushSync(() => {
+          drawn(changed)
+          latest.current.onChange(changed)
+        })
         // An app that turns the change down may draw nothing, and has the field back as it was too.
         handle.current?.set(latest.current.value)
+        flushSync(() => drawn(latest.current.value))
       },
     }))
     handle.current = attached
@@ -56,7 +66,9 @@ export function useReferences<F extends ReferenceInput = ReferenceInput>(options
     }
   }, [])
   const { value } = options
+  // Only for the value it last had: one the app puts there is read anew, the same one again too.
+  if (value !== shown.value) show({ value, text: plainText(value) })
   useLayoutEffect(() => handle.current?.set(value), [value])
   const start = useCallback((sign: ReferenceSign) => handle.current?.start(sign), [])
-  return { ref, text: plainText(value), onText: heard, start, wrapper }
+  return { ref, text: shown.text, onText: heard, start, wrapper }
 }

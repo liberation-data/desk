@@ -3,7 +3,7 @@ import { followAnchor, openedFrom, placePopover, shadowOf } from '../react/follo
 import { openLayer } from '../react/layerStack.js'
 import { activeIn, CLOSED, next, returnIn, shownIn } from './list.js'
 import type { ListEvent, ListState, ReferenceAnswer, ReferenceChoice } from './list.js'
-import { addressedAt, addressedIn, canWrite, draftOf, edited, goesOn, inserted, partOf, saysMore, soughtAt, valueOf, wholeOf, withNames } from './text.js'
+import { addressedAt, addressedIn, canWrite, carriedIn, draftOf, edited, goesOn, inserted, partOf, saysMore, soughtAt, valueOf, wholeOf, withNames } from './text.js'
 import type { Draft, Edited, PlacedReference, Reference, ReferenceSign, Sought, Span } from './text.js'
 
 /*
@@ -14,7 +14,8 @@ import type { Draft, Edited, PlacedReference, Reference, ReferenceSign, Sought, 
  * the list, in the body, placed under the sign being typed after. No React: `useReferences` is this, held by a component.
  *
  * The field stands in a box of its own, which its marks are laid in too. So whatever moves the one moves the other, and
- * nothing of the page around them is watched: only the field's own size, scrolling and text.
+ * nothing of the page around them is watched: only the field's own size, scrolling and text. The marks are measured
+ * against the box, so a zoom is the box's: one on the field alone lays them off its words.
  */
 
 /** A text area, or an input of plain text: `text`, `search` or `tel`. */
@@ -48,7 +49,7 @@ export interface ReferenceOptions {
   /**
    * Whose keys these are: an account's or a workspace's id, say. What is copied, cut or dragged from one field to another
    * keeps its `#` references where both have the same one. Without it, or blank, only the words go, as a key may name
-   * something else in the other; back into its own field they are kept.
+   * something else in the other. Back into its own field every one is kept, of any sign and wherever it stands.
    */
   readonly scope?: string | undefined
   /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`: the field itself where it has no box of its own to show marks in. */
@@ -81,16 +82,17 @@ const FORWARD = ['deleteContentForward', 'deleteWordForward']
 const TYPE = [
   'direction', 'fontFamily', 'fontSize', 'fontStretch', 'fontStyle', 'fontVariant', 'fontWeight', 'letterSpacing', 'lineHeight',
   'overflowWrap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'tabSize', 'textAlign', 'textIndent', 'textTransform',
-  'unicodeBidi', 'whiteSpace', 'wordBreak', 'wordSpacing', 'zoom',
+  'unicodeBidi', 'whiteSpace', 'wordBreak', 'wordSpacing',
 ] as const
 
 /**
- * What a copy is known by where it is pasted, beside its words. Any page or app can read a clipboard, and a key means
- * something only where it is from, so what the copy names stays in this page, and in its `scope`, or in the field it is
- * `from` where there is none.
+ * What a copy is known by where it is pasted, beside its words: the last copy and the last drag, each its own. Any page or
+ * app can read a clipboard, and a key means something only where it is from, so the `piece`, its words and references,
+ * stays in this page, and in its `scope`, or in the field it is `from` where there is none. Words alone carry nothing
+ * beside them, `as` is '' then, and are known again by what they say, as the same words from elsewhere then are too.
  */
 const CARRIED = 'application/x-desk-references'
-let carrying: { readonly as: string; readonly value: string; readonly scope: string; from?: ReferenceInput | undefined } | undefined
+const carrying: Partial<Record<'copy' | 'drag', { readonly as: string; readonly piece: Draft; readonly scope: string; from?: ReferenceInput | undefined }>> = {}
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -251,14 +253,27 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   /** What a change makes of the draft: `text` is what the browser has, or is about to have, in the field. */
   function made(text: string, caret: number, inputType: string | undefined): Edited {
-    const to = edited(draft, text, caret, over)
-    // A name the paste finishes began before it.
-    return isPaste(inputType) ? addressedIn(to, Math.min(naming?.from ?? to.from, to.from), to.caret, everyone()) : to
+    const one = isPaste(inputType) ? carried(text) : undefined
+    const to = one ? carriedIn(draft, over!, one.piece) : edited(draft, text, caret, over)
+    // A name the paste finishes began before it. Back in its own field a piece is all it was.
+    return isPaste(inputType) && !one?.own ? addressedIn(to, Math.min(naming?.from ?? to.from, to.from), to.caret, everyone()) : to
+  }
+
+  /**
+   * What a paste or a drop brings of this page's, where `text` is the field with as much of the piece's own words as fits,
+   * and no others, in place of what was selected: the references that came in whole.
+   */
+  function carried(text: string) {
+    if (!brought || !over) return undefined
+    const length = text.length - draft.text.length + over.to - over.from
+    const fit = text === draft.text.slice(0, over.from) + brought.piece.text.slice(0, length) + draft.text.slice(over.to)
+    return fit ? { ...brought, piece: partOf(brought.piece, { from: 0, to: length }) } : undefined
   }
 
   /**
    * The browser is about to change the text. Where that isn't what the change comes to here (part of a reference deleted, a
-   * link pasted), the whole of it is typed instead, in one, so that one Undo takes it back.
+   * link pasted), the whole of it is typed instead, in one, so that one Undo takes it back. A paste or a drop that comes out
+   * right, or doesn't fit, is the browser's, and what it names is taken up as it is heard.
    */
   function onBeforeInput(event: InputEvent) {
     if (putting) return
@@ -274,21 +289,31 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       if (all.from !== one.from || all.to !== one.to || (from === to && draft.references.some(({ at, end }) => at === all.from && end === all.to)))
         next = edited(draft, draft.text.slice(0, all.from) + draft.text.slice(all.to), all.from, all)
     } else {
-      // A page that turns a paste down types words of its own instead: those, and not what the copy holds.
-      const put = inputType === 'insertText' || isPaste(inputType) ? ((isPaste(inputType) && brought) || (data ?? event.dataTransfer?.getData('text/plain')))?.replace(/\r\n?/g, '\n') : undefined
+      const put = inputType === 'insertText' || isPaste(inputType) ? (data ?? event.dataTransfer?.getData('text/plain'))?.replace(/\r\n?/g, '\n') : undefined
       if (put && !(oneLine && put.includes('\n'))) {
         const text = draft.text.slice(0, from) + put + draft.text.slice(to)
         next = made(text, from + put.length, inputType)
-        if (next.draft.text === text || !fits(next)) next = undefined
+        // What doesn't fit the browser cuts to fit.
+        if (!fits(next) || next.draft.text === text) next = undefined
       }
     }
     if (!next) return
     event.preventDefault()
-    if (put(next)) goOn(inputType)
+    if (inputType !== 'insertFromDrop') return void (put(next) && goOn(inputType))
+    // A browser types nothing for a page until its drop is over, and has already taken the words from where they were
+    // dragged in this field. Its Undo puts them back first, so that the move is one step of its own.
+    queueMicrotask(() => {
+      if (gone) return
+      if (lifted && active()) document.execCommand?.('undo')
+      if (put(next)) goOn(inputType)
+    })
   }
 
-  /** What a paste or a drop brings from this field, or one of the same scope, its references written out. */
-  let brought = ''
+  /** The words dragged were taken out of this field, just now: the browser drops them next. */
+  let lifted = false
+
+  /** What a paste or a drop brings from this field, every reference in it, or from one of the same scope, its `#` alone: where its words are the piece's own, all of it, or nothing. */
+  let brought: { readonly piece: Draft; readonly own: boolean } | undefined
 
   /** Whose keys these are, '' for nobody's: a blank scope, spaces alone too, is none. */
   const scopeOf = () => {
@@ -301,12 +326,17 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
     const cut = event.type === 'cut' && writable()
     const all = cut ? wholeOf(draft, selected()) : selected()
-    const part = partOf(draft, all)
-    if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
-    data.setData('text/plain', part.text)
-    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope: scopeOf(), from: field }
-    data.setData(CARRIED, carrying.as)
-    if (event.type === 'dragstart') return
+    // What the page put there itself stands.
+    if (!data || event.defaultPrevented || composing || all.from === all.to) return
+    const drag = event.type === 'dragstart'
+    const piece = partOf(draft, all)
+    // Words alone are the browser's to copy and to cut, as in any field, and the page hears of both as it does there.
+    const as = drag || piece.references.length ? `${Date.now()}-${Math.random()}` : ''
+    carrying[drag ? 'drag' : 'copy'] = { as, piece, scope: scopeOf(), from: field }
+    if (!as) return
+    data.setData('text/plain', piece.text)
+    data.setData(CARRIED, as)
+    if (drag) return
     event.preventDefault()
     if (!cut) return
     over = selected()
@@ -314,12 +344,15 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
 
   function onBring(event: ClipboardEvent | DragEvent) {
-    const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
+    const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+    const as = data?.getData(CARRIED)
+    const words = data?.getData('text/plain').replace(/\r\n?/g, '\n')
     const scope = scopeOf()
     // A blank scope is none: back in its own field a key is as it was, and no other field knows whose it is.
-    brought = carrying && as === carrying.as && carrying.scope === scope && (!!scope || carrying.from === field) ? carrying.value : ''
+    const { piece, from } = Object.values(carrying).find(one => one.scope === scope && (one.as || as ? one.as === as : one.piece.text === words)) ?? {}
+    brought = piece && (from === field ? { piece, own: true } : scope ? { piece: { ...piece, references: piece.references.filter(({ sign }) => sign === '#') }, own: false } : undefined)
     // The browser types it as soon as this is heard.
-    setTimeout(() => (brought = ''))
+    setTimeout(() => (brought = undefined))
   }
 
   /** Whether the field takes as much: less than it holds always, as from the person's own hands. */
@@ -339,6 +372,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const script = !over && !history
     const was = history ? remembered(field.value, inputType) : undefined
     const to = was ? { draft: was, caret } : history || inputType === 'deleteByDrag' ? edited(draft, field.value, caret, over, false) : made(field.value, caret, inputType)
+    if (inputType === 'deleteByDrag') {
+      lifted = true
+      setTimeout(() => (lifted = false))
+    }
     // More went than the browser took, or a link came in: that is typed too, so the person can undo it.
     const more = 'from' in to && !script && !history && !isComposing && to.draft.text !== field.value
     const goes = more ? put(to) : change(to, was ? 'old' : 'new')
@@ -540,11 +577,6 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       top = inset('Top')
       width = field.offsetWidth - left - inset('Right')
       height = field.offsetHeight - top - inset('Bottom')
-    }
-    // A zoomed border is part of a pixel wide, which `clientLeft` rounds. A scroll bar on that side is in it too.
-    if (!oneLine && field.currentCSSZoom !== 1) {
-      left += parseFloat(type.borderLeftWidth) - Math.round(parseFloat(type.borderLeftWidth)) || 0
-      top += parseFloat(type.borderTopWidth) - Math.round(parseFloat(type.borderTopWidth)) || 0
     }
     const style: Record<string, string> = Object.fromEntries(TYPE.map(name => [name, type[name]]))
     // Inside the field's border, and short of its scroll bar.
@@ -911,7 +943,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       for (const one of sizes) one.disconnect()
       describe(false)
       // Its copy is only words now, for any field but one of its scope.
-      if (carrying?.from === field) carrying.from = undefined
+      for (const one of Object.values(carrying)) if (one.from === field) one.from = undefined
       marks.remove()
       said.remove()
       names.remove()

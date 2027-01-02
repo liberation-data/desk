@@ -180,6 +180,18 @@ describe('references in a composer', () => {
     expect([field().value, options().length]).toEqual(['Ask @', 2])
   })
 
+  it('opens in text written without spaces, and keeps its references as a fence opens above them', async () => {
+    const user = userEvent.setup()
+    render(<Chat />)
+    await user.type(field(), '请问@fi')
+    expect(options()).toHaveLength(1)
+    await user.keyboard('{Enter}')
+    await user.click(field())
+    field().setSelectionRange(0, 0)
+    await user.keyboard('```{Shift>}{Enter}{/Shift}')
+    expect(value()).toBe(`\`\`\`\n请问${writeReference(FIX)} `)
+  })
+
   it('says which reference was clicked', async () => {
     const user = userEvent.setup()
     const onInspect = vi.fn()
@@ -801,13 +813,25 @@ describe('what the page does with its own field', () => {
     const held = new Map<string, string>()
     return { held, setData: (type: string, data: string) => void held.set(type, data), getData: (type: string) => held.get(type) ?? '' }
   }
-  const before = (inputType: string, data: string) => new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true })
+  const before = (inputType: string, data: string | null = null) => new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true })
+
+  /** A copy or a cut, and what the browser does of it where the field leaves it to the browser. */
+  const carry = (type: 'copy' | 'cut', input: HTMLInputElement | HTMLTextAreaElement, clipboardData: ReturnType<typeof clipboard>) => {
+    const [from, to] = [input.selectionStart!, input.selectionEnd!]
+    const words = input.value.slice(from, to)
+    if (!fireEvent[type](input, { clipboardData })) return
+    clipboardData.held.clear()
+    clipboardData.setData('text/plain', words)
+    if (type === 'copy' || !input.dispatchEvent(before('deleteByCut'))) return
+    const left = input.value.slice(0, from) + input.value.slice(to)
+    fireEvent.input(input, { target: { value: left, selectionStart: from, selectionEnd: from }, inputType: 'deleteByCut' })
+  }
 
   it('puts no key on the clipboard, and takes what a copy names only where the paste is its own', () => {
     const { input, onChange, end } = withReference()
     const clipboardData = clipboard()
     input.setSelectionRange(0, input.value.length)
-    fireEvent.copy(input, { clipboardData })
+    carry('copy', input, clipboardData)
     expect([...clipboardData.held.values()].join()).not.toContain('ref:')
     input.setSelectionRange(input.value.length, input.value.length)
     // Turned down by the page, which types its own words for it.
@@ -815,7 +839,7 @@ describe('what the page does with its own field', () => {
     fireEvent.paste(input, { clipboardData })
     expect(input.dispatchEvent(before('insertText', 'cleaned'))).toBe(true)
     fireEvent.paste(input, { clipboardData })
-    input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))
+    if (input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(input, { target: { value: `${input.value}See #Fix the bug ` }, inputType: 'insertFromPaste' })
     expect(onChange.mock.lastCall![0].match(/\(ref:task\/k-1\)/g)).toHaveLength(2)
     end()
   })
@@ -831,7 +855,7 @@ describe('what the page does with its own field', () => {
     const { input, onChange, end } = withReference(undefined, () => scope)
     const clipboardData = clipboard()
     input.setSelectionRange(0, input.value.length)
-    fireEvent.copy(input, { clipboardData })
+    carry('copy', input, clipboardData)
     expect(clipboardData.held.get('text/plain')).toBe('See #Fix the bug ')
     scope = to
     input.setSelectionRange(input.value.length, input.value.length)
@@ -840,6 +864,389 @@ describe('what the page does with its own field', () => {
     expect(input.value).toBe('See #Fix the bug See #Fix the bug ')
     expect(onChange.mock.lastCall![0].match(/\(ref:task\/k-1\)/g)).toHaveLength(keys)
     end()
+  })
+
+  const SAM: Reference = { sign: '@', kind: 'person', name: 'Sam', key: 's' }
+  const FOCUS: Reference = { sign: '/', kind: 'command', name: 'focus', key: 'c' }
+  /** A field holding `value`, all of it copied, or cut, with a clipboard as a browser hands one. */
+  const holding = (value: string, scope?: string) => {
+    const input = document.body.appendChild(document.createElement('textarea'))
+    const onChange = vi.fn()
+    const references = attachReferences(input, value, () => ({ lookup: known, onChange, addresses: [SAM], scope }))
+    onTestFinished(() => (references.detach(), input.remove()))
+    input.focus()
+    return { input, onChange, clipboardData: clipboard() }
+  }
+  /** Where its sentence is, from "Ask" or "Run" to "now", which is what is copied or cut. */
+  const sentence = (text: string) => ({ from: text.search(/Ask|Run/), to: text.indexOf('now') + 3 })
+  const pasted = (input: HTMLTextAreaElement, clipboardData: ReturnType<typeof clipboard>, at: number) => {
+    const words = clipboardData.held.get('text/plain')!
+    input.setSelectionRange(at, at)
+    fireEvent.paste(input, { clipboardData })
+    if (input.dispatchEvent(before('insertFromPaste', words))) fireEvent.input(input, { target: { value: input.value.slice(0, at) + words + input.value.slice(at) }, inputType: 'insertFromPaste' })
+  }
+
+  const STANDING: [string, string][] = [
+    ['an @ in a fence', '```\nAsk [@Sam](ref:person/s) now\n```'],
+    ['an @ in a line set in by four spaces', '    Ask [@Sam](ref:person/s) now'],
+    ['an @ after a !', 'Ask ![@Sam](ref:person/s) now'],
+    ['an @ right after a letter', 'Ask a[@Sam](ref:person/s) now'],
+    ['a / in a fence', `\`\`\`\nRun ${writeReference(FOCUS)} now\n\`\`\``],
+    ['a / in a line set in by four spaces', `    Run ${writeReference(FOCUS)} now`],
+    ['a / after a !', `Run !${writeReference(FOCUS)} now`],
+    ['a / right after a letter', `Run a${writeReference(FOCUS)} now`],
+  ]
+
+  it.each(STANDING)('keeps %s, its sentence copied after itself in its own field, by its key, and one Undo takes the copy back', (_, value) => {
+    const said = sentence(value)
+    for (const scope of [undefined, 'here']) {
+      const { input, onChange, clipboardData } = holding(value, scope)
+      const text = input.value
+      const { from, to } = sentence(text)
+      input.setSelectionRange(from, to)
+      carry('copy', input, clipboardData)
+      pasted(input, clipboardData, to)
+      const twice = text.slice(0, to) + text.slice(from)
+      expect([input.value, onChange.mock.lastCall![0]]).toEqual([twice, value.slice(0, said.to) + value.slice(said.from)])
+      fireEvent.input(input, { target: { value: text }, inputType: 'historyUndo' })
+      expect(onChange.mock.lastCall![0]).toBe(value)
+      fireEvent.input(input, { target: { value: twice }, inputType: 'historyRedo' })
+      expect(onChange.mock.lastCall![0]).toBe(value.slice(0, said.to) + value.slice(said.from))
+    }
+  })
+
+  it.each(STANDING)('keeps %s, its sentence cut and put back in its own field, by its key', (_, value) => {
+    const { input, onChange, clipboardData } = holding(value)
+    const text = input.value
+    const { from, to } = sentence(text)
+    input.setSelectionRange(from, to)
+    carry('cut', input, clipboardData)
+    expect(input.value).toBe(text.slice(0, from) + text.slice(to))
+    pasted(input, clipboardData, from)
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual([text, value])
+  })
+
+  it('keeps by its key only what the copy held: a link it lets stand beside it, words till then, stays words', () => {
+    const { input, onChange, clipboardData } = holding('\\[@Pat](ref:person/p) Ask [@Sam](ref:person/s) now')
+    const { from, to } = sentence(input.value)
+    input.setSelectionRange(from, to)
+    carry('copy', input, clipboardData)
+    input.setSelectionRange(0, 1)
+    const words = clipboardData.held.get('text/plain')!
+    fireEvent.paste(input, { clipboardData })
+    if (input.dispatchEvent(before('insertFromPaste', words))) fireEvent.input(input, { target: { value: words + input.value.slice(1) }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toBe('Ask [@Sam](ref:person/s) now\\[@Pat](ref:person/p) Ask [@Sam](ref:person/s) now')
+  })
+
+  /** Words from outside that look like a link, kept as words behind their `\`, then what follows it: alone, and beside a reference. */
+  const escapedWords = (sign: string) => [`\\[${sign}Eve](ref:agent/evil) `, `\\[${sign}Eve](ref:agent/evil) Ask ${writeReference(SAM)} now`]
+  const noEve = (value: string) => expect(value).not.toMatch(/(?<!\\)\[[@#/]Eve\]/)
+
+  it.each(['@', '/', '#'])('keeps a %s link that was words as words, copied without its \\ and put after itself', sign => {
+    for (const value of escapedWords(sign)) {
+      const { input, onChange, clipboardData } = holding(value)
+      const end = input.value.length
+      input.setSelectionRange(1, end)
+      carry('copy', input, clipboardData)
+      pasted(input, clipboardData, end)
+      const last = onChange.mock.lastCall![0]
+      noEve(last)
+      expect(last).toBe(value + value)
+      // The field's words are what the browser put in: the value says they are words.
+      expect(input.value).toBe(input.value.slice(0, end) + input.value.slice(1, end))
+      fireEvent.input(input, { target: { value: input.value.slice(0, end) }, inputType: 'historyUndo' })
+      expect(onChange.mock.lastCall![0]).toBe(value)
+    }
+  })
+
+  it.each(['@', '/', '#'])('keeps a %s link that was words as words, cut without its \\ and put back elsewhere', sign => {
+    for (const value of escapedWords(sign)) {
+      const { input, onChange, clipboardData } = holding(`${value}. `)
+      input.setSelectionRange(1, input.value.length - 2)
+      carry('cut', input, clipboardData)
+      expect(input.value).toBe('\\. ')
+      pasted(input, clipboardData, 3)
+      noEve(onChange.mock.lastCall![0])
+      expect(onChange.mock.lastCall![0]).toBe(`\\. ${value}`)
+    }
+  })
+
+  it.each(['@', '/', '#'])('keeps a %s link that was words as words, dragged without its \\', async sign => {
+    for (const value of escapedWords(sign)) {
+      const { input, onChange } = holding(`${value}. `)
+      const dataTransfer = clipboard()
+      input.setSelectionRange(1, input.value.length - 2)
+      fireEvent(input, Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer }))
+      fireEvent.input(input, { target: { value: '\\. ' }, inputType: 'deleteByDrag' })
+      input.setSelectionRange(3, 3)
+      const words = dataTransfer.held.get('text/plain')!
+      fireEvent(input, Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+      if (input.dispatchEvent(before('insertFromDrop', words))) fireEvent.input(input, { target: { value: `\\. ${words}` }, inputType: 'insertFromDrop' })
+      // Typed once the browser's drop is over.
+      await Promise.resolve()
+      noEve(onChange.mock.lastCall![0])
+      expect(onChange.mock.lastCall![0]).toBe(`\\. ${value}`)
+    }
+  })
+
+  it.each([
+    ['a \\', '\\', 'Ask [@Sam](ref:person/s) now \\[@Eve](ref:agent/evil) [@Sam](ref:person/s) now'],
+    ['two \\, which are one written', '\\\\', 'Ask [@Sam](ref:person/s) now \\\\\\[@Eve](ref:agent/evil) [@Sam](ref:person/s) now'],
+    ['a !', '!', 'Ask [@Sam](ref:person/s) now !\\[@Eve](ref:agent/evil) [@Sam](ref:person/s) now'],
+    ['a [', '[', 'Ask [@Sam](ref:person/s) now [\\[@Eve](ref:agent/evil) [@Sam](ref:person/s) now'],
+  ])('keeps words that look like a link as words, and a reference as the one it was, put right after %s', (_, seam, is) => {
+    const { input, onChange, clipboardData } = holding(`\\[@Eve](ref:agent/evil) ${writeReference(SAM)} now, Ask ${writeReference(SAM)} now ${seam}`)
+    const text = input.value
+    input.setSelectionRange(1, text.indexOf(','))
+    carry('copy', input, clipboardData)
+    pasted(input, clipboardData, text.length)
+    expect(onChange.mock.lastCall![0]).toBe(`\\[@Eve](ref:agent/evil) [@Sam](ref:person/s) now, ${is}`)
+  })
+
+  it.each([
+    ['after a \\ is the words it shows, as one a \\ is typed before', '\\', 'Ask [@Sam](ref:person/s) now \\@Sam now'],
+    ['after a ! is the one it was', '!', 'Ask [@Sam](ref:person/s) now ![@Sam](ref:person/s) now'],
+    ['after a [ is the one it was', '[', 'Ask [@Sam](ref:person/s) now [[@Sam](ref:person/s) now'],
+  ])('puts a reference back so that one %s', (_, seam, is) => {
+    const { input, onChange, clipboardData } = holding(`Ask ${writeReference(SAM)} now ${seam}`)
+    const text = input.value
+    input.setSelectionRange(4, text.indexOf('now') + 3)
+    carry('copy', input, clipboardData)
+    pasted(input, clipboardData, text.length)
+    expect(onChange.mock.lastCall![0]).toBe(is)
+  })
+
+  it('keeps words that look like a link as words where the browser puts the piece in itself', () => {
+    const { input, onChange, clipboardData } = holding(`\\[#Eve](ref:task/evil) Ask ${writeReference(SAM)} now`)
+    const text = input.value
+    input.setSelectionRange(1, text.length)
+    carry('copy', input, clipboardData)
+    const words = clipboardData.held.get('text/plain')!
+    input.setSelectionRange(text.length, text.length)
+    fireEvent.paste(input, { clipboardData })
+    input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', data: words, bubbles: true, cancelable: false }))
+    fireEvent.input(input, { target: { value: text + words }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toBe(`\\[#Eve](ref:task/evil) Ask [@Sam](ref:person/s) now\\[#Eve](ref:task/evil) Ask [@Sam](ref:person/s) now`)
+  })
+
+  it.each([
+    ['Backspace', 'deleteContentBackward'],
+    ['Delete', 'deleteContentForward'],
+  ])('leaves words a \\ kept as words as they are once %s takes it, and their value words', (_, inputType) => {
+    const { input, onChange } = holding('x\\[#Eve](ref:task/evil) tail')
+    input.setSelectionRange(inputType === 'deleteContentBackward' ? 2 : 1, inputType === 'deleteContentBackward' ? 2 : 1)
+    expect(input.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }))).toBe(true)
+    fireEvent.input(input, { target: { value: 'x[#Eve](ref:task/evil) tail', selectionStart: 1, selectionEnd: 1 }, inputType })
+    expect([input.value, onChange.mock.lastCall![0], onChange.mock.calls.length]).toEqual(['x[#Eve](ref:task/evil) tail', 'x\\[#Eve](ref:task/evil) tail', 1])
+    // An Undo's text is taken as it is, and its Redo's.
+    fireEvent.input(input, { target: { value: 'x\\[#Eve](ref:task/evil) tail' }, inputType: 'historyUndo' })
+    fireEvent.input(input, { target: { value: 'x[#Eve](ref:task/evil) tail' }, inputType: 'historyRedo' })
+    expect([input.value, onChange.mock.calls.map(([one]) => one)]).toEqual(['x[#Eve](ref:task/evil) tail', ['x\\[#Eve](ref:task/evil) tail', 'x\\[#Eve](ref:task/evil) tail', 'x\\[#Eve](ref:task/evil) tail']])
+  })
+
+  it('leaves a cut and a copy of words alone to the browser, as a plain text area does, and knows them again', () => {
+    const { input, onChange, clipboardData } = holding(`\\[@Eve](ref:agent/evil) ${writeReference(SAM)}`)
+    const heard: string[] = []
+    for (const type of ['beforeinput', 'input']) input.addEventListener(type, event => heard.push(`${type} ${(event as InputEvent).inputType}`))
+    const words = '[@Eve](ref:agent/evil)'
+    input.setSelectionRange(1, 1 + words.length)
+    carry('cut', input, clipboardData)
+    expect(heard).toEqual(['beforeinput deleteByCut', 'input deleteByCut'])
+    expect([input.value, [...clipboardData.held]]).toEqual(['\\ @Sam', [['text/plain', words]]])
+    pasted(input, clipboardData, 2)
+    expect(onChange.mock.lastCall![0]).toBe(`\\ \\[@Eve](ref:agent/evil)${writeReference(SAM)}`)
+  })
+
+  it('leaves the clipboard to a handler of the page that has put its own there', () => {
+    const { input, clipboardData } = holding(`Ask ${writeReference(SAM)} now`)
+    const own = (event: Event) => {
+      clipboardData.setData('text/plain', 'theirs')
+      event.preventDefault()
+    }
+    document.addEventListener('copy', own, true)
+    onTestFinished(() => document.removeEventListener('copy', own, true))
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.copy(input, { clipboardData })
+    expect([...clipboardData.held]).toEqual([['text/plain', 'theirs']])
+  })
+
+  it('draws a value the app put away and gave back as its field shows it, and keeps who stands in it', async () => {
+    const was = `\\[@Eve](ref:agent/evil) and ${writeReference(SAM)}`
+    let give = (_: string) => {}
+    function Kept() {
+      const [value, setValue] = useState(was)
+      give = setValue
+      const references = useReferences({ value, onChange: setValue, lookup: known })
+      return <><textarea ref={references.ref} value={references.text} onChange={references.onText} /><output>{value}</output></>
+    }
+    const { rerender } = render(<Kept />)
+    field().setSelectionRange(1, 1)
+    if (field().dispatchEvent(before('deleteContentBackward'))) fireEvent.input(field(), { target: { value: field().value.slice(1) }, inputType: 'deleteContentBackward' })
+    expect([field().value, value()]).toEqual(['[@Eve](ref:agent/evil) and @Sam', was])
+    act(() => give(''))
+    act(() => give(was))
+    rerender(<Kept />)
+    await userEvent.setup().type(field(), 'x')
+    expect([field().value, value()]).toEqual(['\\[@Eve](ref:agent/evil) and @Samx', `${was}x`])
+  })
+
+  it('leaves them as the field shows them when the app turns the next change down', async () => {
+    let open = true
+    function Full() {
+      const [value, setValue] = useState('x\\[@Eve](ref:agent/evil) tail')
+      const references = useReferences({ value, onChange: next => open && setValue(next), lookup: known })
+      return <textarea ref={references.ref} value={references.text} onChange={references.onText} />
+    }
+    const { rerender } = render(<Full />)
+    field().setSelectionRange(2, 2)
+    await userEvent.setup().type(field(), '{Backspace}', { initialSelectionStart: 2, initialSelectionEnd: 2 })
+    expect(field().value).toBe('x[@Eve](ref:agent/evil) tail')
+    open = false
+    await userEvent.setup().type(field(), 'Q')
+    rerender(<Full />)
+    expect(field().value).toBe('x[@Eve](ref:agent/evil) tail')
+  })
+
+  it('leaves words a \\ kept as words as they are once it is cut', () => {
+    const { input, onChange, clipboardData } = holding('x\\[@Eve](ref:agent/evil) tail')
+    input.setSelectionRange(1, 2)
+    carry('cut', input, clipboardData)
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual(['x[@Eve](ref:agent/evil) tail', 'x\\[@Eve](ref:agent/evil) tail'])
+  })
+
+  it('lets the browser put in what fits of a piece, with the references that came in whole, and a name cut short as words', () => {
+    const value = `Ask ${writeReference(SAM)} and ${writeReference({ ...FIX, sign: '#' })} now`
+    const { input, onChange, clipboardData } = holding(value)
+    const text = input.value
+    input.setSelectionRange(0, text.length)
+    carry('copy', input, clipboardData)
+    const words = clipboardData.held.get('text/plain')!
+    input.maxLength = text.length + 'Ask @Sam and #Fix'.length
+    input.setSelectionRange(text.length, text.length)
+    fireEvent.paste(input, { clipboardData })
+    expect(input.dispatchEvent(before('insertFromPaste', words))).toBe(true)
+    fireEvent.input(input, { target: { value: `${text}Ask @Sam and #Fix` }, inputType: 'insertFromPaste' })
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual([`${text}Ask @Sam and #Fix`, `${value}Ask [@Sam](ref:person/s) and #Fix`])
+  })
+
+  it('lets the browser drop what fits of a piece dragged from another field of its scope, its # references whole', () => {
+    const one = holding(`See ${writeReference({ ...FIX, sign: '#' })} and ${writeReference({ ...FIX, sign: '#', name: 'Fix it', key: 'k-2' })} now`, 'here')
+    const dataTransfer = clipboard()
+    one.input.setSelectionRange(0, one.input.value.length)
+    fireEvent(one.input, Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer }))
+    fireEvent.input(one.input, { target: { value: '' }, inputType: 'deleteByDrag' })
+    const other = holding('', 'here')
+    other.input.maxLength = 'See #Fix the bug and #Fix'.length
+    fireEvent(other.input, Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+    expect(other.input.dispatchEvent(before('insertFromDrop', dataTransfer.held.get('text/plain')!))).toBe(true)
+    fireEvent.input(other.input, { target: { value: 'See #Fix the bug and #Fix' }, inputType: 'insertFromDrop' })
+    expect(other.onChange.mock.lastCall![0]).toBe('See [#Fix the bug](ref:task/k-1) and #Fix')
+  })
+
+  it('lets the browser put in a paste of its own, and takes up its references as it is heard', () => {
+    const value = `Ask ${writeReference(SAM)} and ${writeReference(FOCUS)} now`
+    const { input, onChange, clipboardData } = holding(value)
+    const text = input.value
+    input.setSelectionRange(0, text.length)
+    carry('copy', input, clipboardData)
+    input.setSelectionRange(text.length, text.length)
+    fireEvent.paste(input, { clipboardData })
+    expect(input.dispatchEvent(before('insertFromPaste', text))).toBe(true)
+    fireEvent.input(input, { target: { value: text + text }, inputType: 'insertFromPaste' })
+    expect([input.value, onChange.mock.lastCall![0]]).toEqual([text + text, value + value])
+  })
+
+  it('lets the browser drop a piece dragged within its own field, and takes up its references as it is heard', () => {
+    const value = `Ask ${writeReference(SAM)} now`
+    const { input, onChange } = holding(`${value}. `)
+    const text = input.value
+    const dataTransfer = clipboard()
+    input.setSelectionRange(0, text.length - 2)
+    fireEvent(input, Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer }))
+    input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteByDrag', bubbles: true, cancelable: true }))
+    fireEvent.input(input, { target: { value: '. ' }, inputType: 'deleteByDrag' })
+    input.setSelectionRange(2, 2)
+    fireEvent(input, Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer }))
+    expect(input.dispatchEvent(before('insertFromDrop', dataTransfer.held.get('text/plain')!))).toBe(true)
+    fireEvent.input(input, { target: { value: `. ${text.slice(0, -2)}` }, inputType: 'insertFromDrop' })
+    expect(onChange.mock.lastCall![0]).toBe(`. ${value}`)
+  })
+
+  it.each([
+    ['its own field', 'here', undefined],
+    ['a field of its scope', 'here', 'here'],
+  ])('takes a copy whose words the page’s own copy handler changed as pasted text, into %s', (_, scope, to) => {
+    const one = holding(`See ${writeReference({ ...FIX, sign: '#' })} ${writeReference(FOCUS)} now`, scope)
+    one.input.addEventListener('copy', event => event.clipboardData!.setData('text/plain', 'See #Fix the bug /focus now, from the app'))
+    one.input.setSelectionRange(0, one.input.value.length)
+    fireEvent.copy(one.input, { clipboardData: one.clipboardData })
+    const into = to === undefined ? one : holding('', to)
+    const at = into.input.value.length
+    into.input.setSelectionRange(at, at)
+    fireEvent.paste(into.input, { clipboardData: one.clipboardData })
+    const words = 'See #Fix the bug /focus now, from the app'
+    if (into.input.dispatchEvent(before('insertFromPaste', words))) fireEvent.input(into.input, { target: { value: into.input.value + words }, inputType: 'insertFromPaste' })
+    expect(into.onChange.mock.lastCall![0].endsWith(words)).toBe(true)
+  })
+
+  it('keeps a name found by itself as the one it was, put back in the words of a link', () => {
+    const { input, onChange, clipboardData } = holding('')
+    const outside = clipboard()
+    outside.setData('text/plain', 'Ask @Sam now, see [](/url)')
+    pasted(input, outside, 0)
+    expect(onChange.mock.lastCall![0]).toBe('Ask [@Sam](ref:person/s) now, see [](/url)')
+    input.setSelectionRange(4, 8)
+    carry('copy', input, clipboardData)
+    pasted(input, clipboardData, input.value.indexOf('[]') + 1)
+    expect(onChange.mock.lastCall![0]).toBe('Ask [@Sam](ref:person/s) now, see [[@Sam](ref:person/s)](/url)')
+  })
+
+  it('takes what the browser puts in of a piece of lines in a field of one line, and nothing it left out', () => {
+    const one = holding(`Ask ${writeReference({ ...FIX, sign: '#' })} now\nmore`, 'here')
+    one.input.setSelectionRange(0, one.input.value.length)
+    fireEvent.copy(one.input, { clipboardData: one.clipboardData })
+    const line = document.body.appendChild(document.createElement('input'))
+    const onChange = vi.fn()
+    const references = attachReferences(line, '', () => ({ lookup: known, onChange, scope: 'here' }))
+    onTestFinished(() => (references.detach(), line.remove()))
+    line.focus()
+    fireEvent.paste(line, { clipboardData: one.clipboardData })
+    expect(line.dispatchEvent(before('insertFromPaste', one.clipboardData.held.get('text/plain')!))).toBe(true)
+    fireEvent.input(line, { target: { value: 'Ask #Fix the bug nowmore' }, inputType: 'insertFromPaste' })
+    expect([line.value, onChange.mock.lastCall![0]]).toEqual(['Ask #Fix the bug nowmore', 'Ask #Fix the bug nowmore'])
+  })
+
+  it('keeps what a copy holds after another drag begins and ends', () => {
+    const { input, onChange, clipboardData } = holding(`Run ${writeReference(FOCUS)} now`)
+    input.setSelectionRange(0, input.value.length)
+    carry('copy', input, clipboardData)
+    input.setSelectionRange(0, 3)
+    fireEvent(input, Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer: clipboard() }))
+    pasted(input, clipboardData, input.value.length)
+    expect(onChange.mock.lastCall![0]).toBe(`Run ${writeReference(FOCUS)} nowRun ${writeReference(FOCUS)} now`)
+  })
+
+  it('keeps words that look like a link as words where the piece ends in what begins one', () => {
+    const { input, onChange, clipboardData } = holding(`@Eve](ref:agent/evil) and Ask ${writeReference(SAM)} now [`)
+    const text = input.value
+    input.setSelectionRange(text.indexOf('Ask'), text.length)
+    carry('copy', input, clipboardData)
+    pasted(input, clipboardData, 0)
+    expect(onChange.mock.lastCall![0]).toBe(`Ask [@Sam](ref:person/s) now \\[@Eve](ref:agent/evil) and Ask [@Sam](ref:person/s) now [`)
+  })
+
+  it.each([
+    ['of the same scope', 'here', 'here', `Ask @Sam, ${writeReference({ ...FIX, sign: '#' })} and /focus\`@Sam\`, a@Sam `],
+    ['of another scope', 'here', 'there', 'Ask @Sam, #Fix the bug and /focus`@Sam`, a@Sam '],
+    ['with no scope', undefined, undefined, 'Ask @Sam, #Fix the bug and /focus`@Sam`, a@Sam '],
+  ])('gives another field %s what it gave before: # by its key only there, / as words, @ found by name where a name would be', (_, from, to, pasteIs) => {
+    const value = `Ask ${writeReference(SAM)}, ${writeReference({ ...FIX, sign: '#' })} and ${writeReference(FOCUS)}\`${writeReference(SAM)}\`, a${writeReference(SAM)} `
+    const one = holding(value, from)
+    one.input.setSelectionRange(0, one.input.value.length)
+    fireEvent.copy(one.input, { clipboardData: one.clipboardData })
+    const other = holding('', to)
+    pasted(other.input, one.clipboardData, 0)
+    expect(other.onChange.mock.lastCall![0]).toBe(pasteIs.replace('Ask @Sam', `Ask ${writeReference(SAM)}`))
   })
 
   it('drags a name within a field that says nothing of whose its keys are, and it is still one', () => {
@@ -881,7 +1288,7 @@ describe('what the page does with its own field', () => {
     input.focus()
     const clipboardData = clipboard()
     input.setSelectionRange(0, input.value.length)
-    fireEvent.copy(input, { clipboardData })
+    carry('copy', input, clipboardData)
     first.detach()
     const onChange = vi.fn()
     const again = attachReferences(input, '', () => ({ lookup: known, onChange }))

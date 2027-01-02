@@ -9,6 +9,10 @@
  *   - the marks go with the field, with no frame between, whatever moves it, and with its own size and type. What the page
  *     does beside it costs nothing;
  *   - a copy names its references in this page, in a field of the same scope, and puts no key on the clipboard. Part of a name dragged out loses nothing;
+ *   - words moved within a field, plain or a reference of any sign, and a cut put back, are the browser's own move: one Undo
+ *     takes each back whole and one Redo puts it again. The `\` before words that look like a link taken away, by a drag, a
+ *     cut or Backspace, leaves what a plain text area shows, a step for each Undo and Redo, and the words words in the value.
+ *     What fits of a piece dragged into another field goes in;
  *   - in a modal dialog that is moved by a transform and cuts off what is in it, the list is by its field, whole;
  *   - in a shadow root a button's sign, the list, its place beside the field and what a screen reader is told of it, and the
  *     marks as what is around the host moves;
@@ -222,6 +226,22 @@ await settle()
 check('the marks go with a field that moves', (await drift('Message')) <= 1, await drift('Message'))
 await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 })
 await settle()
+await command('SelectAll')
+await press('Backspace')
+
+// Text written without spaces, and a fence opened above what it names.
+await type('请问#web')
+check('a sign opens the list in text without spaces', (await options()).join() === 'Website', await options())
+await press('Enter')
+await page.keyboard.down('Control')
+await press('Home')
+await page.keyboard.up('Control')
+await type('```')
+await page.keyboard.down('Shift')
+await press('Enter')
+await page.keyboard.up('Shift')
+check('a fence above a reference leaves it one', (await value('chat')) === '```\n请问[#Website](ref:project/website) ', await value('chat'))
+check('and its mark over its words', (await drift('Message')) <= 1, await drift('Message'))
 await command('SelectAll')
 await press('Backspace')
 
@@ -574,7 +594,7 @@ await type('Ask @reviewer now')
 check('and over paragraphs of two directions', (await misdrawn('Brief')) < 0.02, await misdrawn('Brief'))
 await page.$eval('[aria-label="Brief"]', one => one.removeAttribute('dir'))
 
-// A field drawn larger or smaller than the page, in a box that is too.
+// A field in a box drawn larger or smaller than the page, and in a page that is: `own` zooms the box, `outer` the page.
 const zoomed = await page.evaluate(async () => {
   const wait = () => new Promise(done => setTimeout(done, 280))
   const off = {}
@@ -582,8 +602,8 @@ const zoomed = await page.evaluate(async () => {
     const parent = field.parentElement
     for (const [own, outer, position = ''] of [['1.5', ''], ['0.8', ''], ['', '1.3'], ['1.5', '1.3'], ['1.5', '', 'fixed'], ['', '1.3', 'absolute']]) {
       Object.assign(parent.style, { position, ...(position && { left: '30px', bottom: '40px' }) })
-      field.style.zoom = own
-      parent.style.zoom = outer
+      parent.style.zoom = own
+      document.documentElement.style.zoom = outer
       await wait()
       const marks = parent.querySelector('.desk-reference-marks')
       const [a, b] = [field.getBoundingClientRect(), marks.getBoundingClientRect()]
@@ -593,17 +613,17 @@ const zoomed = await page.evaluate(async () => {
       const inset = field.localName === 'input' ? Math.abs(b.left - a.left - border - pad) : Math.max(Math.abs(b.left - a.left - border), Math.abs(b.top - a.top - border))
       off[`${field.localName} ${position} ${own || 1} in ${outer || 1}`] = Math.max(inset, Math.abs(size(marks) - size(field)), b.left < a.left - 1 || b.right > a.right + 1 || b.top < a.top - 1 || b.bottom > a.bottom + 1 ? 99 : 0)
     }
-    field.style.zoom = ''
+    document.documentElement.style.zoom = ''
     Object.assign(parent.style, { zoom: '', position: '', left: '', bottom: '' })
   }
   await wait()
   return off
 })
-check('the marks are zoomed with the field', Object.values(zoomed).every(off => off <= 1), zoomed)
-await page.$eval('[aria-label="Brief"]', one => (one.style.zoom = '1.5'))
+check('the marks are zoomed with their box, and the page', Object.values(zoomed).every(off => off <= 1), zoomed)
+await page.$eval('[aria-label="Brief"]', one => (one.parentElement.style.zoom = '1.5'))
 await settle()
 check('and break its lines where it does', (await drift('Brief')) <= 1, await drift('Brief'))
-await page.$eval('[aria-label="Brief"]', one => (one.style.zoom = ''))
+await page.$eval('[aria-label="Brief"]', one => (one.parentElement.style.zoom = ''))
 
 // Hidden, moved meanwhile, and shown again.
 const shownAgain = await page.evaluate(async () => {
@@ -689,6 +709,151 @@ await command('Paste')
 const pasted = await page.evaluate(() => window.pasted)
 check('no key leaves the page with a copy', pasted.length > 1 && !pasted.join().includes('ref:') && pasted.includes('Look at #Fix the sign-in page on narrow screens '), pasted)
 check('and the page’s own paste still has it', (await value('brief')).split(fix).length === 3, await value('brief'))
+
+// Moved within the field, and cut and put back: the browser's own move, which one Undo takes back whole and one Redo puts again.
+await page.evaluate(() => {
+  const at = (field, offset) => {
+    // A copy of the field's text laid out as it is, to find where a letter is drawn.
+    const style = getComputedStyle(field)
+    const copy = document.body.appendChild(document.createElement('div'))
+    for (const name of ['font', 'letterSpacing', 'lineHeight', 'padding', 'border', 'boxSizing', 'whiteSpace', 'overflowWrap', 'wordBreak', 'width'])
+      copy.style[name] = style[name]
+    const { left, top } = field.getBoundingClientRect()
+    Object.assign(copy.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, whiteSpace: 'pre-wrap', visibility: 'hidden' })
+    // A last letter unseen, so an empty field has a place to drop at.
+    copy.textContent = `${field.value}\u200b`
+    const range = document.createRange()
+    range.setStart(copy.firstChild, offset)
+    const { x, y, height } = range.getClientRects()[0] ?? range.getBoundingClientRect()
+    copy.remove()
+    return [x, y + height / 2]
+  }
+  window.placeIn = at
+})
+const brief = () => page.$eval('[aria-label="Brief"]', one => one.value)
+const setBrief = async value => {
+  await page.evaluate(value => window.setBrief(value), value)
+  await settle()
+  await page.focus('[aria-label="Brief"]')
+}
+/** Drags what is from `from` up to `to` in the field of `label` to the end of the one of `to`. */
+const drag = async (label, from, to, into = label) => {
+  await page.$eval(`[aria-label="${label}"]`, (one, from, to) => { one.focus(); one.setSelectionRange(from, to) }, from, to)
+  const start = await page.$eval(`[aria-label="${label}"]`, (one, from, to) => window.placeIn(one, Math.round((from + to) / 2)), from, to)
+  const end = await page.$eval(`[aria-label="${into}"]`, one => window.placeIn(one, one.value.length))
+  await page.mouse.move(...start)
+  await page.mouse.down()
+  await page.mouse.move(start[0] + 10, start[1] + 10, { steps: 5 })
+  await page.mouse.move(end[0] + 6, end[1], { steps: 5 })
+  await page.mouse.up()
+  await settle()
+}
+/** Drags what is from `from` up to `to` in the Brief to its end. */
+const dragToEnd = (from, to) => drag('Brief', from, to)
+const PLANNER = '[@Planner](ref:agent/planner)'
+const FOCUS = '[/focus](ref:command/focus)'
+const SITE = '[#Website](ref:project/website)'
+for (const [what, piece, words] of [['plain words', 'alpha', 'alpha'], ['an @', PLANNER, '@Planner'], ['a /', FOCUS, '/focus'], ['a #', SITE, '#Website']]) {
+  const was = `${piece} beta gamma`
+  await setBrief(was)
+  await dragToEnd(0, words.length)
+  const moved = await value('brief')
+  check(`${what} dragged within the field is moved`, moved === ` beta gamma${piece}` && (await brief()) === ` beta gamma${words}`, moved)
+  await command('Undo')
+  check(`and one Undo takes ${what} back whole`, (await value('brief')) === was, await value('brief'))
+  await command('Redo')
+  check(`and one Redo moves ${what} again`, (await value('brief')) === moved, await value('brief'))
+
+  await setBrief(was)
+  await select(0, words.length)
+  await command('Cut')
+  check(`${what} cut is taken out`, (await value('brief')) === ' beta gamma', await value('brief'))
+  await command('Undo')
+  check(`and one Undo puts ${what} back whole`, (await value('brief')) === was, await value('brief'))
+  await command('Redo')
+  check(`and one Redo takes ${what} out again`, (await value('brief')) === ' beta gamma', await value('brief'))
+  await press('End')
+  await command('Paste')
+  check(`${what} pasted back is what was cut`, (await value('brief')) === ` beta gamma${piece}`, await value('brief'))
+  await command('Undo')
+  check(`and one Undo takes the paste of ${what} out`, (await value('brief')) === ' beta gamma', await value('brief'))
+  await command('Redo')
+  check(`and one Redo puts ${what} in again`, (await value('brief')) === ` beta gamma${piece}`, await value('brief'))
+}
+// Words that look like a link, dragged, are the browser's move too: they stay as they are, and the value writes a `\` before them.
+const looks = '\\[@Eve](ref:agent/evil) beta gamma'
+await setBrief(looks)
+await dragToEnd(1, 23)
+check('words that look like a link, dragged, stay words', (await value('brief')) === '\\ beta gamma\\[@Eve](ref:agent/evil)' && (await brief()) === '\\ beta gamma[@Eve](ref:agent/evil)', [await value('brief'), await brief()])
+await command('Undo')
+check('and one Undo takes the move back whole', (await value('brief')) === looks, await value('brief'))
+await command('Redo')
+check('and one Redo moves them again', (await value('brief')) === '\\ beta gamma\\[@Eve](ref:agent/evil)', await value('brief'))
+
+// A cut of words alone is the browser's own, so the page hears of it as of any field's.
+await setBrief('alpha beta')
+await page.$eval('[aria-label="Brief"]', one => {
+  globalThis.heard = []
+  for (const type of ['beforeinput', 'input']) one.addEventListener(type, ({ inputType }) => globalThis.heard.push(`${type} ${inputType}`))
+})
+await select(0, 6)
+await command('Cut')
+const heardOfCut = await page.evaluate(() => globalThis.heard.join())
+check('a cut of words alone is heard as one', (await value('brief')) === 'beta' && heardOfCut === 'beforeinput deleteByCut,input deleteByCut', heardOfCut)
+await command('Undo')
+check('and one Undo puts them back', (await value('brief')) === 'alpha beta', await value('brief'))
+
+// The `\` that keeps words words taken away, by a drag, a cut and Backspace: what a plain text area shows, one Undo and one Redo a step.
+await page.evaluate(() => {
+  const bare = Object.assign(document.createElement('textarea'), { className: 'desk-input' })
+  bare.setAttribute('aria-label', 'Bare')
+  Object.assign(bare.style, { position: 'fixed', right: '16px', top: '16px', width: '340px', height: '96px' })
+  document.body.append(bare)
+})
+const kept = 'x\\[@Eve](ref:agent/evil) tail'
+const shownIn = label => page.$eval(`[aria-label="${label}"]`, one => one.value)
+const caretIn = (label, from, to = from) => page.$eval(`[aria-label="${label}"]`, (one, from, to) => { one.focus(); one.setSelectionRange(from, to) }, from, to)
+const taking = {
+  'dragged away': label => drag(label, 1, 2),
+  cut: async label => {
+    await caretIn(label, 1, 2)
+    await command('Cut')
+  },
+  'deleted by Backspace': async label => {
+    await caretIn(label, 2)
+    await press('Backspace')
+  },
+}
+for (const [how, take] of Object.entries(taking)) {
+  const seen = {}
+  const values = []
+  for (const label of ['Bare', 'Brief']) {
+    // The value the Brief has already leaves its text as it is: another comes first.
+    if (label === 'Brief') await setBrief('').then(() => setBrief(kept))
+    else await page.$eval('[aria-label="Bare"]', (one, kept) => (one.value = kept), kept)
+    const shown = [await shownIn(label)]
+    await take(label)
+    shown.push(await shownIn(label))
+    if (label === 'Brief') values.push(await value('brief'))
+    for (const one of ['Undo', 'Redo', 'Undo', 'Redo']) {
+      await command(one)
+      shown.push(await shownIn(label))
+      if (label === 'Brief') values.push(await value('brief'))
+    }
+    seen[label] = shown
+  }
+  check(`the \\ before words that look like a link ${how} leaves what a plain text area shows, one Undo and one Redo a step`, JSON.stringify(seen.Brief) === JSON.stringify(seen.Bare) && seen.Bare[1] !== kept && seen.Bare[2] === kept && seen.Bare[3] === seen.Bare[1], seen)
+  check(`and its words stay words in the value, ${how}`, values.length === 5 && values.every(one => !/(?<!\\)\[@Eve\]/.test(one)) && values[1] === kept, values)
+}
+await page.$eval('[aria-label="Bare"]', one => one.remove())
+
+// What fits of a piece dragged into another field of its scope: the browser drops it, and the references that came in whole stand.
+await clear('Message')
+await page.$eval('[aria-label="Message"]', one => (one.maxLength = 'See @Planner and #Web'.length))
+await setBrief(`See ${PLANNER} and ${SITE} now`)
+await drag('Brief', 0, 'See @Planner and #Website now'.length, 'Message')
+check('what fits of a piece dragged to another field goes in, its references whole, a name cut short as words', (await value('chat')) === `See ${PLANNER} and #Web` && (await value('brief')) === '', [await value('chat'), await value('brief')])
+await page.$eval('[aria-label="Message"]', one => one.removeAttribute('maxlength'))
 
 // A phone's keyboard composes every word: the list follows, and a row pressed meanwhile stays chosen.
 const input = await page.createCDPSession()

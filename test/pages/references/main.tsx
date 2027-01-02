@@ -17,6 +17,8 @@ declare global {
     plain: ReferenceHandle
     /** A one-line field with references, in `place`: a shadow root, say. */
     another: (place: ParentNode) => ReferenceHandle
+    /** Gives the tall text box a value, as its app would. */
+    setBrief: (value: string) => void
     /** References in `field`, with these people. */
     attach: (field: HTMLTextAreaElement, addresses: Reference[], onInspect?: (reference: Reference, mark: Element) => void) => ReferenceHandle
   }
@@ -93,6 +95,7 @@ function Chat() {
 function Brief() {
   const [value, setValue] = useState('')
   values.brief = value
+  window.setBrief = setValue
   const references = useReferences({ value, onChange: setValue, lookup, addresses, scope: 'page' })
   return (
     <div {...references.wrapper}>

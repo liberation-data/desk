@@ -3687,7 +3687,14 @@ means the same thing after a rename, and two things with one name stay apart. Th
 - `#` names a thing: a task, a file, a note. `# Title` stays a heading and `#640` a number.
 - `/` names what can be done: a command, a tool.
 
-A choice brings its own sign, so `@` can offer things too, and choosing one writes `#`. The list stays shut in code.
+A sign opens the list where a word starts: at the start of the text, after a space, an opening bracket or quote, or a
+full-width mark that ends a clause (`，` `。` `、` `！`). `@` and `#` also start one after a `:`, and after a letter of a
+script written without spaces between words, as Chinese, Japanese and Thai are; `/` doesn't, as it separates words there
+too. So `请问@`, `你好，@`, `こんにちは、#` and `cc:@` open it, and `me@example.org`, `and/or`, `和/或`, `C#`, `~/dev`,
+`и/или` and `https:/` don't.
+A choice brings its own sign, so `@` can offer things too, and choosing one writes `#`. The list stays shut in code: in a
+fence, one in a quotation too, and between backticks on the line, closed or not yet. A line set in by four spaces is
+no code to the list, as people set in lines they write.
 
 ```tsx
 import { Composer } from '@liberation-data/desk/react'
@@ -3730,13 +3737,18 @@ finding: what is chosen at its end takes its place in the text.
 `addresses` is everyone `@` can address, as references. One of their names in full, typed or pasted, needs no choosing: it
 becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list:
 nobody is guessed, and one not chosen stays words, unmarked. Give another array as they change, not the same one changed.
-A name in code, or in a link of the text's own, stays words.
+A name stays words where no word starts with it (`me@Ada`), in a link of the text's own, and in code: in a fence, between
+backticks on its line, and in a line set in by four spaces or a tab, as a log's often are. So does one that
+goes on as an address, with a full stop and a letter (`@ada.example`).
 
 The value is Markdown you can keep and send anywhere text goes, each reference a link in it:
 `Ask [@Sam Sample](ref:person/p-17) about [#Q3 plan](ref:file/f-9)`. `referencesIn(value)` finds them, `plainText(value)`
 gives the words alone, for a title or a notification, and `writeReference(reference)` writes one, or throws a `RangeError`
-for one no value can hold. What stands in code is an example, not a reference, as in any Markdown reader, and the draft
-shows the same: put a reference in backticks and its mark goes. Two rules keep it safe, and one thing follows from them:
+for one no value can hold. A reference is one wherever it stands, in code, in a line set in by four spaces or after a `!`
+too: it is the person's, until they edit or delete it. A `\` before its bracket makes it words, which is how a value
+writes words that look like one, and a reference put right after a `\`, typed or pasted, is the words it shows. That `\`
+is in `plainText`, and in a field given the value again, also where the person had taken it away. Link syntax pasted into
+code is read as in any text. Two rules keep it safe, and one thing follows from them:
 
 - **A reference is words, not access.** Anybody can type or paste one. Look its key up under the reader's own access each
   time it is used, and say so when it names nothing they may see.
@@ -3756,15 +3768,23 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
-and leaves the words as words. Copying, cutting and dragging carry the names, as words. They carry the `#` references
-themselves back into their own field, and to another of these fields in the same page only where both were given the same
-`scope`: whose keys they are, the id of an account or a workspace, say. Without one, or with a blank one, a copy into
-another field is its words, since a key may name something else there; a field whose scope has changed since the copy is
-another field. A key never
+and leaves the words as words. Copying, cutting and dragging carry the names, as words, and each is the browser's own: it
+puts the words in, and one Undo takes the whole of it back. Only a cut that holds a reference the field makes itself, and
+the page hears of it as of a deletion. What is carried only says what those words name. Back into
+their own field they carry each reference itself, of any sign, wherever it stands, in code too: those words are the
+person's, and the page kept what they named. Nothing in them is read again, so what was words stays words. Words that
+read as a link are never one unless they were typed or pasted as one: where a `\` before them is taken away, or they
+are put where nothing keeps them words, the field shows what the browser left, as a plain text area does, one Undo
+and one Redo a step, and the value writes a `\` before the bracket. To another of these fields in the same page they carry the `#` references only
+where both were given the same `scope`: whose keys they are, the id of an account or a workspace, say; an `@` or a `/`
+comes in as words, and an `@` is found by name as in pasted text; what was words stays words there too. Without one, or with a blank one, a copy into another
+field is its words, since a key may name something else there; a field whose scope has changed since the copy is another
+field. Words the page's own copy handler changed are pasted text like any other, in their own field too. A key never
 goes on the clipboard, where any page could read it. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
-another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
+another is a change in each, and Undo takes them back as it does between two plain text areas. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
-choice doesn't fit.
+choice doesn't fit. Of a copy, a cut or a drag between these fields the browser puts in what fits, as anywhere, and
+the references that came in whole stand; a name cut short is words.
 
 The marks are laid in the box the field stands in, so whatever moves the field moves them, and nothing else on the page is
 watched: a field with references costs a busy page nothing. They are laid again as the field's own text, size or padding
@@ -3772,7 +3792,8 @@ changes, and as it scrolls. So that box has to be the field's alone and its posi
 `desk-reference-field` makes one, as wide as its place, and any element with `position: relative` is one. For a field in a
 component's slot it is the component's host. A field without one works as ever, references and all, but shows no
 marks, which would be left behind, and says so once in the console; `onInspect` is then given the field. Move, place or
-zoom the box, not the field in it: a field of its own `position: fixed` or `absolute`, or `transform`, leaves its marks behind. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
+zoom the box, not the field in it: a field of its own `position: fixed` or `absolute`, or `transform`, leaves its marks behind, and a `zoom` of its own lays them off its
+words, as they are measured against the box. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
 and so is a field put in another box without letting go of it.
 In a shadow root the stylesheets have to be there too, and in the page, where the list is.
 In a modal `<dialog>` the list is a popover in the top layer, so the dialog's transform and overflow don't reach it.
@@ -3825,7 +3846,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 111 (hard cap 150), css 22.5, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.7
+npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 111 (hard cap 150), css 22.5, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.6
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
