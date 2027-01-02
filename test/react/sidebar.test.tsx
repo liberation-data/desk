@@ -438,6 +438,35 @@ const cascaded = (rules: readonly Rule[], element: Element | null, name: string,
   return inherited || value === 'inherit' ? cascaded(rules, element.parentElement, name, inherited) : undefined
 }
 
+it.each([
+  ['initials', <span role="img" aria-label="Wren Mills" style={{ width: 24, height: 24 }}>WM</span>],
+  ['a photo', <img alt="Wren Mills" />],
+  ['a decorative avatar', <span className="desk-avatar" aria-hidden="true">WM</span>],
+] as const)('aligns the section with %s and reads the name only once (desk#666)', (_, icon) => {
+  const glyph = <svg role="img" width="16" height="16" />
+  render(<Sidebar label="Conversations" value="wren" onChange={() => {}} sections={[
+    { id: 'mail', items: [{ id: 'inbox', label: 'Inbox', icon: glyph }] },
+    { id: 'people', items: [
+      { id: 'wren', label: 'Wren Mills', icon },
+      { id: 'team', label: 'Team', icon: glyph },
+      { id: 'alex', label: 'Alex' },
+    ] },
+  ]} />)
+  const row = screen.getByRole('button', { name: 'Wren Mills' })
+  const slot = row.querySelector('.desk-sidebar-icon')
+  expect(slot?.getAttribute('aria-hidden')).toBe('true')
+  const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }]).filter(rule => !rule.at.length)
+  // jsdom has no layout. Check the column inherited by all three rows, including the one without a picture.
+  const column = (element: Element) => cascaded(rules, element, '--desk-sidebar-portrait', true)
+  expect(column(row)).toContain('var(--desk-space-5)')
+  expect(column(row)).toContain('var(--desk-text-scale)')
+  expect(column(screen.getByText('Team'))).toBe(column(row))
+  expect(column(screen.getByText('Alex'))).toBe(column(row))
+  expect(column(screen.getByText('Inbox'))).toBeUndefined()
+  expect(cascaded(rules, slot, 'width', false)).toContain('var(--desk-sidebar-portrait,')
+  expect(cascaded(rules, row, 'gap', false)).toBe('var(--desk-space-2)')
+})
+
 /* A foldable heading's name wraps as a plain heading's does, whole, never cut with an ellipsis (desk#518). */
 describe('a folding heading’s name (controls.css, looks.css)', () => {
   const rules = parse([

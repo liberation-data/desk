@@ -1255,7 +1255,10 @@ arriving.
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. With
 `chooseOn="key"` the arrows only move, and Space, Return or a click choose (a double click still opens). A
-**sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
+**sidebar** is navigation, so where you are is `aria-current` and stays put. When each place is a conversation,
+put a small avatar (24px) in the item's `icon` and the person's or agent's name in `label`. Use an image or give
+initials `role="img"`. The names in that section line up even when a picture is missing. The column grows with
+the text, and ordinary icons stay 16px. The picture is decorative so the name is read once. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
 account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). A heading wraps and is

@@ -17,6 +17,7 @@ import { lineKey } from './direction.js'
 export interface SidebarItem {
   readonly id: string
   readonly label: string
+  /** A 16px icon or a small avatar (24px). Decorative, since the label names the place. */
   readonly icon?: ReactNode
   readonly badge?: ReactNode
   readonly disabled?: boolean
