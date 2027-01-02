@@ -400,6 +400,29 @@ describe('a forced palette', () => {
     expect(missed).toEqual([])
   })
 
+  /*
+   * A selected token is in the highlight itself, out of the palette, and so is all of it: its × too. Back in the palette
+   * on a selected row, as a button, the × in the token's HighlightText was drawn on the Canvas plate the palette puts
+   * behind text, which is the same colour: a blank block where the × was.
+   */
+  it('keeps all of a selected token out of the palette on a selected row, its × too', () => {
+    const back = forced.flatMap(rule => rule.decls.get('forced-color-adjust') === 'auto' ? rule.selectors : [])
+    const token = '<span class="desk-chip desk-token" data-selected><span class="desk-token-label">A</span><button type="button" class="desk-chip-remove desk-token-remove"><span aria-hidden="true">×</span></button></span>'
+    const missed: string[] = []
+    try {
+      for (const row of ['<div class="desk-list-row" data-selected>#</div>', '<table class="desk-table"><tbody><tr data-selected><td>#</td></tr></tbody></table>']) {
+        document.body.innerHTML = row.replace('#', token)
+        for (const el of document.querySelectorAll('.desk-token, .desk-token *')) {
+          const by = back.find(selector => el.matches(selector))
+          if (by) missed.push(`${el.className || el.tagName.toLowerCase()} in ${row.slice(1, 20)}: ${by}`)
+        }
+      }
+    } finally {
+      document.body.innerHTML = ''
+    }
+    expect(missed).toEqual([])
+  })
+
   it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {
     const shadow = RULES.find(rule => !inMedia(rule, FORCED) && rule.selectors.includes('.desk-dock-item[data-minimized]::after'))
     expect(shadow?.decls.get('box-shadow')).toContain('inset')

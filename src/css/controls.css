@@ -2422,9 +2422,10 @@
   .desk-outline-row:is([data-current], [data-showing]) *,
   .desk-sidebar-item[data-current] *,
   .desk-sidebar-fold[data-holds-current] * { color: HighlightText; border-color: HighlightText; }
-  /* Not a selected token, which is in the highlight itself, out of the palette (below): back in it, its words and an
-     avatar's were HighlightText on the Canvas plate the palette draws behind text. */
-  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) :is(button, input, select, textarea, .desk-chip:not(.desk-token[data-selected]), .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
+  /* Not a selected token, which is in the highlight itself, out of the palette (below), nor its ×: back in it, its words,
+     an avatar's and the × were HighlightText on the Canvas plate the palette draws behind text. In a :where(), so the
+     rule is no more specific than a control's own. */
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected]) :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring):where(:not(.desk-token[data-selected], .desk-token[data-selected] *)) { forced-color-adjust: auto; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
   /* A disabled option in GrayText, as a disabled menu item is (menus.css): its opacity alone is lost on the palette. */
