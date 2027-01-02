@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
@@ -27,7 +28,31 @@ const KINDS: readonly AvatarKind[] = ['person', 'agent']
 /** A hue's fill, and the neutral tone's, whose edge is drawn inside the shape and leaves the letters less room. */
 const TONES: readonly (AvatarTone | undefined)[] = [undefined, 'neutral']
 
-createRoot(document.getElementById('root')!).render(
+/*
+ * `?forced=1`: an avatar on each row a forced palette fills in the highlight, and one off such a row, for the check's
+ * forced-colours run: on a highlighted row its letters must show on the highlight, not a blank disc (desk#614).
+ */
+const ROWS: Record<string, (avatars: ReactNode) => ReactNode> = {
+  list: a => <div className="desk-list-row" data-selected=""><span className="desk-list-leading">{a}</span></div>,
+  table: a => <table className="desk-table"><tbody><tr data-selected=""><td>{a}</td></tr></tbody></table>,
+  sidebar: a => <button type="button" className="desk-sidebar-item" data-current="">{a}</button>,
+  outline: a => <div className="desk-outline-row" data-current="">{a}</div>,
+  'pop-up option': a => <div className="desk-popup-option" data-active="">{a}</div>,
+  token: a => <span className="desk-chip desk-token" data-selected="">{a}</span>,
+  'tab bar': a => <button type="button" className="desk-tab-bar-item" aria-current="page">{a}</button>,
+  'off a row': a => <div>{a}</div>,
+}
+const FORCED_TONES: readonly (AvatarTone | undefined)[] = [undefined, 'neutral', 'accent', 'ok']
+
+createRoot(document.getElementById('root')!).render(params.get('forced') === '1' ? (
+  <div style={{ padding: 32, display: 'grid', gap: 24 }}>
+    {Object.entries(ROWS).map(([where, row]) => (
+      <div key={where} data-where={where}>
+        {row(<span style={{ display: 'inline-flex', gap: 16, padding: 8 }}>{FORCED_TONES.map(tone => <Avatar key={tone ?? 'hue'} name="Wren Mills" size="large" {...(tone ? { tone } : {})} />)}</span>)}
+      </div>
+    ))}
+  </div>
+) : (
   <div style={{ padding: 32, display: 'grid', gap: 32, background: '#fff' }}>
     {TONES.map(tone =>
       KINDS.map(kind =>
@@ -50,5 +75,5 @@ createRoot(document.getElementById('root')!).render(
         </div>
       )),
     )}
-  </div>,
-)
+  </div>
+))

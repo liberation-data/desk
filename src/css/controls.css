@@ -2250,11 +2250,13 @@
 /* An agent's square, its corners a share of its size, so the three sizes are one shape. */
 .desk-avatar[data-kind="agent"] { border-radius: 22%; }
 
-/* Its quiet fill is far under 3:1 on the window, so an edge keeps the shape that tells a person from an agent. */
+/* Its quiet fill is far under 3:1 on the window, so an edge keeps the shape that tells a person from an agent: an app's
+   control edge, else muted, which Desk holds at 4.5:1 on every layer and on a selected or hovered row. A control's 55% of
+   the ink falls under 3:1 on a light selected row's tint (2.5:1 on the current sidebar item). */
 .desk-avatar[data-tone="neutral"] {
   --desk-avatar-fill: color-mix(in srgb, var(--desk-ink) 14%, var(--desk-surface));
   --desk-avatar-ink: var(--desk-ink);
-  box-shadow: inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
+  box-shadow: inset 0 0 0 1px var(--desk-control-edge, var(--desk-muted));
   --desk-avatar-share: 0.38;
 }
 
@@ -2330,9 +2332,20 @@
 .desk-avatar-picture[data-loaded] { opacity: 1; }
 
 /* The fill goes, and the neutral tone's edge; a line keeps the shape, a circle or a square, round the initials in the
-   palette's ink. Back in the palette on a highlighted row, which takes itself out of it and would keep the fill. */
+   palette's ink, CanvasText, whatever it stands in (GrayText in a disabled row). In the palette, or a highlighted row,
+   which takes itself out of it, would keep the fill. On such a row it follows the row as the row's icons do: no fill,
+   and its letters and line in HighlightText on the highlight. Back in the palette there, it drew a Canvas disc under the
+   row's HighlightText letters, which are Canvas: a blank disc. */
 @media (forced-colors: active) {
-  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto; }
+  .desk-avatar, .desk-avatar[data-tone="neutral"] { outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto; color: CanvasText; }
+  :is(.desk-list-row[data-disabled], .desk-popup-option[aria-disabled], .desk-menu-item[aria-disabled="true"]) .desk-avatar { color: GrayText; }
+  :is(.desk-list-row[data-selected], .desk-table tbody tr[data-selected], .desk-outline-row:is([data-current], [data-showing]), .desk-sidebar-item[data-current], .desk-sidebar-fold[data-holds-current], .desk-popup-option[data-active], .desk-token[data-selected], .desk-tab-bar-item[aria-current="page"], :root .desk-menu .desk-menu-item[data-active], :root .desk-menubar-title[aria-expanded="true"], .desk-search-row[data-active], .desk-reference-option[data-active], .desk-shell-workspace[aria-current="true"]) .desk-avatar {
+    forced-color-adjust: none;
+    background: none;
+    color: HighlightText;
+    outline: 1px solid HighlightText;
+    box-shadow: none;
+  }
 }
 
 /*

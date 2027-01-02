@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
 import { contrast, fromOklch, hex, mix, mixOklab, oklch } from '../contrast.js'
 import type { Rgb } from '../contrast.js'
-import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
+import { inMedia, parse, PARTS, SEPARATE, winner } from '../stylesheet.js'
 import type { CatalogEntry } from '../../website/src/catalog/types.js'
 
 /*
@@ -522,10 +522,10 @@ describe('Avatar’s stylesheet', () => {
       for (const fill of [...hues, '--desk-avatar-ok', '--desk-avatar-bad']) expect(contrast(hex(root(fill, true)!), SURFACE.dark), `${fill}, dark`).toBeGreaterThanOrEqual(3)
     })
 
-    it('neutral, whose quiet fill is not, by an edge in the control edge’s colour', () => {
+    it('neutral, whose quiet fill is not, by an edge in an app’s control edge, else in muted, held at 4.5:1 on every layer', () => {
       const edge = decl('.desk-avatar[data-tone="neutral"]', 'box-shadow')
-      expect(edge).toBe('inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))')
-      for (const scheme of ['light', 'dark'] as const) expect(contrast(mix(INK[scheme], SURFACE[scheme], 0.55), SURFACE[scheme]), scheme).toBeGreaterThanOrEqual(3)
+      expect(edge).toBe('inset 0 0 0 1px var(--desk-control-edge, var(--desk-muted))')
+      for (const scheme of ['light', 'dark'] as const) expect(contrast(hex(rootOr('--desk-muted', scheme === 'dark')!), SURFACE[scheme]), scheme).toBeGreaterThanOrEqual(3)
     })
 
     // The catalog shows an app's own colours as a pair to copy: one look in both schemes, so it holds on both windows
@@ -550,18 +550,29 @@ describe('Avatar’s stylesheet', () => {
     })
 
     // A dark fill held 3.2:1 on the window and dropped to 2.7 on a selected row's tint: dark's light fills hold on every
-    // dark surface and on every row's selected, current, hovered and pressed tint over them, with no edge.
-    describe('in dark, on every dark surface and every tinted row', () => {
+    // dark surface and on every row's selected, current, hovered and pressed tint over them, with no edge. Light's deep
+    // fills hold on light's the same, and the neutral tone's edge, in muted, on both.
+    for (const dark of [true, false])
+    describe(dark ? 'in dark, on every dark surface and every tinted row' : 'in light, on every light surface and every tinted row', () => {
+      const scheme = dark ? 'dark' : 'light'
       const every = parse([...PARTS, 'references'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
       const shell = (name: string) => every.filter(rule => rule.part === 'looks' && rule.opened.includes('[data-look="gnome"] .desk-menubar') && rule.decls.has(name)).at(-1)?.decls.get(name)
-      const accent = hex(rootOr('--desk-accent', true)!)
-      /** The dark grounds a row or an avatar stands on: each with the ink its tints mix in. */
-      const GROUNDS: Record<string, { ground: Rgb; ink: Rgb; surface: Rgb }> = {
-        window: { ground: SURFACE.dark, ink: INK.dark, surface: SURFACE.dark },
-        'the desk’s ground': { ground: hex(root('--desk-ground', true)!), ink: INK.dark, surface: SURFACE.dark },
-        'the title bar': { ground: hex(root('--desk-titlebar', true)!), ink: INK.dark, surface: SURFACE.dark },
-        Page: { ground: mix(accent, hex(root('--desk-page', true)!), share(root('--desk-page-tint', true)!)), ink: INK.dark, surface: SURFACE.dark },
-        'GNOME’s shell': { ground: hex(shell('--desk-surface')!), ink: hex(shell('--desk-ink')!), surface: hex(shell('--desk-surface')!) },
+      const accent = hex(rootOr('--desk-accent', dark)!)
+      /** A colour as drawn over what is under it: a hex, or an rgb() with an alpha. */
+      const over = (value: string, under: Rgb): Rgb => {
+        if (value.startsWith('#')) return hex(value)
+        const [, r, g, b, a] = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(value)!
+        return mix([Number(r), Number(g), Number(b)], under, Number(a) / 100)
+      }
+      const muted = rootOr('--desk-muted', dark)!
+      /** The grounds a row or an avatar stands on: each with the ink, surface and muted of its scope. */
+      const GROUNDS: Record<string, { ground: Rgb; ink: Rgb; surface: Rgb; muted: string }> = {
+        window: { ground: SURFACE[scheme], ink: INK[scheme], surface: SURFACE[scheme], muted },
+        'the desk’s ground': { ground: hex(rootOr('--desk-ground', dark)!), ink: INK[scheme], surface: SURFACE[scheme], muted },
+        'the title bar': { ground: hex(rootOr('--desk-titlebar', dark)!), ink: INK[scheme], surface: SURFACE[scheme], muted },
+        Page: { ground: mix(accent, hex(rootOr('--desk-page', dark)!), share(rootOr('--desk-page-tint', dark)!)), ink: INK[scheme], surface: SURFACE[scheme], muted },
+        // GNOME's shell is a dark scope in either scheme, with dark's whole set (looks.css): measured in dark.
+        ...(dark ? { 'GNOME’s shell': { ground: hex(shell('--desk-surface')!), ink: hex(shell('--desk-ink')!), surface: hex(shell('--desk-surface')!), muted: shell('--desk-muted')! } } : {}),
       }
       /** Every row state Desk tints: a table's, an outline's, a sidebar's, a list's, a tab bar's, a suggestion's, a reached menu item in GNOME and Windows. */
       const ROWS = [
@@ -579,22 +590,22 @@ describe('Avatar’s stylesheet', () => {
       // Drawn so on a screen, a hover's media included; a forced palette's own colours aside.
       const backgroundOf = (row: string) => every.filter(rule => rule.selectors.includes(row) && rule.decls.has('background') && !rule.at.some(at => at.includes('forced-colors'))).at(-1)?.decls.get('background')
       const tinted = ROWS.flatMap(row => {
-        const [, what, amount, over] = TINT.exec(backgroundOf(row) ?? '') ?? []
+        const [, what, amount, under] = TINT.exec(backgroundOf(row) ?? '') ?? []
         if (!what) return []
         // A row is in a window, on the desk's ground, in a title bar or in GNOME's shell; never on a Page, which holds long text.
         return Object.entries(GROUNDS).filter(([name]) => name !== 'Page').map(([name, { ground, ink, surface }]) => ({
           where: `${row} on ${name}`,
-          colour: mix(what === 'ink' ? ink : accent, over === 'transparent' ? ground : surface, Number(amount) / 100),
+          colour: mix(what === 'ink' ? ink : accent, under === 'transparent' ? ground : surface, Number(amount) / 100),
         }))
       })
       const grounds = [...Object.entries(GROUNDS).map(([where, { ground }]) => ({ where, colour: ground })), ...tinted]
       const filledAccent = (() => { const [L, C, H] = oklch(accent); return fromOklch(Math.min(L, 0.53), C, H) })()
-      /** The fills an avatar takes in dark: dark's own, else light's, as a dark set without them draws. */
+      /** The fills an avatar takes: in dark, dark's own, else light's, as a dark set without them draws. */
       const fills = (): Record<string, Rgb> => ({
-        ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`hue ${i + 1}`, hex(rootOr(`--desk-avatar-${i + 1}`, true)!)])),
-        ok: hex(root('--desk-avatar-ok', true) ?? root('--desk-ok-fill')!),
-        bad: hex(root('--desk-avatar-bad', true) ?? root('--desk-bad-fill')!),
-        accent: mixOklab(filledAccent, [255, 255, 255], 1 - share(rootOr('--desk-avatar-accent-white', true) ?? '0%')),
+        ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`hue ${i + 1}`, hex(rootOr(`--desk-avatar-${i + 1}`, dark)!)])),
+        ok: hex(rootOr(dark ? '--desk-avatar-ok' : '--desk-ok-fill', dark) ?? root('--desk-ok-fill')!),
+        bad: hex(rootOr(dark ? '--desk-avatar-bad' : '--desk-bad-fill', dark) ?? root('--desk-bad-fill')!),
+        accent: mixOklab(filledAccent, [255, 255, 255], 1 - share(rootOr('--desk-avatar-accent-white', dark) ?? '0%')),
       })
 
       it('finds every row’s tint', () => {
@@ -607,23 +618,30 @@ describe('Avatar’s stylesheet', () => {
           for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${fill} on ${where}`).toBeGreaterThanOrEqual(3)
       })
 
-      it('in the accent tone, for any app’s accent: the darkest, black, and a vivid one of every hue at the fill’s cap', () => {
-        const white = 1 - share(rootOr('--desk-avatar-accent-white', true) ?? '0%')
-        const letters = hex(root('--desk-on-avatar-tone', true)!)
-        const accents: Record<string, Rgb> = { black: [0, 0, 0], white: [255, 255, 255] }
-        for (let h = 0; h < 360; h += 30) accents[`hue ${h}°`] = fromOklch(0.53, 0.3, (h * Math.PI) / 180)
-        for (const [name, filled] of Object.entries(accents)) {
-          const colour = mixOklab(filled, [255, 255, 255], white)
-          expect(contrast(letters, colour), `${name}: its letters`).toBeGreaterThanOrEqual(4.5)
-          for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${name} on ${where}`).toBeGreaterThanOrEqual(3)
-        }
-      })
+      // Light's accent tone is the filled accent itself, the default button's, whose edge is the button's own (HIG.md §2).
+      if (dark)
+        it('in the accent tone, for any app’s accent: the darkest, black, and a vivid one of every hue at the fill’s cap', () => {
+          const white = 1 - share(rootOr('--desk-avatar-accent-white', true) ?? '0%')
+          const letters = hex(root('--desk-on-avatar-tone', true)!)
+          const accents: Record<string, Rgb> = { black: [0, 0, 0], white: [255, 255, 255] }
+          for (let h = 0; h < 360; h += 30) accents[`hue ${h}°`] = fromOklch(0.53, 0.3, (h * Math.PI) / 180)
+          for (const [name, filled] of Object.entries(accents)) {
+            const colour = mixOklab(filled, [255, 255, 255], white)
+            expect(contrast(letters, colour), `${name}: its letters`).toBeGreaterThanOrEqual(4.5)
+            for (const { where, colour: under } of grounds) expect(contrast(colour, under), `${name} on ${where}`).toBeGreaterThanOrEqual(3)
+          }
+        })
 
-      it('neutral, by its edge in its scope’s ink', () => {
-        for (const [name, { ground, ink, surface }] of Object.entries(GROUNDS)) {
-          const edge = mix(ink, surface, 0.55)
+      it('neutral, by its edge in its scope’s muted, drawn over its quiet fill', () => {
+        const fill = decl('.desk-avatar[data-tone="neutral"]', '--desk-avatar-fill')!
+        // The edge the stylesheet draws when an app sets no control edge: muted, or a share of the ink over the surface.
+        const drawn = /^inset 0 0 0 1px var\(--desk-control-edge, (.*)\)$/.exec(decl('.desk-avatar[data-tone="neutral"]', 'box-shadow')!)![1]!
+        for (const [name, { ground, ink, surface, muted }] of Object.entries(GROUNDS)) {
+          const edge = drawn === 'var(--desk-muted)' ? over(muted, mix(ink, surface, share(fill))) : mix(ink, surface, share(drawn))
           expect(contrast(edge, ground), name).toBeGreaterThanOrEqual(3)
-          for (const { where, colour } of tinted.filter(t => t.where.endsWith(` on ${name}`))) expect(contrast(edge, colour), `neutral on ${where}`).toBeGreaterThanOrEqual(3)
+          for (const { where, colour } of tinted.filter(t => t.where.endsWith(` on ${name}`))) {
+            expect(contrast(edge, colour), `neutral on ${where}`).toBeGreaterThanOrEqual(3)
+          }
         }
       })
     })
@@ -705,6 +723,86 @@ describe('Avatar’s stylesheet', () => {
     it('goes back to the palette in a forced palette, where a highlighted row takes itself out of it and would keep the fill', () => {
       const forced = mine.filter(rule => inMedia(rule, FORCED) && rule.selectors.includes('.desk-avatar'))
       expect(forced.some(rule => rule.decls.get('forced-color-adjust') === 'auto')).toBe(true)
+    })
+  })
+
+  // A forced palette's highlighted row draws its words in HighlightText on Highlight, out of the palette, and its icons
+  // follow. An avatar back in the palette there took a Canvas disc under the row's HighlightText letters: Canvas on
+  // Canvas, a blank disc (HIG.md §2, forced colours keep shape and state). So on such a row it follows the row as its
+  // icons do: no fill, its letters and its line in HighlightText; off one, in the palette's own ink on its ground.
+  describe('in a forced palette, follows a highlighted row as the row’s icons do', () => {
+    const every = parse([...PARTS, ...SEPARATE, 'references'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    const forced = every.filter(rule => inMedia(rule, FORCED))
+    /** Each part a forced palette fills in the highlight, and a place in it an avatar can be. */
+    const HIGHLIGHTED: Record<string, string> = {
+      list: '<div class="desk-list-row" data-selected><span class="desk-list-leading">@</span></div>',
+      'list, opened': '<div class="desk-list-row" data-selected data-opens><span class="desk-list-leading">@</span></div>',
+      table: '<table class="desk-table"><tbody><tr data-selected><td>@</td></tr></tbody></table>',
+      'outline, current': '<div class="desk-outline-row" data-current>@</div>',
+      'outline, showing': '<div class="desk-outline-row" data-showing>@</div>',
+      sidebar: '<button class="desk-sidebar-item" data-current>@</button>',
+      'sidebar fold': '<div class="desk-sidebar-fold" data-holds-current>@</div>',
+      'pop-up option': '<li class="desk-popup-option desk-token-suggestion" data-active><span class="desk-token-suggestion-icon">@</span></li>',
+      token: '<span class="desk-chip desk-token" data-selected>@</span>',
+      'tab bar': '<a class="desk-tab-bar-item" aria-current="page">@</a>',
+      menu: '<div class="desk-menu"><div class="desk-menu-item" data-active>@</div></div>',
+      'menu bar title': '<button class="desk-menubar-title" aria-expanded="true">@</button>',
+      search: '<div class="desk-search-row" data-active><span class="desk-search-icon">@</span></div>',
+      reference: '<div class="desk-reference-option" data-active>@</div>',
+      workspace: '<button class="desk-shell-workspace" aria-current="true">@</button>',
+    }
+    /** Filled in the highlight, but never holding an avatar: a dot, an icon's name. */
+    const NO_AVATAR = ['.desk-page-dot[data-current]', '.desk-icon-cell[aria-selected="true"] .desk-icon-label']
+    const AVATARS = ['data-hue="1"', 'data-tone="neutral"', 'data-tone="accent"', 'data-tone="ok"']
+    const place = (html: string, avatar: string) => {
+      document.body.innerHTML = html.replace('@', `<span class="desk-avatar" ${avatar}><span class="desk-avatar-initials">SL</span></span>`)
+      return document.querySelector('.desk-avatar')!
+    }
+    const value = (element: Element, name: string) => winner(forced, element, name)?.decls.get(name)
+    afterEach(() => { document.body.innerHTML = '' })
+
+    it('knows every part a forced palette fills in the highlight, its separate stylesheets’ too', () => {
+      const parts = forced.filter(rule => rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText')
+        .flatMap(rule => rule.selectors).filter(selector => !/:hover|:active/.test(selector) && !NO_AVATAR.includes(selector))
+      for (const part of parts) {
+        const found = Object.values(HIGHLIGHTED).some(html => { place(html, ''); return document.querySelector('.desk-avatar')!.parentElement!.closest(part) })
+        expect(found, part).toBeTruthy()
+      }
+      for (const [where, html] of Object.entries(HIGHLIGHTED)) {
+        const element = place(html, '')
+        expect(parts.some(part => element.closest(part)), where).toBe(true)
+      }
+    })
+
+    it('on each, takes no fill, its letters and its line in HighlightText, out of the palette as the row is', () => {
+      for (const [where, html] of Object.entries(HIGHLIGHTED))
+        for (const avatar of AVATARS) {
+          const element = place(html, avatar)
+          const at = `${where} ${avatar}`
+          expect(value(element, 'forced-color-adjust'), at).toBe('none')
+          expect(value(element, 'background'), at).toBe('none')
+          expect(value(element, 'color'), at).toBe('HighlightText')
+          expect(value(element, 'outline'), at).toBe('1px solid HighlightText')
+          // The neutral tone's edge, an author's colour drawn as written out of the palette, goes with the fill.
+          expect(value(element, 'box-shadow'), at).toBe('none')
+          // Its letters take its colour, or the row's words' colour where the row sets it on all in it.
+          expect([undefined, 'HighlightText'], at).toContain(winner(every, element.firstElementChild!, 'color')?.decls.get('color'))
+        }
+    })
+
+    it('off one, stays in the palette: its letters and its line in CanvasText, whatever it stands in', () => {
+      for (const html of ['@', '<div class="desk-list-row">@</div>', '<div class="desk-popup-option">@</div>', '<button class="desk-button" data-intent="default">@</button>'])
+        for (const avatar of AVATARS) {
+          const element = place(html, avatar)
+          expect(value(element, 'forced-color-adjust'), `${html} ${avatar}`).toBe('auto')
+          expect(value(element, 'color'), `${html} ${avatar}`).toBe('CanvasText')
+          expect(value(element, 'outline'), `${html} ${avatar}`).toBe('1px solid CanvasText')
+        }
+    })
+
+    it('in a disabled row, in GrayText as the row’s words are', () => {
+      for (const html of ['<div class="desk-list-row" data-disabled>@</div>', '<div class="desk-popup-option" aria-disabled="true">@</div>', '<div class="desk-menu-item" aria-disabled="true">@</div>'])
+        expect(value(place(html, 'data-hue="1"'), 'color'), html).toBe('GrayText')
     })
   })
 
