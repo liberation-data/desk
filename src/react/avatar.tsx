@@ -120,13 +120,40 @@ export function avatarHue(seed: string): number {
   return ((hash >>> 0) % HUES) + 1
 }
 
-type Loading = { readonly src: string; readonly state: 'loading' | 'loaded' | 'failed' }
+/**
+ * A picture over the initials, keyed by its src where it is drawn: each src gets its own state, so a new one starts
+ * again, one that comes back is tried again, and an event from an old one can't reach it. Hidden until it loads;
+ * dropped, leaving the initials, if it fails.
+ */
+function AvatarPicture({ src }: { readonly src: string }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  // A picture that loaded or failed before React watched it (hydrated from the server's page) fires no event for it:
+  // complete, it has a width if it loaded.
+  const watch = useCallback((img: HTMLImageElement | null) => {
+    if (img?.complete) setState(img.naturalWidth > 0 ? 'loaded' : 'failed')
+  }, [])
+  if (state === 'failed') return null
+  return (
+    <img
+      ref={watch}
+      className="desk-avatar-picture"
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      data-loaded={state === 'loaded' || undefined}
+      onLoad={() => setState('loaded')}
+      onError={() => setState('failed')}
+    />
+  )
+}
 
 /** A person's circle or an agent's rounded square: their initials, the app's own mark, or a picture. */
 export function Avatar({
   name,
   kind = 'person',
-  src: given,
+  src,
   tone,
   seed,
   background,
@@ -136,22 +163,6 @@ export function Avatar({
   children,
   className,
 }: AvatarProps) {
-  // An empty src is no picture (a contact with no photo): an img with it would fetch the page again.
-  const src = given || undefined
-  const [picture, setPicture] = useState<Loading | null>(null)
-  // A new src starts again: what was known was about the old one, and is forgotten, so one that comes back is tried again.
-  if (picture !== null && picture.src !== src) setPicture(null)
-  const state = src !== undefined && picture?.src === src ? picture.state : 'loading'
-  const settle = useCallback((of: string, next: Loading['state']) => setPicture({ src: of, state: next }), [])
-  // A picture that loaded or failed before React watched it (hydrated from the server's page) fires no event for it:
-  // complete, it has a width if it loaded.
-  const watch = useCallback(
-    (img: HTMLImageElement | null) => {
-      if (img && src !== undefined && img.complete) settle(src, img.naturalWidth > 0 ? 'loaded' : 'failed')
-    },
-    [src, settle],
-  )
-
   const colours: Record<string, string> = {}
   if (background !== undefined) colours['--desk-avatar-background'] = background
   if (foreground !== undefined) colours['--desk-avatar-foreground'] = foreground
@@ -169,21 +180,8 @@ export function Avatar({
       <span className="desk-avatar-initials" aria-hidden="true" dir="auto">
         {children ?? drawnInitials(name)}
       </span>
-      {src !== undefined && state !== 'failed' && (
-        <img
-          key={src}
-          ref={watch}
-          className="desk-avatar-picture"
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          data-loaded={state === 'loaded' || undefined}
-          onLoad={() => settle(src, 'loaded')}
-          onError={() => settle(src, 'failed')}
-        />
-      )}
+      {/* An empty src is no picture (a contact with no photo): an img with it would fetch the page again. */}
+      {src ? <AvatarPicture key={src} src={src} /> : null}
     </span>
   )
 }
