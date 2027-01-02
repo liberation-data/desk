@@ -111,7 +111,8 @@
   /* An avatar's hues (`Avatar`, desk#614), chosen by a hash of its seed where no tone is asked for, so two people of one
      name differ. Deep enough to carry --desk-on-avatar, white, at 4.5:1 or more (4.9 to 5.5:1), and so 3:1 or more on
      the window. Dark has light ones under dark letters (below). No red or green, which read as bad and ok. A theme may
-     set its own, each with its ink at 4.5:1 and 3:1 on its window and its rows' tints. */
+     set its own, with --desk-on-avatar beside them (Desk's dark letters would be under its deep hues in dark), each
+     with its ink at 4.5:1 and 3:1 on its window and its rows' tints. */
   --desk-avatar-1: #c2410c;
   --desk-avatar-2: #a16207;
   --desk-avatar-3: #0f766e;

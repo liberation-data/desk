@@ -86,11 +86,13 @@ const entry: CatalogEntry = {
           ),
         },
         {
-          caption: 'A picture, and an agent’s own mark and colours',
+          // One pair for both schemes, as an agent's chosen look is: the fill 3:1 or more on the light and the dark
+          // window (3.7 and 4.8), its mark 5.3:1 on it. A dark fill such as #1e293b would vanish on the dark window.
+          caption: 'A picture, and an agent’s own mark and colours, which hold on a light and a dark window',
           view: () => (
             <Side>
               <Avatar name="Alex Rivera" src={PHOTO} />
-              <Avatar name="Build bot 2" kind="agent" background="#1e293b" foreground="#fde68a">{PATTERN}</Avatar>
+              <Avatar name="Build bot 2" kind="agent" background="#c2700a" foreground="#0c0a09">{PATTERN}</Avatar>
               <Avatar name="Build bot 2" kind="agent">B2</Avatar>
             </Side>
           ),

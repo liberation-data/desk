@@ -8,6 +8,7 @@ import { Avatar, avatarInitials, TokenField } from '../../src/react/index.js'
 import { contrast, fromOklch, hex, mix, mixOklab, oklch } from '../contrast.js'
 import type { Rgb } from '../contrast.js'
 import { inMedia, parse, PARTS, winner } from '../stylesheet.js'
+import type { CatalogEntry } from '../../website/src/catalog/types.js'
 
 /*
  * An avatar for a person or an agent (desk#614): initials, or the app's own picture or mark, in a circle for a person
@@ -525,6 +526,27 @@ describe('Avatar’s stylesheet', () => {
       const edge = decl('.desk-avatar[data-tone="neutral"]', 'box-shadow')
       expect(edge).toBe('inset 0 0 0 1px var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))')
       for (const scheme of ['light', 'dark'] as const) expect(contrast(mix(INK[scheme], SURFACE[scheme], 0.55), SURFACE[scheme]), scheme).toBeGreaterThanOrEqual(3)
+    })
+
+    // The catalog shows an app's own colours as a pair to copy: one look in both schemes, so it holds on both windows
+    // and its letters on it, as the README asks of an app's colours.
+    it('in the catalog’s app colours, on the light and the dark window, with their letters at 4.5:1', async () => {
+      const page = ((await import('../../website/src/catalog/components/Avatar.js')) as { default: CatalogEntry }).default
+      const views = Object.values(page.states).flatMap(state => (state && 'examples' in state ? state.examples : [])).map(example => example.view)
+      const own: [string, string][] = []
+      for (const view of views) {
+        const { container, unmount } = render(<>{view()}</>)
+        for (const element of container.querySelectorAll<HTMLElement>('.desk-avatar')) {
+          const [fill, ink] = ['--desk-avatar-background', '--desk-avatar-foreground'].map(name => element.style.getPropertyValue(name))
+          if (fill && ink) own.push([fill, ink])
+        }
+        unmount()
+      }
+      expect(own.length).toBeGreaterThan(0)
+      for (const [fill, ink] of own) {
+        expect(contrast(hex(ink), hex(fill)), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+        for (const scheme of ['light', 'dark'] as const) expect(contrast(hex(fill), SURFACE[scheme]), `${fill}, ${scheme}`).toBeGreaterThanOrEqual(3)
+      }
     })
 
     // A dark fill held 3.2:1 on the window and dropped to 2.7 on a selected row's tint: dark's light fills hold on every

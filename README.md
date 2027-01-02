@@ -987,13 +987,15 @@ shape. A picture of someone, never a control: for something to press, put it in 
   (`--desk-avatar-1` … `--desk-avatar-8`, under `--desk-on-avatar`) chosen by a stable hash of `seed`, the name unless
   given: pass the person's id, and two people called Alex differ. A seed keeps its hue from one version of Desk to the
   next. Each tone and hue holds its letters at 4.5:1 or more, and its shape, which tells a person from an agent, at 3:1
-  or more on the window (the hues, ok and bad by their fill), light and dark, and a theme that sets its own hues keeps that. No hue is red or green, which read as bad and ok.
+  or more on the window (the hues, ok and bad by their fill), light and dark. A theme that sets its own hues sets
+  `--desk-on-avatar` with them, in each scheme it sets them for, and keeps that: Desk's dark letters under a deep hue
+  would not read. No hue is red or green, which read as bad and ok.
 - **Dark mode: light fills with dark letters**, as Google Contacts draws them. Each hue is a light one of its light
   hue, and `--desk-on-avatar` is a dark ink; ok and bad take `--desk-avatar-ok` and `--desk-avatar-bad`, and the
   accent the filled accent with `--desk-avatar-accent-white` (70%) of white, all under `--desk-on-avatar-tone`. Set only
   in dark, so light's status fills stay a destructive button's. A deep fill would hold only about 3:1 on the dark window
   and fall under it on a selected or hovered row's tint; these hold 3:1 or more with no edge on every dark surface (a
-  `Page` and GNOME's shell included) and every selected, current, hovered or pressed row's tint: 5:1 or more in a window.
+  `Page` and GNOME's shell included) and every selected, current, hovered or pressed row's tint: 4.9:1 or more in a window.
 - **On a selected or highlighted row** filled with the accent (a suggestion or menu item reached, a selected token, an
   app's `.desk-accent-filled`), where every fill is close to the accent, it keeps its shape with an edge in the row's
   text colour (`--desk-on-accent`, as an outline over a picture too), its letters held at 0.38 inside it.
