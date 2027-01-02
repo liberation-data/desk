@@ -831,8 +831,8 @@ kept), upper-cased (in no locale); bracketed parts ((), [], {} and full-width) s
 "(ops)" → "O"); one word → one letter; an address → its part before the @ ("alex.rivera@example.org" → "AR");
 a CJK name → its first character; "?" when no letter is left, never empty; `dir="auto"`; two letters of a joining
 script (Arabic, Syriac, N'Ko, Mongolian…) drawn with U+200C between them (avatarInitials returns the letters alone). `children` replace the initials (an app's
-own letters, or an SVG mark filling the shape in `currentColor`). `src`: shown over the initials (or children) once loaded; the initials
-until then and for good if it fails (no broken image); a new `src` starts again; lazy, async, no referrer, `alt=""`.
+own letters, or an SVG mark filling the shape in `currentColor`; aria-hidden, so nothing focusable). `src`: shown over the initials (or children) once loaded; the initials
+until then and for good if it fails, before hydration too (no broken image); a new `src` starts again; '' is none; lazy, async, no referrer, `alt=""`.
 Fill: `tone` if given (neutral: ink on a 14% ink fill; accent: `--desk-accent-filled` under `--desk-on-accent`; ok/bad:
 `--desk-ok-fill`/`--desk-bad-fill` under white), else one of eight hues `--desk-avatar-1..8` under `--desk-on-avatar`
 by a stable hash of `seed` (FNV-1a, mixed; default `name`; pass an id so two of one name differ; a seed keeps its

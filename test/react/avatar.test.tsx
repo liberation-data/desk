@@ -257,6 +257,32 @@ describe('Avatar', () => {
     }
   })
 
+  it('drops a picture that failed before it was watched, as one hydrated from the server’s page', () => {
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete')
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true })
+    try {
+      // Complete with no width: the browser has given up on it, and fires no error for React to hear.
+      const { container } = render(<Avatar name="Alex Rivera" src="https://example.org/missing.png" />)
+      expect(container.querySelector('img')).toBeNull()
+      expect(shown(container)).toBe('AR')
+    } finally {
+      Object.defineProperty(HTMLImageElement.prototype, 'complete', complete!)
+    }
+  })
+
+  it('takes an empty src as no picture: an app’s contact with no photo', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { container } = render(<Avatar name="Alex Rivera" src="" />)
+      expect(container.querySelector('img')).toBeNull()
+      expect(shown(container)).toBe('AR')
+      // React warns of an empty src, which would fetch the page again.
+      expect(error).not.toHaveBeenCalled()
+    } finally {
+      error.mockRestore()
+    }
+  })
+
   it('draws two letters of a joining script apart, a zero-width non-joiner between them, where its initials stay two letters', () => {
     // Arabic's letters join: drawn side by side, سل would be one joined word, not two initials.
     expect(avatarInitials('سارة لي')).toBe('سل')

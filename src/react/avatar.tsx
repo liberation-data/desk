@@ -27,7 +27,7 @@ export interface AvatarProps {
   readonly name: string
   /** A person is a circle, an agent a rounded square. Default `person`. */
   readonly kind?: AvatarKind
-  /** A picture's URL (a data: URL too). The initials, or `children`, show until it loads, and if it fails. */
+  /** A picture's URL (a data: URL too); empty is none. The initials, or `children`, show until it loads, and if it fails. */
   readonly src?: string
   /** The fill, by meaning. Unset, one of eight hues chosen by `seed`. */
   readonly tone?: AvatarTone
@@ -41,7 +41,7 @@ export interface AvatarProps {
   readonly size?: AvatarSize
   /** The name is written beside it (a row, a suggestion): hidden from assistive technology. */
   readonly decorative?: boolean
-  /** The app's own mark or letters, in place of the initials: drawn in the shape at the initials' size, never read. */
+  /** The app's own mark or letters, in place of the initials: drawn in the shape at the initials' size, never read, so nothing focusable. */
   readonly children?: ReactNode
   readonly className?: string
 }
@@ -126,7 +126,7 @@ type Loading = { readonly src: string; readonly state: 'loading' | 'loaded' | 'f
 export function Avatar({
   name,
   kind = 'person',
-  src,
+  src: given,
   tone,
   seed,
   background,
@@ -136,15 +136,18 @@ export function Avatar({
   children,
   className,
 }: AvatarProps) {
+  // An empty src is no picture (a contact with no photo): an img with it would fetch the page again.
+  const src = given || undefined
   const [picture, setPicture] = useState<Loading | null>(null)
   // A new src starts again: what was known was about the old one, and is forgotten, so one that comes back is tried again.
   if (picture !== null && picture.src !== src) setPicture(null)
   const state = src !== undefined && picture?.src === src ? picture.state : 'loading'
   const settle = useCallback((of: string, next: Loading['state']) => setPicture({ src: of, state: next }), [])
-  // A picture that loaded before React watched it (hydrated from the server's page, or from the cache) fires no load.
+  // A picture that loaded or failed before React watched it (hydrated from the server's page) fires no event for it:
+  // complete, it has a width if it loaded.
   const watch = useCallback(
     (img: HTMLImageElement | null) => {
-      if (img && src !== undefined && img.complete && img.naturalWidth > 0) settle(src, 'loaded')
+      if (img && src !== undefined && img.complete) settle(src, img.naturalWidth > 0 ? 'loaded' : 'failed')
     },
     [src, settle],
   )

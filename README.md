@@ -976,9 +976,10 @@ shape. A picture of someone, never a control: for something to press, put it in 
   joining script (Arabic, Syriac, N'Ko, Mongolian and others) are drawn with a zero-width non-joiner between them, so
   they read as two initials rather than one joined word; `avatarInitials` returns the two letters alone.
 - **`children`** replace the initials: an app's own letters (as its server computes them) or mark (an SVG fills the
-  shape, in the avatar's ink as `currentColor`). Drawn in the shape at the initials' size, and hidden from the reader too.
+  shape, in the avatar's ink as `currentColor`). Drawn in the shape at the initials' size, and hidden from the reader too,
+  so nothing in them may take focus: a link or a button goes beside the avatar, or round it.
 - **`src`**: a picture's URL (a `data:` URL too), over the initials (or `children`) once it has loaded, cropped to the
-  shape. Until then the initials show, and for good if it fails, so there is never a broken image; a new `src` starts again. It is
+  shape. Until then the initials show, and for good if it fails (before the page was hydrated too), so there is never a broken image; a new `src` starts again, and an empty one is none. It is
   `loading="lazy"`, `decoding="async"` and `referrerPolicy="no-referrer"`, with `alt=""`: the avatar's name says who.
 - **The fill.** `tone`: `neutral` (a quiet fill of the ink, with ink), `accent` (the accent under white, as the default
   button), `ok` and `bad` (`--desk-ok-fill` and `--desk-bad-fill` under white). Without a tone, one of eight hues
