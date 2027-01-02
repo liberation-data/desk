@@ -697,8 +697,8 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
   looking, and one that never comes gives Return back. While the list is open Return never sends: what it does is what the
   highlighted row says. Tab takes the choice and stays, unlike a token field's, as the sentence goes on.
 - **A name in full is enough.** Somebody typed or pasted by their whole name, where a word starts with it, is addressed
-  without choosing. Not in code, nor in a pasted log, which are full of names nobody chose. Two of one name are told
-  apart in the list.
+  without choosing. Not in code, nor in a line set in by four spaces or a tab, which are full of names nobody
+  chose. Two of one name are told apart in the list.
 - **It looks like what it is in the text.** The name in the text's own type, on a tint and underlined, so it isn't told
   by colour alone. Never a code or an id. Something with no name gets a few words that say what it is.
 - **One list for everything a sign can name**, best first, each row's kind at its end. A second line only where names

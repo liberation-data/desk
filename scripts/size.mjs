@@ -96,7 +96,7 @@
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *
- * `references` (17.6, 16.6 measured) is naming things in a text field, and `css/references.css`, which an app loads
+ * `references` (17.6, 16.8 measured) is naming things in a text field, and `css/references.css`, which an app loads
  *   only when it imports `@liberation-data/desk/references`. Placing its list and the stack of layers are `react`'s, and
  *   counted there. It was 17.7 while it read the text's code as Markdown does, to make words of a reference in it; a
  *   reference is one wherever it stands now, and only a line reader is left, saying where the list stays shut and a

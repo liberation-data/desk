@@ -3693,7 +3693,7 @@ script written without spaces between words, as Chinese, Japanese and Thai are; 
 too. So `请问@`, `你好，@`, `こんにちは、#` and `cc:@` open it, and `me@example.org`, `and/or`, `和/或`, `C#`, `~/dev`,
 `и/или` and `https:/` don't.
 A choice brings its own sign, so `@` can offer things too, and choosing one writes `#`. The list stays shut in code: in a
-fence, one in a quotation too, or after a backtick on the line that nothing closes yet. A line set in by four spaces is
+fence, one in a quotation too, and between backticks on the line, closed or not yet. A line set in by four spaces is
 no code to the list, as people set in lines they write.
 
 ```tsx
@@ -3738,15 +3738,17 @@ finding: what is chosen at its end takes its place in the text.
 becomes the reference as the name ends. A name two of them have, or that a longer one goes on from, is chosen from the list:
 nobody is guessed, and one not chosen stays words, unmarked. Give another array as they change, not the same one changed.
 A name stays words where no word starts with it (`me@Ada`), in a link of the text's own, and in code: in a fence, between
-backticks on its line, and in a line set in by four spaces or a tab, as a pasted log is.
+backticks on its line, and in a line set in by four spaces or a tab, as a log's often are. So does one that
+goes on as an address, with a full stop and a letter (`@ada.example`).
 
 The value is Markdown you can keep and send anywhere text goes, each reference a link in it:
 `Ask [@Sam Sample](ref:person/p-17) about [#Q3 plan](ref:file/f-9)`. `referencesIn(value)` finds them, `plainText(value)`
 gives the words alone, for a title or a notification, and `writeReference(reference)` writes one, or throws a `RangeError`
 for one no value can hold. A reference is one wherever it stands, in code, in a line set in by four spaces or after a `!`
 too: it is the person's, until they edit or delete it. A `\` before its bracket makes it words, which is how a value
-writes words that look like one, and a reference put right after a `\`, typed or pasted, is the words it shows. Two
-rules keep it safe, and one thing follows from them:
+writes words that look like one, and a reference put right after a `\`, typed or pasted, is the words it shows. That `\`
+is in `plainText`, and in a field given the value again, also where the person had taken it away. Link syntax pasted into
+code is read as in any text. Two rules keep it safe, and one thing follows from them:
 
 - **A reference is words, not access.** Anybody can type or paste one. Look its key up under the reader's own access each
   time it is used, and say so when it names nothing they may see.
@@ -3767,7 +3769,8 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
 and leaves the words as words. Copying, cutting and dragging carry the names, as words, and each is the browser's own: it
-puts the words in, and one Undo takes the whole of it back. What is carried only says what those words name. Back into
+puts the words in, and one Undo takes the whole of it back. Only a cut that holds a reference the field makes itself, and
+the page hears of it as of a deletion. What is carried only says what those words name. Back into
 their own field they carry each reference itself, of any sign, wherever it stands, in code too: those words are the
 person's, and the page kept what they named. Nothing in them is read again, so what was words stays words. Words that
 read as a link are never one unless they were typed or pasted as one: where a `\` before them is taken away, or they
@@ -3778,7 +3781,7 @@ comes in as words, and an `@` is found by name as in pasted text; what was words
 field is its words, since a key may name something else there; a field whose scope has changed since the copy is another
 field. Words the page's own copy handler changed are pasted text like any other, in their own field too. A key never
 goes on the clipboard, where any page could read it. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
-another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
+another is a change in each, and Undo takes them back as it does between two plain text areas. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
 choice doesn't fit. Of a copy, a cut or a drag between these fields the browser puts in what fits, as anywhere, and
 the references that came in whole stand; a name cut short is words.

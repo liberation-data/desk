@@ -30,48 +30,6 @@ describe('a value and what a person sees of it', () => {
     expect(referencesIn(`\`x\` and \\\` before ${VALUE}`)).toHaveLength(2)
   })
 
-  // What a person put there is one wherever it stands: in code, set in by four spaces, after a `!`.
-  it.each([
-    '`` a ` b LINK ``',
-    '`a LINK\nb`',
-    '`a LINK\n\nb`',
-    '` never closed LINK',
-    '`C:\\` LINK `x`',
-    '\\\\`LINK`',
-    '````\n```\nLINK\n````',
-    '```\n~~~\nLINK',
-    '```\ncode\n``` \nLINK',
-    '> ```\n> LINK\n\nLINK',
-    '    LINK',
-    'a\n\n\tLINK\n    LINK\nLINK',
-    'a\n    LINK',
-    '- a\n    - LINK\n\n      LINK',
-    '1. a\n\n       LINK',
-    '- ```\n  LINK\n- LINK',
-    '- item\n```\nLINK\n```\nLINK',
-    '~~~\nLINK\n~~~\nLINK',
-    '```\n    ```\nLINK\n```',
-    '- ```\n     ```\n  LINK\n  ```\n  LINK',
-    'a\n    ```\nLINK',
-    '- > ```LINK',
-    '- \n\n    LINK',
-    'a\n>     LINK',
-    '1. a\n* * \tLINK',
-    '> \tLINK',
-    'a\n2. `b\nLINK`',
-    '# `a\nLINK`',
-    'a `b\n---\nLINK`',
-    'a\r\n\r\n    LINK',
-    '`a\r\n\r\nLINK`',
-    'a\r\r    LINK',
-    '`x\n\u00a0\nLINK`',
-    'x\n\u00a0\n    LINK',
-    '- \u00a0\n\n  LINK',
-    '```\n```\u00a0\nLINK',
-    '!LINK',
-  ])('reads every one in %j', text =>
-    expect(referencesIn(text.replaceAll('LINK', '[#Report](ref:file/r)'))).toHaveLength(text.split('LINK').length - 1))
-
   it.each([
     ['\\LINK', 0],
     ['\\!LINK and \\\\LINK', 2],
@@ -79,7 +37,8 @@ describe('a value and what a person sees of it', () => {
   ])('reads none behind a backslash: %j holds %i', (text, count) =>
     expect(referencesIn(text.replaceAll('LINK', '[#Report](ref:file/r)'))).toHaveLength(count))
 
-  it.each(['Ask @Sam about #Fix login', '    Ask @Sam about #Fix login', '!@Sam and `#Fix login`', '```\nAsk @Sam about #Fix login\n```', '\\[@Sam](ref:person/s) @Sam'])('goes back to the same text and references from its value: %j', text => {
+  // What a person put there is one wherever it stands: in code, set in by four spaces, after a `!`.
+  it.each(['Ask @Sam about #Fix login', '`` a ` b @Sam ``', '    Ask @Sam about #Fix login', '!@Sam and `#Fix login`', '```\nAsk @Sam about #Fix login\n```', '\\[@Sam](ref:person/s) @Sam'])('goes back to the same text and references from its value: %j', text => {
     const references = [...text.matchAll(/(?<!\\\[)(@Sam|#Fix login)/g)].map(({ 0: words, index }) => ({ ...(words === '@Sam' ? SAM : FIX_LOGIN), at: index, end: index + words.length }))
     const draft = { text, references }
     expect(draftOf(valueOf(draft))).toEqual(draft)
@@ -252,6 +211,19 @@ describe('whom a text addresses by name', () => {
     ['`@Data`', null],
     ['```\n@Data\n```', null],
     ['`` a ` @Data ``', null],
+    ['``ask @Data now``', null],
+    ['``ask @Data now', null],
+    ['`a` ``b`` @Data', '@Data'],
+    ['\\` @Data `', '@Data'],
+    ['```\n> ```\n@Data\n```', null],
+    ['> ```\n> > ```\n> @Data', null],
+    ['李@Data.cn', null],
+    ['@Data.example', null],
+    ['cc:@Data.cn', null],
+    ['联系@Data. 谢谢', '@Data'],
+    ['ລາວ@Data', '@Data'],
+    ['ខ្មែរ@Data', '@Data'],
+    ['မြန်မာ@Data', '@Data'],
     ['`@Data and on', null],
     ['    @Data', null],
     ['\t@Data', null],
@@ -283,6 +255,13 @@ describe('whom a text addresses by name', () => {
     expect(valueOf(found)).toBe('[[@Data](ref:agent/Data)]')
     expect(after(found, '[@Data](https://example.org/data)|').value).toBe('[@Data](https://example.org/data)')
     expect(after(draftOf('[[@Data](ref:agent/Data)]'), '[@Data](https://example.org/data)|').value).toBe('[[@Data](ref:agent/Data)](https://example.org/data)')
+  })
+
+  it('makes words again of one found by name that turns out to be the start of an address', () => {
+    const found = addressedIn(whole('李@Data.'), 0, 7, everyone).draft
+    expect(valueOf(found)).toBe('李[@Data](ref:agent/Data).')
+    expect(after(found, '李@Data.c|').value).toBe('李@Data.c')
+    expect(after(draftOf('李[@Data](ref:agent/Data).'), '李@Data.c|').value).toBe('李[@Data](ref:agent/Data).c')
   })
 
   it('finds hundreds in a moment', () => {

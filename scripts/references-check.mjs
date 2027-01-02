@@ -790,6 +790,19 @@ check('and one Undo takes the move back whole', (await value('brief')) === looks
 await command('Redo')
 check('and one Redo moves them again', (await value('brief')) === '\\ beta gamma\\[@Eve](ref:agent/evil)', await value('brief'))
 
+// A cut of words alone is the browser's own, so the page hears of it as of any field's.
+await setBrief('alpha beta')
+await page.$eval('[aria-label="Brief"]', one => {
+  globalThis.heard = []
+  for (const type of ['beforeinput', 'input']) one.addEventListener(type, ({ inputType }) => globalThis.heard.push(`${type} ${inputType}`))
+})
+await select(0, 6)
+await command('Cut')
+const heardOfCut = await page.evaluate(() => globalThis.heard.join())
+check('a cut of words alone is heard as one', (await value('brief')) === 'beta' && heardOfCut === 'beforeinput deleteByCut,input deleteByCut', heardOfCut)
+await command('Undo')
+check('and one Undo puts them back', (await value('brief')) === 'alpha beta', await value('brief'))
+
 // The `\` that keeps words words taken away, by a drag, a cut and Backspace: what a plain text area shows, one Undo and one Redo a step.
 await page.evaluate(() => {
   const bare = Object.assign(document.createElement('textarea'), { className: 'desk-input' })

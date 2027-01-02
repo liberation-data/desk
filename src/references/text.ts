@@ -31,7 +31,7 @@ export interface PlacedReference extends Reference {
 
 /** One in a draft. */
 export interface Standing extends PlacedReference {
-  /** Found by its name in the words, not chosen or brought: words again where they come to be a link's of the text's own. */
+  /** Found by its name in the words, not chosen or brought: words again where they come to be an address's, or a link's of the text's own. */
   readonly named?: true
 }
 
@@ -98,7 +98,7 @@ export function referencesIn(value: string): PlacedReference[] {
   })
 }
 
-/** Whether the bracket at `at` has a `\` of its own before it, which makes it no link. */
+/** Whether the mark at `at`, a bracket or a backtick, has a `\` of its own before it, which makes it a word's. */
 function escaped(text: string, at: number): boolean {
   let from = at
   while (text[from - 1] === '\\') from--
@@ -235,10 +235,11 @@ export const carriedIn = (draft: Draft, { from, to }: Span, { text, references }
 
 /**
  * A draft made to say what its value will say to whoever reads that, so that nobody is addressed without a mark over them,
- * and none is marked who isn't: one with a `\` before it is words, as is one found by name in the words of a link. One
- * written out in what was just typed or pasted, `fresh`, is what a person sees of it; any other is words, as the value
- * writes them. Not one pass: what one leaves can read as another, as the words of `[#a[@b](ref:x/y)](ref:task/k)` are a
- * link once the one inside is its words, and the `\` a name ends in makes words of the next. So again until nothing changes.
+ * and none is marked who isn't: one with a `\` before it is words, as is one found by name in the words of a link, or in
+ * an address. One written out in what was just typed or pasted, `fresh`, is what a person sees of it; any other is words,
+ * as the value writes them. Not one pass: what one leaves can read as another, as the words of
+ * `[#a[@b](ref:x/y)](ref:task/k)` are a link once the one inside is its words, and the `\` a name ends in makes words of
+ * the next. So again until nothing changes.
  */
 function settled(edit: Edited, fresh?: Span): Edited {
   let { draft, caret, from } = edit
@@ -248,7 +249,7 @@ function settled(edit: Edited, fresh?: Span): Edited {
     const { value, places } = laidOut(draft)
     const read = referencesIn(value)
     const starts = new Set(read.map(({ at }) => at))
-    const kept = references.filter(({ at, named }, i) => starts.has(places[i]!.from) && !(named && inLink(draft, at)))
+    const kept = references.filter(({ at, end, named }, i) => starts.has(places[i]!.from) && !(named && (inLink(draft, at) || inAddress(text, end))))
     if (kept.length < references.length) {
       draft = { text, references: kept }
       continue
@@ -336,22 +337,31 @@ const within = (ranges: readonly Span[], at: number) => ranges.some(({ from, to 
 /** A link of the text's own, its words and its address: a name in it is that link's. */
 const LINK = /\[(?:\\.|\n(?!\s*\n)|[^\\[\]\n]|\[(?:\\.|[^\\[\]]|\[(?:\\.|[^\\[\]]){0,200}\]){0,1000}\]){0,1000}\](?:\((?:\\.|[^\\()\n]|\([^()\n]*\)){0,2000}\)|\[[^\]\n]{0,1000}\])/gu
 
-/** A draft's text as Markdown, each reference in it one word: its name is no Markdown of the text's. */
+/** What a line reader finds in a draft's text, each reference in it one word: its name is no Markdown of the text's. */
 interface Reading {
   readonly links: readonly Span[]
   /** Where each line starts, and what it is: in a fence, set in by four spaces or a tab, or words. */
   readonly lines: readonly number[]
   readonly kinds: readonly ('fenced' | 'set in' | '')[]
-  /** Where each backtick is. */
-  readonly ticks: readonly number[]
+  /** Where code between backticks opens, and where each is closed: by as many again, or by the end of its line. */
+  readonly opens: readonly number[]
+  readonly closes: readonly number[]
 }
 
 /** What each draft's text is, read once: a paste asks for every name. */
 const readings = new WeakMap<Draft, Reading>()
 
-const QUOTED = /^(?: {0,3}> ?)*/
-const OPENS = /^ {0,3}(?:`{3,}(?!.*`)|~{3,})/
+const QUOTE = / {0,3}> ?/y
+const OPENS = /^ {0,3}(`{3,}(?!.*`)|~{3,})/
 const CLOSES = /^ {0,3}(`+|~+)[ \t]*$/
+
+/** A line without the marks of the quotations it is in, `most` of them, and how many it had. */
+function unquoted(line: string, most = Infinity): { readonly rest: string; readonly depth: number } {
+  let [from, depth] = [0, 0]
+  for (QUOTE.lastIndex = 0; depth < most && QUOTE.test(line); depth++) from = QUOTE.lastIndex
+  QUOTE.lastIndex = 0
+  return { rest: line.slice(from), depth }
+}
 
 function readingOf(draft: Draft): Reading {
   let read = readings.get(draft)
@@ -364,27 +374,40 @@ function readingOf(draft: Draft): Reading {
   }).join('') + draft.text.slice(from)
   const lines: number[] = []
   const kinds: Reading['kinds'][number][] = []
+  const opens: number[] = []
+  const closes: number[] = []
   // A fence is closed by a line of its own mark, as long or longer, or where the quotation it opened in ends, as CommonMark has it.
   let fence: { readonly mark: string; readonly depth: number } | undefined
   let at = 0
   for (const line of text.split('\n')) {
     lines.push(at)
-    at += line.length + 1
-    const [marks] = QUOTED.exec(line)!
-    const depth = marks.split('>').length - 1
-    const rest = line.slice(marks.length)
-    if (fence && depth >= fence.depth) {
-      const close = CLOSES.exec(rest)?.[1]
-      if (close && close[0] === fence.mark[0] && close.length >= fence.mark.length) fence = undefined
-      kinds.push('fenced')
-      continue
+    // As many backticks as opened it close it, so others are in it; one behind a `\` opens nothing.
+    let ticks = 0
+    for (const { 0: { length }, index } of line.matchAll(/`+/g)) {
+      const behind = !ticks && escaped(line, index) ? 1 : 0
+      if (length === ticks) closes.push(at + index + length)
+      else if (!ticks && length > behind) opens.push(at + index + behind)
+      ticks = length === ticks ? 0 : ticks || length - behind
     }
-    fence = undefined
-    const open = OPENS.exec(rest)?.[0].trimStart()
+    at += line.length + 1
+    if (ticks) closes.push(at)
+    if (fence) {
+      // Only the quotation it stands in is not its own: a `>` more is a line of it.
+      const { rest, depth } = unquoted(line, fence.depth)
+      if (depth === fence.depth) {
+        const close = CLOSES.exec(rest)?.[1]
+        if (close && close[0] === fence.mark[0] && close.length >= fence.mark.length) fence = undefined
+        kinds.push('fenced')
+        continue
+      }
+      fence = undefined
+    }
+    const { rest, depth } = unquoted(line)
+    const open = OPENS.exec(rest)?.[1]
     if (open) fence = { mark: open, depth }
     kinds.push(open ? 'fenced' : /^(?: {0,3}\t| {4})/.test(rest) ? 'set in' : '')
   }
-  read = { links: Array.from(text.matchAll(LINK), ({ 0: { length }, index }) => ({ from: index + 1, to: index + length })), lines, kinds, ticks: Array.from(text.matchAll(/`/g), ({ index }) => index) }
+  read = { links: Array.from(text.matchAll(LINK), ({ 0: { length }, index }) => ({ from: index + 1, to: index + length })), lines, kinds, opens, closes }
   readings.set(draft, read)
   return read
 }
@@ -393,20 +416,19 @@ function readingOf(draft: Draft): Reading {
 const inLink = (draft: Draft, at: number) => within(readingOf(draft).links, at)
 
 /**
- * Whether code is open at `at`, where a sign is only a sign: in a fence, or past an odd number of backticks on its line;
+ * Whether code is open at `at`, where a sign is only a sign: in a fence, or between backticks on its line, closed or not yet;
  * with `setIn`, in a line set in by four spaces or a tab too, as a pasted log is. The list asks without it, as people set in
  * lines they write, and a name nobody chose asks with it. A line reader, not Markdown's: where nesting makes it wrong, all
  * it costs is a list that opens or stays shut, or a name that stays words. What is already a reference stays one in code.
  */
 function inCode(draft: Draft, at: number, setIn: boolean): boolean {
-  const { lines, kinds, ticks } = readingOf(draft)
-  const line = before(lines, at + 1) - 1
-  const kind = kinds[line]
-  return kind === 'fenced' || (setIn && kind === 'set in') || (before(ticks, at) - before(ticks, lines[line]!)) % 2 === 1
+  const { lines, kinds, opens, closes } = readingOf(draft)
+  const kind = kinds[countBelow(lines, at + 1) - 1]
+  return kind === 'fenced' || (setIn && kind === 'set in') || at < (closes[countBelow(opens, at) - 1] ?? 0)
 }
 
 /** How many of `places`, in order, are before `at`. */
-function before(places: readonly number[], at: number): number {
+function countBelow(places: readonly number[], at: number): number {
   let [low, high] = [0, places.length]
   while (low < high) {
     const middle = (low + high) >> 1
@@ -417,6 +439,8 @@ function before(places: readonly number[], at: number): number {
 }
 
 const NAME_GOES_ON = /^[\p{L}\p{N}_-]/u
+/** Whether the name that ends at `end` is the start of an address: "cc:@sam.cn" is nobody called Sam. A full stop alone is the sentence's. */
+const inAddress = (text: string, end: number) => /^\.[\p{L}\p{N}]/u.test(text.slice(end, end + 3))
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** Everyone by their name in small letters, and how long names are, the longest first: looked up once for each `@` in a paste. */
@@ -446,7 +470,7 @@ export function addressedAt(draft: Draft, at: number, everyone: readonly Referen
   for (const length of lengths) {
     const end = at + 1 + length
     const who = names.get(text.slice(at + 1, end).toLowerCase())?.filter(({ name }) => name.length === length)
-    if (!who?.length || NAME_GOES_ON.test(text.slice(end, end + 2)) || references.some(reference => reference.at < end && reference.end > at)) continue
+    if (!who?.length || NAME_GOES_ON.test(text.slice(end, end + 2)) || inAddress(text, end) || references.some(reference => reference.at < end && reference.end > at)) continue
     if (who.length > 1) return null
     const found = { ...who[0]!, name: text.slice(at + 1, end), at, end, named: true as const }
     return canWrite(found) && !inLink(draft, at) && !inCode(draft, at, true) ? found : null

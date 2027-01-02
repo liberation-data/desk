@@ -88,7 +88,8 @@ const TYPE = [
 /**
  * What a copy is known by where it is pasted, beside its words: the last copy and the last drag, each its own. Any page or
  * app can read a clipboard, and a key means something only where it is from, so the `piece`, its words and references,
- * stays in this page, and in its `scope`, or in the field it is `from` where there is none.
+ * stays in this page, and in its `scope`, or in the field it is `from` where there is none. Words alone carry nothing
+ * beside them, `as` is '' then, and are known again by what they say, as the same words from elsewhere then are too.
  */
 const CARRIED = 'application/x-desk-references'
 const carrying: Partial<Record<'copy' | 'drag', { readonly as: string; readonly piece: Draft; readonly scope: string; from?: ReferenceInput | undefined }>> = {}
@@ -266,7 +267,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (!brought || !over) return undefined
     const length = text.length - draft.text.length + over.to - over.from
     const fit = text === draft.text.slice(0, over.from) + brought.piece.text.slice(0, length) + draft.text.slice(over.to)
-    return fit && length >= 0 ? { ...brought, piece: partOf(brought.piece, { from: 0, to: length }) } : undefined
+    return fit ? { ...brought, piece: partOf(brought.piece, { from: 0, to: length }) } : undefined
   }
 
   /**
@@ -301,11 +302,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (inputType !== 'insertFromDrop') return void (put(next) && goOn(inputType))
     // A browser types nothing for a page until its drop is over, and has already taken the words from where they were
     // dragged in this field. Its Undo puts them back first, so that the move is one step of its own.
-    const [whole, back] = [next, lifted]
     queueMicrotask(() => {
       if (gone) return
-      if (back && active()) document.execCommand?.('undo')
-      if (put(whole)) goOn(inputType)
+      if (lifted && active()) document.execCommand?.('undo')
+      if (put(next)) goOn(inputType)
     })
   }
 
@@ -326,11 +326,17 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
     const cut = event.type === 'cut' && writable()
     const all = cut ? wholeOf(draft, selected()) : selected()
-    if (!data || composing || all.from === all.to) return
-    const one = (carrying[event.type === 'dragstart' ? 'drag' : 'copy'] = { as: `${Date.now()}-${Math.random()}`, piece: partOf(draft, all), scope: scopeOf(), from: field })
-    data.setData('text/plain', one.piece.text)
-    data.setData(CARRIED, one.as)
-    if (event.type === 'dragstart') return
+    // What the page put there itself stands.
+    if (!data || event.defaultPrevented || composing || all.from === all.to) return
+    const drag = event.type === 'dragstart'
+    const piece = partOf(draft, all)
+    // Words alone are the browser's to copy and to cut, as in any field, and the page hears of both as it does there.
+    const as = drag || piece.references.length ? `${Date.now()}-${Math.random()}` : ''
+    carrying[drag ? 'drag' : 'copy'] = { as, piece, scope: scopeOf(), from: field }
+    if (!as) return
+    data.setData('text/plain', piece.text)
+    data.setData(CARRIED, as)
+    if (drag) return
     event.preventDefault()
     if (!cut) return
     over = selected()
@@ -338,10 +344,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   }
 
   function onBring(event: ClipboardEvent | DragEvent) {
-    const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
+    const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
+    const as = data?.getData(CARRIED)
+    const words = data?.getData('text/plain').replace(/\r\n?/g, '\n')
     const scope = scopeOf()
     // A blank scope is none: back in its own field a key is as it was, and no other field knows whose it is.
-    const { piece, from } = Object.values(carrying).find(one => one.as === as && one.scope === scope) ?? {}
+    const { piece, from } = Object.values(carrying).find(one => one.scope === scope && (one.as || as ? one.as === as : one.piece.text === words)) ?? {}
     brought = piece && (from === field ? { piece, own: true } : scope ? { piece: { ...piece, references: piece.references.filter(({ sign }) => sign === '#') }, own: false } : undefined)
     // The browser types it as soon as this is heard.
     setTimeout(() => (brought = undefined))

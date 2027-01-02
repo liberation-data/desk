@@ -66,7 +66,9 @@ export function useReferences<F extends ReferenceInput = ReferenceInput>(options
     }
   }, [])
   const { value } = options
+  // Only for the value it last had: one the app puts there is read anew, the same one again too.
+  if (value !== shown.value) show({ value, text: plainText(value) })
   useLayoutEffect(() => handle.current?.set(value), [value])
   const start = useCallback((sign: ReferenceSign) => handle.current?.start(sign), [])
-  return { ref, text: value === shown.value ? shown.text : plainText(value), onText: heard, start, wrapper }
+  return { ref, text: shown.text, onText: heard, start, wrapper }
 }
